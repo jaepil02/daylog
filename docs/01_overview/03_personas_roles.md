@@ -2,7 +2,7 @@
 
 > **대상**: 전원·평가자
 > **작성일**: 2026-07-25
-> **원천**: [../../feature-list.md](../../feature-list.md) 10장(팀·역할·관리자) · 확정 의사결정 D-02·D-03·D-04·D-12([06_design_decisions.md](./06_design_decisions.md))
+> **원천**: [../../feature-list.md](../../feature-list.md) 10장(팀·역할·관리자) · 확정 의사결정 D-02·D-03·D-04·D-12·D-16([06_design_decisions.md](./06_design_decisions.md))
 
 DayLog의 사용자 유형·역할 계층·접근 권한을 확정한다. 본 문서가 **3단계 RBAC의 페르소나 정본**이며, 역할×리소스 단위의 권한 판정 상세는 [../02_features/12_permission_matrix.md](../02_features/12_permission_matrix.md)가 이어받는다.
 
@@ -10,8 +10,8 @@ DayLog의 사용자 유형·역할 계층·접근 권한을 확정한다. 본 �
 
 | 유형 | 역할 | 설명 | 주요 목적 |
 |------|------|------|-----------|
-| 팀원 | MEMBER | 팀에 배정돼 서비스를 일상적으로 쓰는 본인 | 30분 단위 업무 기록·회고·효율 추적·메일 리포트 수신. 할당받은 태스크 수행·이슈 보고 |
-| 팀장 | LEADER | 리딩 팀 구성원의 업무를 계획·관리 | 업무 할당·난이도·제한 시간 지정, 팀원 **집계** 조회, 간트·WBS 계획, 이슈 해결·태스크 승격 |
+| 팀원 | MEMBER | 팀에 배정돼 서비스를 일상적으로 쓰는 본인 | 30분 단위 업무 기록·회고·효율 추적·메일 리포트 수신. 할당받은 태스크를 **수행**(상태 전이·기록 연결·자유 컬럼 편집)하고 **이슈를 보고·해결 처리**하며, **댓글로 진행 상황을 공유·이슈를 논의**하고 **첨부파일을 내려받는다**. **태스크를 생성·삭제하지 않는다**(결정0726) |
+| 팀장 | LEADER | 리딩 팀 구성원의 업무를 계획·관리 | **업무 할당**(태스크 **생성·삭제** 권한 포함)·난이도·제한 시간 지정, 팀원 **집계** 조회, 간트·WBS 계획, 이슈 해결·태스크 승격, **첨부파일 업로드**(결정0726) |
 | 관리자 | ADMIN | 사용자·조직·회사 정책 관리 | 팀장 권한 전체(범위는 전사) + 계정 발급·비활성화·인수인계, 팀·역할 관리, 카테고리·회사 근무 정책, 타임시트 확정 |
 | 평가자 | — | 설계·구현 결과의 수신자 | 화면 흐름·권한 모델·효율 산식의 설계 근거 판단 |
 
@@ -47,7 +47,7 @@ DayLog의 사용자 유형·역할 계층·접근 권한을 확정한다. 본 �
 | 상태 | 접근 가능 화면 | 데이터 접근 |
 |------|---------------|-------------|
 | 비인증 | AUTH-LOGIN(/login) · AUTH-INVITE(/invite) · AUTH-FORGOT(/forgot-password) · AUTH-RESET(/reset-password) | 없음 |
-| 팀원(MEMBER) | 관리 화면(TEAM-MAIN·TEAM-MEMBER·TEAM-TIMESHEET·ADMIN-USERS·ADMIN-TEAMS) 제외 전 화면 | 소유자 본인 데이터 + 공유·전역 자원 읽기 |
+| 팀원(MEMBER) | 관리 화면(TEAM-MAIN·TEAM-MEMBER·TEAM-TIMESHEET·ADMIN-USERS·ADMIN-TEAMS) 제외 전 화면 | 소유자 본인 데이터 + 공유·전역 자원 읽기 + **담당 태스크의 댓글 작성·첨부 다운로드**(태스크 생성·삭제는 제외 — 결정0726) |
 | 팀장(LEADER) | + TEAM-MAIN(조회·할당) · TEAM-MEMBER(리딩 팀) · 팀원 효율 · 간트/WBS 편집 | 본인 + 리딩 팀 4종 읽기 확장 + 팀 집계 함수 |
 | 관리자(ADMIN) | + TEAM-TIMESHEET · ADMIN-USERS · ADMIN-TEAMS · 설정의 회사 근무 정책·카테고리 | 팀장 범위를 전사로 + team_members·teams·profiles·categories·app_settings·timesheets 쓰기 |
 

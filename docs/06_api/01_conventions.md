@@ -3,6 +3,7 @@
 > **대상**: DayLog 4계층 데이터 접근 규약 — 계층 정의·RPC 14종·쿼리 키·역할 검증·직렬화·낙관적 갱신·페이지네이션·인증
 > **작성일**: 2026-07-25
 > **원천**: .omc/handoffs/design_contract.md(7절 접근 모델 · 9절 함수·RPC · 10절 기술 스택) · [../05_database/08_rls_policies.md](../05_database/08_rls_policies.md) · [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md) · [../02_features/12_permission_matrix.md](../02_features/12_permission_matrix.md) · [../../0724_meet.md](../../0724_meet.md)(10번 페이지네이션) · [../README.md](../README.md)(고정 기준)
+> **개정일**: 2026-07-26 — 배분 분(numeric) 직렬화 행을 **투입 분·점유 분(integer) 두 축**으로 교체하고 효율을 6축으로 고쳐 적었다(D-17)
 
 전 도메인 표면이 공유하는 호출 규약이다. 도메인 문서는 본 규약을 전제로 조회 쿼리·변이 함수·RPC·Route Handler만 정의한다. 최종 격리는 어느 계층을 거치든 DB 계층(RLS + private security definer 헬퍼 + 컬럼 가드)이 강제하며, 애플리케이션 코드의 역할 분기는 사용성 보조일 뿐 신뢰 경계가 아니다.
 
@@ -54,7 +55,7 @@
 - **타인 경로를 없애고 화면을 좁히는 것으로 대신하지 않는다.** 타인 경로가 없으면 화면이 두 레이아웃을 조건문으로 만들게 되어 막으려던 조건문이 되돌아온다. 없는 입도를 원시 조회로 채우는 것도 금지다 — 0행이 나오고 화면은 그것을 "기록을 안 한 팀원"으로 그린다.
 - **반환 타입은 memo 컬럼 하나만 다르게 맞춘다.** 그래야 화면이 같은 표 컴포넌트를 쓰고 메모 열의 유무가 데이터에서 결정된다 — 열을 숨기는 로직이 화면에 남지 않는다.
 - 적용 지점: 태스크 상세 투입 내역([06_board_tasks.md](./06_board_tasks.md) #3b·#3c) · 팀원 집계 전반([12_team.md](./12_team.md)).
-- 효율 함수는 3계층이다 — private.calc_efficiency_core(definer · 산식 유일 정의처) / public.calc_efficiency(invoker 래퍼 · 본인 전용) / 팀 집계 2종(definer · 코어 호출). 산식을 클라이언트가 다시 구현하지 않는다.
+- 효율 함수는 3계층이다 — private.calc_efficiency_core(definer · **6축 산식의 유일 정의처**) / public.calc_efficiency(invoker 래퍼 · 본인 전용) / 팀 집계 2종(definer · 코어 호출). 산식을 클라이언트가 다시 구현하지 않는다.
 
 ---
 
@@ -65,7 +66,7 @@ RLS가 소유자 격리를 DB에서 보장하므로 별도 서버 엔드포인�
 | 항목 | 규칙 |
 |------|------|
 | 클라이언트 | 브라우저는 createBrowserClient, 서버 컴포넌트는 createServerClient(@supabase/ssr 쿠키 세션) |
-| RLS | 전 20테이블 활성. 비소유·비가시 행은 오류가 아니라 0행으로 반환된다(존재 노출 방지) |
+| RLS | 전 22테이블 활성. 비소유·비가시 행은 오류가 아니라 0행으로 반환된다(존재 노출 방지) |
 | 0행 해석 | 단건 조회에서 0행이면 common.not_found(404)로 변환한다. 목록 조회의 0행은 정상 빈 상태다 |
 | 범위·주간 조회 | 기간 조회는 **단일 범위 쿼리**로 한 번에 가져온다(N+1 금지 — F-WEEK-02). 슬롯 목록을 받아 항목을 다시 조회하는 패턴은 금지하며, 주간은 week_grid RPC가 슬롯 축과 항목 배열을 한 번에 접어 반환한다 |
 | 목록 파생 값 | 카드·표의 파생 값(태스크 투입 시간·팀원 집계·효율·이슈 수)은 행마다 조회하지 않는다. 목록 반환 집계 함수(stats_task_minutes · team_overview)로 **고정 횟수 왕복**을 쓴다 |
@@ -198,7 +199,7 @@ RLS가 소유자 격리를 DB에서 보장하므로 별도 서버 엔드포인�
 | 판정 주체 | 역할·소속 판정은 private 스키마 security definer 헬퍼 **5종**(led_team_ids · my_team_ids · is_admin · is_my_member · shares_team)이 전담한다. 정책·함수가 team_members를 직접 서브쿼리하지 않는다(정책 재귀 방지) |
 | 하이브리드 RBAC | 관리자는 profiles.is_admin 전역 판정이고 LEADER·MEMBER는 team_members.role 팀별 부여다. **is_my_member는 호출자가 관리자면 전역 true**를 반환하므로 관리자의 전사 열람이 헬퍼 한 곳에서 성립한다. user_role enum에 ADMIN 값이 없다 |
 | 대상자 인자 검증 | 대상자 인자를 받는 함수(member_summary · reassign_task · add_subtask · create_timesheet)는 초입에서 is_my_member·led_team_ids·is_admin으로 검증하고 불통과 시 team.not_leader·team.not_member·team.not_admin을 던진다 |
-| 컬럼 수준 권한 | RLS는 행 단위라 컬럼 권한을 표현하지 못한다. tasks의 4컬럼(difficulty·estimated_minutes·user_id·team_id) · task_issues.content · profiles.is_admin · timesheets의 superseded_at 외 전 컬럼은 BEFORE 가드가 거부한다(team.field_locked · team.not_admin) |
+| 컬럼 수준 권한 | RLS는 행 단위라 컬럼 권한을 표현하지 못한다. tasks의 **6컬럼**(difficulty·estimated_minutes·user_id·team_id·start_date·due_date) · task_issues.content · profiles.is_admin · timesheets의 superseded_at 외 전 컬럼은 BEFORE 가드가 거부한다(team.field_locked · team.not_admin) |
 | 관리자 경로 | 화면 가드는 사용성이고 **판정은 서버**다. /api/admin/* 는 세션으로 is_admin을 재확인하고 불일치 시 team.not_admin(403)을 반환한다 |
 | 클라이언트 분기 | 역할에 따른 버튼·메뉴 노출은 UX 보조이며 신뢰 경계가 아니다. 같은 판정을 DB·서버가 다시 한다 |
 
@@ -212,7 +213,8 @@ RLS가 소유자 격리를 DB에서 보장하므로 별도 서버 엔드포인�
 | 슬롯 시각 | 문자열 | UTC timestamptz. 분 ∈ {0, 30} · 초 = 0(30분 그리드) |
 | 날짜 | 문자열 | YYYY-MM-DD. 사용자 시간대 기준 date이며 기간 인자(p_from·p_to)가 이 형식이다 |
 | 기간·소요 | 정수 | 분(minute). **저장되는 기간값은 전부 정수 분**이다(estimated_minutes · base_work_minutes · break_minutes) |
-| **배분 분** | **소수(numeric)** | 30 ÷ 슬롯 항목 수 = 30 · 15 · 10 · 7.5. **저장하지 않는 파생값**이며 조회 시 산출한다. 반올림하지 않고 전달한다 |
+| **투입 분 · 점유 분** | **정수(integer)** | 투입 분(engaged_minutes)은 항목이 놓인 슬롯당 **상수 30**, 점유 분(occupied_minutes)은 기록 슬롯 수 × 30이다. 둘 다 **저장하지 않는 파생값**이며 조회 시 산출한다. 30의 배수라 소수점이 없다 |
+| 동시 진행 밀도 | 소수 | Σ항목 수 ÷ 기록 슬롯 수(concurrency). 표시 전용이며 효율 성분이 아니다 |
 | 비율 성분 | 소수 | log_rate 등은 0~1 원값. 반올림하지 않는다 |
 | 효율 점수 | 소수 | 0~100, **소수 1자리 반올림은 서버가 한다**. 클라이언트가 자릿수를 정하면 화면·메일·API가 다른 값을 보인다 |
 | sort_key | 소수 | fractional ordering — 이웃 중간값을 서버가 산출한다. 클라이언트가 계산해 보내지 않는다 |

@@ -2,9 +2,11 @@
 
 > **대상**: DayLog — 전 도메인 REQ ↔ 기능ID ↔ 화면 코드 ↔ 핵심 테이블 추적성
 > **작성일**: 2026-07-25
-> **원천**: [../02_features/README.md](../02_features/README.md)(기능 147개 채번 정본) · 본 폴더 요구사항 전체 · 설계 문서군 작업 계약 4절 화면 인벤토리 22본 · 5절 테이블 20종
+> **개정일**: 2026-07-26 — 기능 150개·REQ 242개로 전수 매핑을 확장하고 F-TASK-07~09 · REQ-TASK-09~14를 등재한다
+> **개정일**: 2026-07-26 — REQ-EFF-16(공수 소화율)을 등재해 REQ를 242개로 올리고, 배분 분 표기를 동시 진행 시간 축으로 교체(D-17)
+> **원천**: [../02_features/README.md](../02_features/README.md)(기능 150개 채번 정본) · 본 폴더 요구사항 전체 · 설계 문서군 작업 계약 4절 화면 인벤토리 22본 · 태스크 권한·협업 표면 작업 계약 3·4절(2026-07-26 — 테이블 22종)
 
-전 요구사항 영역(12 도메인 + GLB·NFR·TEC·AC)의 기능ID·화면 코드·핵심 테이블을 단일 매트릭스로 관리한다. §2에서 기능 147개를 전수 매핑하며 미매핑이 0임을 보장한다. 미매핑이 생기면 이 문서에서 먼저 식별·해소한다.
+전 요구사항 영역(12 도메인 + GLB·NFR·TEC·AC)의 기능ID·화면 코드·핵심 테이블을 단일 매트릭스로 관리한다. §2에서 기능 150개를 전수 매핑하며 미매핑이 0임을 보장한다. 미매핑이 생기면 이 문서에서 먼저 식별·해소한다.
 
 **본 문서의 현재 범위**: REQ ↔ 기능 매핑은 요구사항 정본에서 확정한 값이라 완결 상태다. 화면 코드는 [07_screen/02_traceability.md](../07_screen/02_traceability.md)(화면 코드 ↔ 기능 정본)와 §2·§4에서 전수 정합한다. 테스트 앵커·AC·에러 코드·테이블 정본과의 교차 정합 축과 실측값은 §5에 정리한다.
 
@@ -14,12 +16,12 @@
 
 | 항목 | 값 |
 |------|----|
-| 기능 | 147개 — P0 62 · P1 67 · P2 18 / 출처: 명세 90 · 결정0725 30 · 미팅0724 22 · 편의 5 |
+| 기능 | 150개 — P0 62 · P1 70 · P2 18 / 출처: 명세 90 · 결정0725 30 · 미팅0724 22 · 편의 5 · 결정0726 3 |
 | 문서 도메인 | 12개 — AUTH·ONB / DASH / LOG / QUICK / WEEK / BOARD·TASK / AI / EFF / SET / MAIL / CMN / TEAM |
 | 기능 접두사 | 14종(화면 코드 전용 ADMIN 별도) |
 | 화면 | 22본 (+ 메일 리포트는 SET-MAIN 내 섹션) |
-| 테이블 | 20개 + Supabase 관리 auth.users |
-| REQ | **235개** — 도메인 REQ 200 + REQ-GLB 20 + REQ-NFR 7 + REQ-TEC 8 |
+| 테이블 | 22개 + Supabase 관리 auth.users |
+| REQ | **243개** — 도메인 REQ 208 + REQ-GLB 20 + REQ-NFR 7 + REQ-TEC 8 |
 | 인수 기준 | AC-01~11 |
 
 결번 ID는 없다 — 신규 프로젝트라 폐기된 ID가 존재하지 않으며 접두사별 01부터 연속 채번했다. reference 문서군의 LAND·CHAT·POST·NOTI·PROJ·REPORT 접두사는 애초에 채번하지 않았다(결번이 아니라 미사용).
@@ -48,7 +50,7 @@
 
 | 요구사항 범위 | 기능ID | 화면 코드 | 핵심 테이블 |
 |--------------|--------|-----------|-------------|
-| REQ-LOG-01~26 (05~09 슬롯 다중 기록·배분 분 · 19~22 휴가 · 23~26 자율출근제) | F-LOG-01~17 | LOG-DAY · DASH-HOME · WEEK-HEATMAP | work_logs · work_log_entries · categories · tasks · leaves · holidays · daily_work_schedules · profiles · app_settings |
+| REQ-LOG-01~26 (05~09 슬롯 다중 기록·동시 진행 시간 축 · 19~22 휴가 · 23~26 자율출근제) | F-LOG-01~17 | LOG-DAY · DASH-HOME · WEEK-HEATMAP | work_logs · work_log_entries · categories · tasks · leaves · holidays · daily_work_schedules · profiles · app_settings |
 
 ### 빠른 기록 (QUICK)
 
@@ -66,7 +68,7 @@
 
 | 요구사항 범위 | 기능ID | 화면 코드 | 핵심 테이블 |
 |--------------|--------|-----------|-------------|
-| REQ-BOARD-01~26 (11~12 허브 4탭 · 14~16 간트 · 17~21 WBS · 23~26 기록 연결·자동 착수) · REQ-TASK-01~08 | F-BOARD-01~17 · F-TASK-01~06 | BOARD-KANBAN · BOARD-TODO · BOARD-GANTT · BOARD-WBS · TASK-DETAIL · LOG-DAY(생성·연결 진입점) | tasks · work_log_entries · task_issues · task_activities · teams · team_members · profiles |
+| REQ-BOARD-01~26 (03~04 생성·삭제 권한 · 11~12 허브 4탭 · 14~16 간트 · 17~21 WBS · 23~26 기록 연결·자동 착수) · REQ-TASK-01~14 (09 이슈 처리 내용 · 10~11 댓글 · 12~14 첨부) | F-BOARD-01~17 · F-TASK-01~09 | BOARD-KANBAN · BOARD-TODO · BOARD-GANTT · BOARD-WBS · TASK-DETAIL · LOG-DAY(연결 진입점 — 생성 진입점은 팀장·관리자 세션 전용) | tasks · work_log_entries · task_issues · task_comments · task_attachments · task_activities · teams · team_members · profiles + Storage task-files |
 
 ### AI 요약 (AI)
 
@@ -78,7 +80,7 @@
 
 | 요구사항 범위 | 기능ID | 화면 코드 | 핵심 테이블 |
 |--------------|--------|-----------|-------------|
-| REQ-EFF-01~15 (01~03 5축·공수 정확도·재정규화 · 05~06 분모 단일 정본 · 14~15 타인 조회) | F-EFF-01~11 | EFF-STATS · TEAM-MAIN · TEAM-MEMBER · DASH-HOME | work_logs · work_log_entries · categories · tasks · daily_work_schedules · profiles · notification_settings · leaves · holidays · app_settings · team_members · team_access_logs |
+| REQ-EFF-01~16 (01~03 6축·공수 정확도·재정규화 · 05~06 분모 단일 정본 · 14~15 타인 조회 · 16 공수 소화율) | F-EFF-01~11 | EFF-STATS · TEAM-MAIN · TEAM-MEMBER · DASH-HOME | work_logs · work_log_entries · categories · tasks · daily_work_schedules · profiles · notification_settings · leaves · holidays · app_settings · team_members · team_access_logs |
 
 ### 설정 (SET)
 
@@ -108,13 +110,13 @@
 
 | 요구사항 범위 | 적용 대상 | 화면 코드 | 핵심 테이블 |
 |--------------|-----------|-----------|-------------|
-| REQ-GLB-01~20 | 전 도메인 불변식(enum·RLS·시간·슬롯 다중 기록·배분 분·팀 열람 경계·하이브리드 admin·LLM 금지 6항·집계·조회·에러·단위·판정 위치·형상) | (전 화면 공통) | (전 20테이블) |
-| REQ-NFR-01~07 | 성능·상태 3종·모바일 375px·진행 표시·접근성·안정성·Realtime | (전 화면 공통) | (전 20테이블 + 인덱스) |
-| REQ-TEC-01~08 | 마이그레이션·배포·env·크론 3종·빌드 키 미포함·README·Storage·시드 | — | (전 20테이블 + Storage avatars) |
+| REQ-GLB-01~20 | 전 도메인 불변식(enum·RLS·시간·슬롯 다중 기록·동시 진행 시간 축·팀 열람 경계·하이브리드 admin·LLM 금지 6항·집계·조회·에러·단위·판정 위치·형상) | (전 화면 공통) | (전 22테이블) |
+| REQ-NFR-01~07 | 성능·상태 3종·모바일 375px·진행 표시·접근성·안정성·Realtime | (전 화면 공통) | (전 22테이블 + 인덱스) |
+| REQ-TEC-01~08 | 마이그레이션·배포·env·크론 3종·빌드 키 미포함·README·Storage·시드 | — | (전 22테이블 + Storage avatars · task-files) |
 
 ---
 
-## 2. 기능 147개 전수 매핑 (미매핑 0)
+## 2. 기능 150개 전수 매핑 (미매핑 0)
 
 ### AUTH (12) · ONB (4)
 
@@ -129,7 +131,7 @@
 | F-AUTH-07 | REQ-AUTH-11·12 | AUTH-INVITE |
 | F-AUTH-08 | REQ-AUTH-13 | ADMIN-USERS · AUTH-INVITE(만료 안내) |
 | F-AUTH-09 | REQ-AUTH-14 | ADMIN-USERS · AUTH-LOGIN(차단 응답) |
-| F-AUTH-10 | REQ-AUTH-15·16 | ADMIN-USERS |
+| F-AUTH-10 | REQ-AUTH-15·16·20 | ADMIN-USERS |
 | F-AUTH-11 | REQ-AUTH-17 | ADMIN-USERS |
 | F-AUTH-12 | REQ-AUTH-18·19 | **(서버)** |
 | F-ONB-01 | REQ-ONB-01·02 | ONB-SETUP |
@@ -194,7 +196,7 @@
 | F-WEEK-04 | REQ-WEEK-05 | WEEK-HEATMAP |
 | F-WEEK-05 | REQ-WEEK-06 | WEEK-HEATMAP |
 
-### BOARD (17) · TASK (6)
+### BOARD (17) · TASK (9)
 
 | 기능ID | REQ | 화면 코드 |
 |--------|-----|-----------|
@@ -212,7 +214,7 @@
 | F-BOARD-12 | REQ-BOARD-17·18 | BOARD-WBS |
 | F-BOARD-13 | REQ-BOARD-19 | BOARD-WBS |
 | F-BOARD-14 | REQ-BOARD-20·21 | BOARD-WBS |
-| F-BOARD-15 | REQ-BOARD-22 | BOARD-KANBAN · BOARD-WBS · LOG-DAY |
+| F-BOARD-15 | REQ-BOARD-22 | BOARD-KANBAN · BOARD-WBS · LOG-DAY(팀장·관리자 세션 전용 진입점) |
 | F-BOARD-16 | REQ-BOARD-23·24 | LOG-DAY · QUICK-MODAL · TASK-DETAIL |
 | F-BOARD-17 | REQ-BOARD-25·26 | LOG-DAY · QUICK-MODAL · TASK-DETAIL(이력) · (서버) |
 | F-TASK-01 | REQ-TASK-01·02 | TASK-DETAIL |
@@ -221,6 +223,9 @@
 | F-TASK-04 | REQ-TASK-06 | TASK-DETAIL |
 | F-TASK-05 | REQ-TASK-07 | TASK-DETAIL |
 | F-TASK-06 | REQ-TASK-08 | TASK-DETAIL |
+| F-TASK-07 | REQ-TASK-09 | TASK-DETAIL(이슈 스레드 — 해결 처리 시 처리 내용 입력) |
+| F-TASK-08 | REQ-TASK-10·11 | TASK-DETAIL(댓글 섹션 · 이슈 스레드 내 논의) |
+| F-TASK-09 | REQ-TASK-12·13·14 | TASK-DETAIL(첨부파일 섹션) |
 
 ### AI (11)
 
@@ -242,7 +247,7 @@
 
 | 기능ID | REQ | 화면 코드 |
 |--------|-----|-----------|
-| F-EFF-01 | REQ-EFF-01·02·03 | EFF-STATS |
+| F-EFF-01 | REQ-EFF-01·02·03·16 | EFF-STATS |
 | F-EFF-02 | REQ-EFF-04 | **(서버)** |
 | F-EFF-03 | REQ-EFF-05·06 | EFF-STATS · DASH-HOME(소비) · WEEK-HEATMAP(소비) · QUICK-MODAL(소비) · TEAM-MEMBER(소비) · (서버) |
 | F-EFF-04 | REQ-EFF-07 | EFF-STATS · TEAM-MAIN(등급 표기) · TEAM-MEMBER(등급 표기) |
@@ -323,6 +328,27 @@
 | F-TEAM-17 | REQ-TEAM-22·23 | TEAM-TIMESHEET |
 | F-TEAM-18 | REQ-TEAM-24 | SET-MAIN |
 
+### 신규 협업 표면 REQ 6건 (REQ-TASK-09~14)
+
+2026-07-26 신설분은 저장소가 새 테이블·새 버킷이라 테이블 열을 함께 둔다. 기능 단위 매핑의 정본은 위 §2 표이며 이 표는 신규 6건의 저장소 축만 덧붙인다.
+
+| REQ | 기능ID | 화면 코드 | 핵심 테이블 |
+|-----|--------|-----------|-------------|
+| REQ-TASK-09 | F-TASK-07 | TASK-DETAIL(이슈 스레드) | task_issues(resolution) |
+| REQ-TASK-10 | F-TASK-08 | TASK-DETAIL(댓글 섹션 · 이슈 스레드) | task_comments · tasks · task_issues |
+| REQ-TASK-11 | F-TASK-08 | TASK-DETAIL(댓글 섹션) | task_comments |
+| REQ-TASK-12 | F-TASK-09 | TASK-DETAIL(첨부파일 섹션 — 업로드 컨트롤) | task_attachments · tasks + Storage task-files |
+| REQ-TASK-13 | F-TASK-09 | TASK-DETAIL(첨부파일 섹션 — 목록·다운로드) | task_attachments + Storage task-files |
+| REQ-TASK-14 | F-TASK-09 | TASK-DETAIL(첨부파일 섹션 — 삭제 액션) | task_attachments + Storage task-files |
+
+### 신규 효율 성분 REQ 1건 (REQ-EFF-16)
+
+2026-07-26 D-17로 효율 산식이 6축이 되며 공수 소화율이 신설됐다. **새 기능 ID는 채번하지 않았다** — 산출은 기존 F-EFF-01(효율 점수 산출) 안에서 이뤄지므로 기능 수는 150 그대로다. 기능 단위 매핑의 정본은 위 §2 표이며 이 표는 신규 1건의 저장소 축을 덧붙인다.
+
+| REQ | 기능ID | 화면 코드 | 핵심 테이블 |
+|-----|--------|-----------|-------------|
+| REQ-EFF-16 | F-EFF-01 | EFF-STATS · TEAM-MEMBER(성분 표시) | work_logs(점유 분 — 분모) · work_log_entries(기간 내 투입 분 — 분자) · tasks(기간 내 완료·제한 시간) |
+
 ---
 
 ## 3. 인수 기준 ↔ REQ ↔ 기능
@@ -335,7 +361,7 @@
 | AC-04 | 시간대 변경 후 표시 시각 유지 | REQ-GLB-03 · REQ-LOG-15 · REQ-SET-01 | F-LOG-10 · F-SET-01 |
 | AC-05 | 카드 순서 변경 갱신 행 최소 | REQ-BOARD-05·07 | F-BOARD-03·04 |
 | AC-06 | AI 요약·재조회 미호출·1일 상한 | REQ-AI-04·07·08·09 · REQ-GLB-12·14 | F-AI-03·06·07 |
-| AC-07 | 효율 지표 산출·표시 | REQ-EFF-01·02·03·04·07·08·09 | F-EFF-01·02·04·05·06 |
+| AC-07 | 효율 지표 산출·표시 | REQ-EFF-01·02·03·04·07·08·09·16 | F-EFF-01·02·04·05·06 |
 | AC-08 | 메일 발송·설계 근거 제출 | REQ-MAIL-01·02·05·06·07 | F-MAIL-01·04·05·06 |
 | AC-09 | 타 계정·타 팀 데이터 조회·생성 불가 | REQ-GLB-02·07 · REQ-AUTH-06 · REQ-TEAM-02·03·08 | F-AUTH-04 · F-TEAM-02·05 |
 | AC-10 | 빌드 산출물 키 미포함 | REQ-GLB-09·10 · REQ-TEC-05 | F-AI-02 |
@@ -360,9 +386,9 @@
 | BOARD-TODO | REQ-BOARD-13 | REQ-BOARD-09·11·12 · REQ-CMN-05 |
 | BOARD-GANTT | REQ-BOARD-14·15·16 | REQ-BOARD-11·12 |
 | BOARD-WBS | REQ-BOARD-17~21 | REQ-BOARD-11·12 · REQ-TEAM-15 |
-| TASK-DETAIL | REQ-TASK-01~08 | REQ-BOARD-03·04·24 · REQ-TEAM-14·15 |
+| TASK-DETAIL | REQ-TASK-01~14 | REQ-BOARD-03·04·24 · REQ-TEAM-14·15 |
 | AI-SUMMARY | REQ-AI-01~13 | REQ-CMN-08 |
-| EFF-STATS | REQ-EFF-01~15 | REQ-CMN-05 |
+| EFF-STATS | REQ-EFF-01~16 | REQ-CMN-05 |
 | TEAM-MAIN | REQ-TEAM-04·05·06·09·10·16 | REQ-EFF-07·08·14·15 |
 | TEAM-MEMBER | REQ-TEAM-07·08·09·10·11 | REQ-EFF-14 |
 | TEAM-TIMESHEET | REQ-TEAM-21·22·23 | REQ-CMN-08·10 |
@@ -380,11 +406,11 @@
 
 | 축 | 정본 문서 | 일치 기준 | 실측값 |
 |------|---------------|-----------|--------|
-| 화면 코드 ↔ 기능 | [../07_screen/02_traceability.md](../07_screen/02_traceability.md) | §2·§4의 화면 열이 147행 전체에서 07_screen과 일치한다 | 147행 · 불일치 0 |
-| 테스트 앵커 | [../11_testing/07_feature_test_matrix.md](../11_testing/07_feature_test_matrix.md) | 기능 147개 전원이 TC 앵커에 매핑된다 | 기능 147 · 앵커 매핑 147 · 미매핑 0 |
+| 화면 코드 ↔ 기능 | [../07_screen/02_traceability.md](../07_screen/02_traceability.md) | §2·§4의 화면 열이 150행 전체에서 07_screen과 일치한다 | 150행 · 불일치 0 |
+| 테스트 앵커 | [../11_testing/07_feature_test_matrix.md](../11_testing/07_feature_test_matrix.md) | 기능 150개 전원이 TC 앵커에 매핑된다 | 기능 150 · 앵커 매핑 150 · 미매핑 0 |
 | AC ↔ 테스트 케이스 | [../11_testing/05_acceptance_criteria_map.md](../11_testing/05_acceptance_criteria_map.md) | §3의 AC-01~11 11종이 테스트 케이스와 연결된다 | AC 11종 전부 등장 |
-| 에러 코드 | [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md) | 각 도메인 파일의 에러 코드 절이 전수 정본과 일치한다 | 64종 13도메인(auth 7·onb 3·log 8·quick 2·board 4·task 3·ai 5·efficiency 2·settings 8·mail 4·team 11·cron 3·common 4) |
-| 테이블·컬럼 | [../05_database/README.md](../05_database/README.md) | §1의 핵심 테이블 열이 정본 테이블을 빠짐없이 인용한다 | 20/20 테이블 등장 · 누락 0 |
+| 에러 코드 | [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md) | 각 도메인 파일의 에러 코드 절이 전수 정본과 일치한다 | 72종 13도메인(auth 7·onb 3·log 8·quick 2·board 6·task 8·ai 5·efficiency 2·settings 8·mail 4·team 12·cron 3·common 4) |
+| 테이블·컬럼 | [../05_database/README.md](../05_database/README.md) | §1의 핵심 테이블 열이 정본 테이블을 빠짐없이 인용한다 | 22/22 테이블 등장 · 누락 0 |
 
 기능·REQ·화면·테이블·에러코드를 추가·변경하면 같은 변경 단위에서 본 문서(15_traceability.md) · [07_screen/02_traceability.md](../07_screen/02_traceability.md) · [11_testing/07_feature_test_matrix.md](../11_testing/07_feature_test_matrix.md) · [09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md)를 함께 갱신한다 — 추적성 동시 갱신 규약은 [../CLAUDE.md](../CLAUDE.md)에 정본으로 둔다.
 
@@ -393,7 +419,7 @@
 ## 관련 문서
 
 - [README.md](./README.md) — 요구사항 폴더 목차·고정 기준
-- [../02_features/README.md](../02_features/README.md) — 기능 147개 채번 정본
+- [../02_features/README.md](../02_features/README.md) — 기능 150개 채번 정본
 - [14_acceptance_criteria.md](./14_acceptance_criteria.md) — AC-01~11 수용 조건
 - [../07_screen/02_traceability.md](../07_screen/02_traceability.md) — 기능 → 화면 코드 정합
 - [../11_testing/07_feature_test_matrix.md](../11_testing/07_feature_test_matrix.md) — 기능 → 테스트 앵커

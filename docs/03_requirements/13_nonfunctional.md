@@ -12,7 +12,7 @@
 
 | 요구사항ID | 요구사항명 | 설명 | 접근 권한 | 우선순위 |
 |-----------|-----------|------|----------|----------|
-| REQ-NFR-01 | 성능·집계 | 집계는 DB에서 수행하고(REQ-GLB-15) 기간 조회는 단일 범위 쿼리·기간 인자 함수 1회 호출로 N+1을 금지한다(REQ-GLB-16). 조회 인덱스 — work_logs (user_id, logged_at) · work_log_entries (work_log_id) · work_log_entries (task_id) WHERE task_id IS NOT NULL · tasks (user_id, status, sort_key) · tasks (team_id) · tasks (parent_id) · leaves (user_id, leave_date) · ai_usage_logs (user_id, used_on) · mail_logs (user_id, sent_on) · team_access_logs (target_user_id, accessed_at) — 를 두어 목록·집계 응답을 실사용 규모에서 즉시 수준으로 유지한다. | 서버 | P0 |
+| REQ-NFR-01 | 성능·집계 | 집계는 DB에서 수행하고(REQ-GLB-15) 기간 조회는 단일 범위 쿼리·기간 인자 함수 1회 호출로 N+1을 금지한다(REQ-GLB-16). 조회 인덱스 — work_logs (user_id, logged_at) · work_log_entries (work_log_id) · work_log_entries (task_id) WHERE task_id IS NOT NULL · tasks (user_id, status, sort_key) · tasks (team_id) · tasks (parent_id) · leaves (user_id, leave_date) · ai_usage_logs (user_id, used_on) · mail_logs (user_id, sent_on) · team_access_logs (target_user_id, accessed_at) · task_comments (task_id, created_at) · task_comments (issue_id) WHERE issue_id IS NOT NULL · task_attachments (task_id, created_at) — 를 두어 목록·집계 응답을 실사용 규모에서 즉시 수준으로 유지한다. | 서버 | P0 |
 | REQ-NFR-02 | 상태 3종 UI 공통 요건 | 전 화면이 **빈 상태(REQ-CMN-07)·진행 상태(REQ-CMN-08)·오류 상태(REQ-CMN-09)** 세 가지를 모두 갖춘다. 데이터가 없어도 화면이 깨지지 않고 다음 행동을 안내하며, 3초 이상 작업은 진행 표시와 중복 실행 차단을 두고, 오류는 사용자 문안으로 통지하며 코드는 노출하지 않는다. AI 생성 콘텐츠는 생성 표기를 함께 둔다(REQ-AI-13). 검증은 화면 22본 각각에 대해 세 상태를 확인하는 방식으로 수행한다. | 본인 | P1 |
 | REQ-NFR-03 | 모바일 375px | 최소 375px 폭에서 화면 22본 전체가 정상 표시되고 주요 조작이 터치로 가능하다(REQ-CMN-10). 간트·WBS·타임시트·주간 히트맵은 가로 스크롤 컨테이너 + 최소 폭 보장으로 처리하고 헤더·제목 컬럼을 고정한다. 칸반은 좁은 폭에서 드래그 없는 상태 변경을 주 경로로 제공한다. 빈 상태와 데이터 있음 두 상태를 모두 검증 대상으로 둔다. | 본인 | P1 |
 | REQ-NFR-04 | 진행·응답 표시 | 사용자 입력에 대한 반응을 즉시 보여준다 — 기록 저장·카드 이동은 낙관적 UI로 우선 반영하고 실패 시 롤백한다(REQ-LOG-14 · REQ-BOARD-08). 서버 왕복이 불가피한 작업(AI 요약·메일 발송·타임시트 확정·인수인계)은 진행 표시로 대체한다. 낙관적 반영과 진행 표시를 같은 화면에서 혼용할 때는 어느 것이 확정 상태인지 구분 표기한다. | 본인 | P1 |
@@ -32,7 +32,7 @@
 | REQ-TEC-04 | 크론 등록 3종 | 정기 작업 3종을 **각각 독립 라우트로 분리 등록**한다 — 공휴일 동기화(주 1회) · 일일 리포트 메일(하루 1회) · 미기록 리마인더(하루 1회)다. 스케줄·실패·로그 단위를 작업과 1:1로 맞춰 한 작업의 장애가 다른 작업을 막지 않게 한다. 스케줄 표현식은 **UTC 고정**이며 지정 시각 정각이 아니라 시 단위 실행 창 안에서 실행되므로 분 단위 정확도를 전제한 설계를 두지 않는다. 세 라우트 모두 Authorization 헤더의 Bearer CRON_SECRET을 검증하고 불일치는 cron.unauthorized(401)로 거부한다. 함수 실행 시간 상한을 넘길 수 있는 작업은 대상을 배치로 나눈다. | 시스템 | P0 |
 | REQ-TEC-05 | 빌드 산출물 키 미포함 | 프로덕션 빌드의 클라이언트 번들에 LLM API 키·Supabase service role 키가 포함되지 않음을 검증한다(REQ-GLB-09·10). 검증은 배포 전 절차에 포함하고 산출물 문자열 검사로 확인한다. 인수 기준(AC-10)의 확인 대상이다. | 서버 | P0 |
 | REQ-TEC-06 | README 로컬 구동 | 저장소 README 절차만으로 신규 개발자가 로컬 구동에 도달할 수 있어야 한다 — 환경변수 예시·Supabase 프로젝트 구성·마이그레이션 적용·개발 서버 실행 절차를 문서화한다. 절차에 저장소 밖 사전 지식을 요구하지 않는다. 인수 기준(AC-11)의 확인 대상이다. | 서버 | P0 |
-| REQ-TEC-07 | Storage 버킷 형상 | 프로필 사진용 Storage 버킷 avatars 1종을 마이그레이션·설정 절차로 형상 관리한다. 버킷 정책은 경로 첫 세그먼트 기준 본인·관리자 쓰기, 인증 사용자 전원 읽기이며 용량·MIME 제한을 정책으로 명시한다(REQ-SET-02·03). 버킷 정책과 애플리케이션 검증에 동일 규칙을 걸어 직접 업로드 경로가 우회되지 않게 한다. | 서버 | P1 |
+| REQ-TEC-07 | Storage 버킷 형상 | Storage 버킷 **2종**(avatars · task-files)을 마이그레이션·설정 절차로 형상 관리한다. **avatars**는 공개 읽기이며 정책은 경로 첫 세그먼트 기준 본인·관리자 쓰기, 인증 사용자 전원 읽기다(REQ-SET-02·03). **task-files**는 비공개이며 경로 첫 세그먼트가 태스크 식별자다 — 읽기는 그 태스크가 보이는 사용자이고 다운로드는 수명 60초 서명 URL로 발급하며, 쓰기·삭제는 그 태스크 담당자에 대해 is_my_member가 참인 팀장·관리자다(REQ-TASK-12·13·14). 두 버킷 모두 용량·MIME 제한을 버킷 설정으로 명시하고 애플리케이션 검증에 동일 규칙을 걸어 직접 업로드 경로가 우회되지 않게 한다. | 서버 | P1 |
 | REQ-TEC-08 | 초기 시드 | 최초 관리자 계정과 전사 공용 카테고리 기본 세트, app_settings 단일 행(id = 1)을 시드 마이그레이션으로 생성한다. **app_settings 단일 행 시드는 이후 마이그레이션·함수가 행 존재를 전제해도 되도록 선행 적용**한다. 최초 관리자는 profiles.is_admin = true로 만들며 팀 소속은 선택이다(REQ-GLB-08) — 자기 회원가입 경로가 없으므로 시드 관리자가 없으면 어떤 계정도 만들 수 없다. 시드는 재현 가능하며 지정 이메일은 환경·문서로 관리한다. | 서버 | P1 |
 
 ---
@@ -41,7 +41,7 @@
 
 | 테이블 | 역할 |
 |--------|------|
-| (전 20테이블) | RLS 선활성·마이그레이션 형상 관리 대상 |
+| (전 22테이블) | RLS 선활성·마이그레이션 형상 관리 대상 |
 | app_settings | 단일 행 시드 선행 적용 대상(REQ-TEC-08) |
 | categories | 전사 공용 기본 세트 시드 대상 |
 | profiles | 최초 관리자 시드(is_admin = true) |
@@ -49,7 +49,7 @@
 | ai_usage_logs · mail_logs | append-only 상한 검사 인덱스 |
 | team_access_logs | 피열람 이력 조회 인덱스 |
 
-Storage 버킷 avatars 1종이 형상 관리 대상에 포함된다.
+Storage 버킷 2종(avatars · task-files)이 형상 관리 대상에 포함된다.
 
 ## 관련 화면 코드
 

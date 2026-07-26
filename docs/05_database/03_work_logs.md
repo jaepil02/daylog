@@ -3,6 +3,7 @@
 > **대상**: DayLog — 업무 기록 도메인(핵심)
 > **작성일**: 2026-07-25
 > **원천**: .omc/handoffs/design_contract.md(5.5·5.6 · D-04·D-07·D-11) · [../../0724_meet.md](../../0724_meet.md)(미팅 1 — 한 타임에 태스크 2개 이상) · [../../reference/db_migration/0030_work_logs.sql](../../reference/db_migration/0030_work_logs.sql)
+> **개정일**: 2026-07-26 — 배분 분 폐기. 슬롯 다중 기록을 **동시 진행**으로 재정의해 점유 분·투입 분 2축 + 동시 진행 밀도로 전환하고 항목 상한 기본값을 6으로 올렸다(D-17)
 
 DayLog의 핵심 도메인이다. **30분 슬롯 하나가 work_logs 1행**이고, 그 슬롯 안에서 실제로 한 일들이 **work_log_entries N행**으로 매달린다. 슬롯 원장과 기록 항목을 두 테이블로 나눈 것이 이 설계의 중심 결정이며(미팅 1), 동일 시점 중복 저장 방지·UTC 저장 후 시간대 불변 표시·주간 단일 범위 조회라는 세 난제를 각각 유니크 제약 + upsert, timestamptz, 복합 인덱스로 해결한다.
 
@@ -46,7 +47,7 @@ DayLog의 핵심 도메인이다. **30분 슬롯 하나가 work_logs 1행**이�
 
 ### 6. work_log_entries — 기록 항목 (신설)
 
-한 슬롯 안에서 실제로 한 일 하나가 1행이다. **미팅 1의 "한 타임에 태스크 2개 이상"을 담는 테이블**이며, 카테고리 분포·태스크 투입 시간·업무 집중 비중이 전부 이 테이블에서 나온다.
+한 슬롯 안에서 실제로 한 일 하나가 1행이다. **미팅 1의 "한 타임에 태스크 2개 이상"을 담는 테이블**이며, 한 슬롯에 행이 여럿이면 **그 30분 동안 여러 업무를 동시에 진행했다**는 뜻이다(D-17). 카테고리별 시간·태스크 실투입 시간·업무 집중 비중·동시 진행 밀도가 전부 이 테이블에서 나온다.
 
 | 컬럼명 | 타입 | NULL | 키 | 설명 |
 |--------|------|:--:|----|------|
@@ -61,23 +62,26 @@ DayLog의 핵심 도메인이다. **30분 슬롯 하나가 work_logs 1행**이�
 | updated_at | timestamptz | N | | DEFAULT now() + set_updated_at 트리거 |
 
 - **부분 UQ: UNIQUE(work_log_id, task_id) WHERE task_id IS NOT NULL.** 같은 슬롯에 같은 태스크를 두 번 연결하는 것을 막는다. 부분 인덱스인 이유는 task_id가 NULL인 항목(태스크 미연결 기록)이 한 슬롯에 여럿 있을 수 있기 때문이다 — 전체 UQ면 NULL 여럿이 허용되긴 하나 인덱스가 무의미한 NULL 엔트리로 커진다.
-- **슬롯당 항목 수 상한은 app_settings.max_entries_per_slot(기본 4)** 이며 work_log_entries_limit_guard가 BEFORE INSERT에서 강제한다(log.entry_limit_exceeded 422). 상한을 두는 이유는 배분 분이 30 ÷ 항목 수라 항목이 많아질수록 한 항목의 시간이 무의미하게 잘게 쪼개지고, 화면 한 칸에 렌더할 수 있는 밀도를 넘기 때문이다. 정책값이라 CHECK가 아니라 트리거로 둔다 — CHECK는 상수만 담을 수 있고 admin이 값을 바꿀 수 있어야 한다.
+- **슬롯당 항목 수 상한은 app_settings.max_entries_per_slot(기본 6)** 이며 work_log_entries_limit_guard가 BEFORE INSERT에서 강제한다(log.entry_limit_exceeded 422). 상한의 근거는 **화면 한 칸에 렌더할 수 있는 밀도와 현실적인 동시 진행 세션 수**다 — 항목이 늘수록 한 항목의 시간이 잘게 쪼개지던 문제는 동시 진행 전환(D-17)으로 사라졌으므로 더 이상 근거가 아니다. 정책값이라 CHECK가 아니라 트리거로 둔다 — CHECK는 상수만 담을 수 있고 admin이 값을 바꿀 수 있어야 한다.
 - **user_id는 auth.users를 직접 참조하지 않는다.** 복합 FK (user_id, work_log_id) → work_logs(user_id, id)가 이미 소유자 일치를 강제하고, 계정 삭제는 work_logs CASCADE를 거쳐 전파된다. 직접 FK를 하나 더 두면 같은 행에 두 개의 CASCADE 경로가 생겨 무결성이 늘지 않는데 삭제 계획만 복잡해진다.
 - memo는 **팀장·admin에게 열리지 않는다**. RLS는 행 단위라 컬럼을 가리지 못하므로 이 테이블 자체를 팀 읽기 확장에서 제외하고, 팀 집계는 반환 타입에 memo가 없는 definer 함수만 쓴다(아래 특이사항 · D-04).
 
-#### 배분 분 규약
+#### 시간 축 규약 — 점유 분·투입 분·동시 진행 밀도
 
-**한 슬롯의 항목 각각에 30 ÷ (그 슬롯의 항목 수) 분을 배분한다.** 항목 수가 1·2·3·4일 때 배분 분은 각각 30 · 15 · 10 · 7.5다.
+**한 슬롯에 항목을 여럿 두는 것은 그 30분 동안 여러 업무를 동시에 진행했다는 뜻이다**(D-17). 30분을 쪼개 나눠 갖는 것이 아니므로 각 항목이 30분을 온전히 갖고, 그러면서도 사용자가 소비한 시간은 여전히 30분이다. 두 사실을 함께 담기 위해 시간을 두 축으로 나눈다.
 
 ```
-allocated_minutes(entry) = 30.0 / (select count(*) from work_log_entries e2
-                                    where e2.work_log_id = entry.work_log_id)
+engaged_minutes(entry) = 30      -- 투입 분: 항목이 놓인 슬롯당 30분. 슬롯의 항목 수와 무관하다
+occupied_minutes(slot) = 30      -- 점유 분: 슬롯이 소비한 시간. 항목 수와 무관하다
+concurrency(기간)      = count(entries) / count(distinct work_log_id)   -- 동시 진행 밀도
 ```
 
-- **합이 항상 30분이다.** 이것이 이 규약의 유일한 목적이다 — 한 슬롯에 태스크 두 개를 적었다고 60분이 되면 하루 합계가 실근무를 넘고, 카테고리 분포·태스크 투입 시간·업무 집중 비중이 전부 부풀려진다.
-- **다섯 소비처가 이 값을 그대로 쓴다**: 카테고리 분포(stats_category_minutes) · 태스크 실투입 시간(stats_task_minutes · 공수 정확도의 estimate_rate 입력) · 업무 집중 비중(focus_rate) · 타임시트 스냅샷 · AI 요약 입력. **어느 소비처도 배분 규칙을 재정의하지 않는다** — 재정의하면 같은 슬롯이 화면마다 다른 시간으로 보인다.
-- 배분 분은 컬럼으로 저장하지 않는다. 항목 하나가 추가·삭제되면 같은 슬롯의 모든 항목 값이 바뀌므로, 저장하면 매 변이마다 형제 행 전체를 갱신해야 하고 그 갱신이 누락되는 순간 합이 30을 벗어난다. **조회 시 count 윈도 함수로 산출**한다.
-- 슬롯 시간을 항목별로 사용자가 직접 배분하는 방식(예: 20분/10분)은 채택하지 않는다. 30분 단위 기록의 목적이 "입력 부담 최소화"인데 분 단위 배분을 요구하면 그 목적이 무너지고, 배분 합이 30을 넘지 않게 하는 검증이 또 필요해진다.
+- **두 축을 같은 합계에 섞지 않는다.** 투입 분은 업무 하나를 두고 보면 실제 경과와 일치하지만, 여러 업무에 걸쳐 합하면 같은 30분이 여러 번 세어진다. "이 사람이 얼마나 일했는가"에는 점유 분(기록 슬롯 수 × 30)을 쓰고, "이 업무에 얼마나 걸렸는가"에는 투입 분을 쓴다.
+- **투입 분 소비처는 넷이다**: 카테고리별 시간(stats_category_minutes) · 태스크 실투입 시간(stats_task_minutes — 공수 정확도와 공수 소화율의 입력) · 타임시트 스냅샷 · AI 요약 입력. **어느 소비처도 이 규약을 재정의하지 않는다** — 재정의하면 같은 슬롯이 화면마다 다른 시간으로 보인다.
+- **업무 집중 비중(focus_rate)은 이 넷에 들어가지 않는다.** 시간 가중이 아니라 **슬롯별 평균 productivity_weight를 슬롯 단위로 평균**한 값이라 축이 다르다 — 항목을 많이 적은 슬롯이 값을 지배하지 않게 하려는 것이며, 산출은 [09_functions_triggers.md](./09_functions_triggers.md)가 정본이다.
+- **점유 분을 쓰는 자리**: 타임시트 정산 근거 · 메일 리포트 총 기록 시간 · 기록률 · 공수 소화율의 분모다. 정산과 근로 시간을 묻는 자리에는 투입 분을 쓰지 않는다.
+- 세 값 모두 컬럼으로 저장하지 않고 **조회 시 산출**한다. 항목이 추가·삭제되면 그 슬롯의 투입 분 합과 밀도가 바뀌므로, 저장하면 매 변이마다 형제 행을 함께 갱신해야 하고 그 갱신이 누락되는 순간 값이 갈린다.
+- 슬롯 시간을 항목별로 사용자가 직접 배분하는 방식(예: 20분/10분)은 채택하지 않는다. 30분 단위 기록의 목적이 "입력 부담 최소화"인데 분 단위 배분을 요구하면 그 목적이 무너진다. **동시 진행 모델에서는 배분할 대상 자체가 없다** — 각 항목이 슬롯의 30분을 온전히 갖기 때문이다.
 
 #### 왜 슬롯당 N행이 아니라 1:N 관계 2개인가
 
@@ -112,7 +116,7 @@ allocated_minutes(entry) = 30.0 / (select count(*) from work_log_entries e2
 
 #### 원자 교체 — upsert_work_log
 
-슬롯 편집은 **슬롯 행 upsert + 항목 전량 교체**를 한 트랜잭션에서 수행한다(upsert_work_log RPC). 항목을 개별 INSERT·DELETE로 처리하면 중간 상태에서 배분 분이 잘못된 값으로 조회되고, 상한 가드가 교체 도중의 일시적 초과에 걸린다. 처리 순서는 ① work_logs upsert(ON CONFLICT (user_id, logged_at)) ② 기존 항목 전량 DELETE ③ 신규 항목 INSERT다 — 삭제를 먼저 해야 상한 가드가 교체 후 개수만 본다([09_functions_triggers.md](./09_functions_triggers.md)).
+슬롯 편집은 **슬롯 행 upsert + 항목 전량 교체**를 한 트랜잭션에서 수행한다(upsert_work_log RPC). 항목을 개별 INSERT·DELETE로 처리하면 중간 상태에서 동시 진행 밀도와 카테고리별 시간이 잘못된 값으로 조회되고, 상한 가드가 교체 도중의 일시적 초과에 걸린다. 처리 순서는 ① work_logs upsert(ON CONFLICT (user_id, logged_at)) ② 기존 항목 전량 DELETE ③ 신규 항목 INSERT다 — 삭제를 먼저 해야 상한 가드가 교체 후 개수만 본다([09_functions_triggers.md](./09_functions_triggers.md)).
 
 ---
 
@@ -194,7 +198,7 @@ work_log_entries는 auth.users를 직접 참조하지 않는다 — 계정 삭�
 - **UTC 저장·시간대 불변**: logged_at을 timestamptz UTC로 저장하고 표시·경계 판정만 profiles.timezone으로 변환한다. 시간대 변경 시 과거 기록이 밀리지 않는다.
 - **건너뜀은 항목 0행으로 표현한다**: 구 설계의 CHECK(skipped OR category_id IS NOT NULL)가 필요 없어졌다 — 카테고리가 항목으로 내려가면서 "카테고리 없는 슬롯"이 아니라 "항목 없는 슬롯"이 건너뜀의 정의가 되기 때문이다. 조건부 CHECK가 사라지고 category_id는 NOT NULL이 된다.
 - **갱신형 테이블이다**: 슬롯 기록은 upsert로 갱신·삭제할 수 있다. append-only는 ai_usage_logs · mail_logs · task_activities · team_access_logs에만 적용한다.
-- **24시간 입력과 분모 분리**: 근무 window 밖 슬롯 기록도 저장을 허용한다. 근무 외 기록은 기록률·효율 분모에 들어가지 않고(분모는 근무 슬롯 한정), 총 기록 시간·카테고리 분포·태스크 투입 시간 집계에는 포함된다.
+- **24시간 입력과 분모 분리**: 근무 window 밖 슬롯 기록도 저장을 허용한다. 근무 외 기록은 기록률·효율 분모에 들어가지 않고(분모는 근무 슬롯 한정), 점유 분·카테고리별 시간·태스크 실투입 시간 집계에는 포함된다.
 - **인덱스**: work_logs는 UQ(user_id, logged_at)가 일간·주간 범위 조회를 겸한다. work_log_entries는 (work_log_id)로 슬롯별 항목 조회와 CASCADE 탐색을, (task_id) WHERE task_id IS NOT NULL로 태스크 삭제 시 SET NULL 대상 탐색과 태스크별 투입 시간 집계를 받친다. category_id에는 인덱스를 두지 않는다 — 카테고리 물리 삭제 경로가 없고, 카테고리별 집계는 기간으로 좁힌 뒤 GROUP BY하므로 이득이 없다([07_constraints_integrity.md](./07_constraints_integrity.md)).
 - **주간 단일 조회(N+1 금지)**: 주간 히트맵은 일자별로 7번 조회하지 않고 week_grid 함수 한 번으로 받는다. 슬롯 원장과 항목이 나뉘면서 조회가 두 테이블 조인이 되었기 때문에, 클라이언트가 슬롯 목록을 받고 항목을 다시 조회하는 형태가 되면 N+1이 슬롯 수만큼 발생한다 — 이것이 week_grid를 함수로 두는 근거다([09_functions_triggers.md](./09_functions_triggers.md)).
 
@@ -204,7 +208,6 @@ work_log_entries는 auth.users를 직접 참조하지 않는다 — 계정 삭�
 - 태스크(task_id 대상·자동 착수·담당자 재지정) → [04_tasks.md](./04_tasks.md)
 - 제약·복합 FK·인덱스 → [07_constraints_integrity.md](./07_constraints_integrity.md)
 - RLS 정책 정본(팀 확장 미적용) → [08_rls_policies.md](./08_rls_policies.md)
-- 배분 분 소비처·upsert_work_log·week_grid·팀 집계 함수 → [09_functions_triggers.md](./09_functions_triggers.md)
+- 투입 분 소비처 넷·효율 6축 산식·upsert_work_log·week_grid·팀 집계 함수 → [09_functions_triggers.md](./09_functions_triggers.md)
 - 효율 분모의 근무 window 소스 → [14_work_schedules_policy.md](./14_work_schedules_policy.md)
 - 마이그레이션 순서 → [10_migrations_seed.md](./10_migrations_seed.md)
-</content>

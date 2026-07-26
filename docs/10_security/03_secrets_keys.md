@@ -133,4 +133,3 @@ CRON_SECRET=
 - 위협모델·검증 게이트 → [06_threat_model.md](./06_threat_model.md)
 - /api/admin 가드 → [01_authn_authz.md](./01_authn_authz.md)
 - service role 사용 지점(정책 관점) → [../05_database/08_rls_policies.md](../05_database/08_rls_policies.md)
-</content>

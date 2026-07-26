@@ -2,7 +2,7 @@
 
 > **대상**: DayLog(데이로그) — 30분 단위 업무 기록·AI 요약·효율 지표에 팀 협업을 더한 사내 업무관리 웹 서비스
 > **작성일**: 2026-07-25
-> **원천**: 확정 의사결정 15건([../01_overview/06_design_decisions.md](../01_overview/06_design_decisions.md)) · [../../feature-list.md](../../feature-list.md) 13장(공통 요건) · reference/daylog(구현 자산의 의존성 실측)
+> **원천**: 확정 의사결정 18건([../01_overview/06_design_decisions.md](../01_overview/06_design_decisions.md)) · [../../feature-list.md](../../feature-list.md) 13장(공통 요건) · reference/daylog(구현 자산의 의존성 실측)
 
 DayLog가 채택하는 기술 스택을 계층별로 정리한다. 선정 이유는 [06_decisions_rationale.md](./06_decisions_rationale.md)에, 기술결정 번호(ADR)는 [../04_architecture/09_decision_records.md](../04_architecture/09_decision_records.md)에 둔다.
 
@@ -25,7 +25,7 @@ DayLog가 채택하는 기술 스택을 계층별로 정리한다. 선정 이유
 | 언어 | **TypeScript** (strict) | 전 계층 정적 타입 |
 | DB·인증 | **Supabase** (PostgreSQL 17 · Auth · RLS) | 데이터 저장·사용자 인증·행 수준 격리(기본 소유 + 팀 예외) |
 | 실시간 | **Supabase Realtime** | 팀 태스크 동기화(RLS가 적용된 구독) |
-| 파일 | **Supabase Storage** | 프로필 사진 — 버킷 avatars 1종 |
+| 파일 | **Supabase Storage** | 프로필 사진(avatars) · 태스크 첨부(task-files · 비공개) — **버킷 2종** |
 | 배포 | **Vercel** | Git 연동 자동 배포 · Cron Jobs 3종 |
 | 서버 상태 | **TanStack Query** | 조회·캐싱, 변이 성공 후 무효화 |
 | UI 스타일링 | **Tailwind CSS** | 유틸리티 기반 스타일링 |
@@ -90,19 +90,19 @@ flowchart TB
 |------|------|
 | 문서 도메인 | 12개 |
 | 기능 접두사 | 14종 + 화면 코드 전용 ADMIN |
-| 기능 | 147개 — P0 62 · P1 67 · P2 18 / 출처: 명세 90 · 결정0725 30 · 미팅0724 22 · 편의 5 |
+| 기능 | 150개 — P0 62 · P1 70 · P2 18 / 출처: 명세 90 · 결정0725 30 · 미팅0724 22 · 편의 5 · 결정0726 3 |
 | 화면 | 22본 + 메일 리포트는 SET-MAIN 내 섹션(화면 코드 없음) |
-| 테이블 | 20개 + Supabase 관리 auth.users |
+| 테이블 | 22개 + Supabase 관리 auth.users |
 | enum | 10종 |
-| Storage 버킷 | 1종 — avatars |
-| 에러 코드 | 64종 · 13도메인 |
+| Storage 버킷 | 2종 — avatars(공개 읽기) · task-files(비공개 · 서명 URL) |
+| 에러 코드 | 72종 · 13도메인 |
 | 역할 | 3단계 — 관리자 ⊃ 팀장 ⊃ 팀원 |
 | 완료 기준 | 11항목 (AC-01~11) |
 | 스택 표기 | **Next.js 16.2** 로 통일한다 |
 
 ## 관련 문서
 
-- [../01_overview/06_design_decisions.md](../01_overview/06_design_decisions.md) — 확정 의사결정 15건
+- [../01_overview/06_design_decisions.md](../01_overview/06_design_decisions.md) — 확정 의사결정 18건(D-01~D-18)
 - [../04_architecture/README.md](../04_architecture/README.md) — 시스템 구조·데이터 흐름·ADR
 - [../06_api/README.md](../06_api/README.md) — 조회·변이·Route Handler 명세
 - [../09_glossary/README.md](../09_glossary/README.md) — 용어·에러코드·단위 사전

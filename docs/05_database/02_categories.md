@@ -3,6 +3,7 @@
 > **대상**: DayLog — 업무 카테고리 도메인
 > **작성일**: 2026-07-25
 > **원천**: .omc/handoffs/design_contract.md(5.4 · D-10) · [../../0724_meet.md](../../0724_meet.md)(미팅 3 — 카테고리 admin 전용) · [../../reference/db_migration/0020_categories.sql](../../reference/db_migration/0020_categories.sql)
+> **개정일**: 2026-07-26 — 배분 분 폐기에 따라 productivity_weight 소비처인 업무 집중 비중 산식을 슬롯 균등 평균으로 갱신(D-17)
 
 업무 기록 항목을 분류하는 **전사 공용 단일 세트**다. 명칭·색상·표시 순서에 더해 **생산성 가중치(productivity_weight)** 를 가지며, 인증 사용자 전원이 읽고 **admin만 쓴다**(미팅 3). 보관(archived_at)은 과거 기록을 소실 없이 정리하기 위한 soft delete로, 카테고리를 물리 삭제하지 않고 보관 시각을 채운다.
 
@@ -44,7 +45,8 @@
 
 #### productivity_weight — 업무 집중 비중의 입력
 
-- **정의**: 0~1 실수이며 "이 분류의 시간이 성과로 이어지는 정도"를 뜻한다. 효율 지표의 업무 집중 비중은 **Σ(항목 배분 분 × productivity_weight) ÷ Σ(항목 배분 분)** 이다([09_functions_triggers.md](./09_functions_triggers.md)).
+- **정의**: 0~1 실수이며 "이 분류의 시간이 성과로 이어지는 정도"를 뜻한다. 효율 지표의 업무 집중 비중은 **Σ_슬롯(그 슬롯 항목들의 productivity_weight 평균) ÷ 기록 슬롯 수** — 시간 가중이 아니라 **슬롯 균등 평균**이다([09_functions_triggers.md](./09_functions_triggers.md)).
+  - 동시 진행 전환(D-17)으로 항목별 투입 분이 상수 30이 되면서, 시간 가중 평균을 내면 30이 약분되어 **항목 수 가중**이 된다 — 항목을 많이 적은 슬롯이 성분을 지배해 자기 채점 여지가 생기므로 슬롯 단위로 균등하게 평균한다. 이 전환으로 성분 값 자체는 움직이지 않으며, 그 논증은 [09_functions_triggers.md](./09_functions_triggers.md)가 정본이다.
 - **기본값 정책**: DEFAULT 1.00이다. 값을 정하지 않은 카테고리가 자동으로 감점 요인이 되면 **분류 체계를 정비하지 않은 조직이 구조적으로 낮은 점수를 받는다** — 기본은 "성과 업무"로 두고, 감점이 필요한 분류(예: 대기·이동)에만 admin이 명시적으로 낮은 값을 넣는다.
 - **admin만 쓴다**: 이 값은 전 직원의 효율 점수에 직접 들어가는 계수다. 사용자별 편집을 열면 각자 자기 시간이 많이 쌓인 분류의 가중치를 올려 점수를 만들 수 있다. 전사 공용 전환의 가장 실질적인 근거가 이 컬럼이다.
 - **소급 변동 한계(수용)**: 가중치를 바꾸면 과거 기간의 업무 집중 비중도 함께 재계산된다. 값이 admin 관리 대상이고 변경 빈도가 낮으며, 스냅샷 저장은 카테고리별 이력 테이블을 요구해 이득 대비 비용이 크다 — 한계를 인지하고 수용한다. 확정 산출물이 필요한 정산은 timesheets 스냅샷이 담당한다([13_timesheets.md](./13_timesheets.md)).
@@ -107,7 +109,7 @@ erDiagram
 
 ## 특이사항
 
-- **user_id가 없다**: 20테이블 중 소유자 컬럼이 없는 셋 중 하나다(나머지는 holidays · app_settings). 다만 categories만 감사 컬럼 created_by를 갖는다 — 전사 분류의 신설 주체를 남길 실익이 있고, holidays는 크론이·app_settings는 시드가 만들어 주체 기록이 무의미하다.
+- **user_id가 없다**: 22테이블 중 소유자 컬럼이 없는 셋 중 하나다(나머지는 holidays · app_settings). 다만 categories만 감사 컬럼 created_by를 갖는다 — 전사 분류의 신설 주체를 남길 실익이 있고, holidays는 크론이·app_settings는 시드가 만들어 주체 기록이 무의미하다.
 - **항목의 카테고리는 NOT NULL이다**: work_logs에 카테고리를 두던 구 설계에서는 건너뛴 슬롯이 카테고리 없이 존재해야 해서 nullable이었고 CHECK(skipped OR category_id IS NOT NULL)가 필요했다. 신설 설계에서 건너뜀은 **work_logs.skipped = true이고 항목이 0행**인 상태이므로, 항목이 존재하면 반드시 분류를 갖는다 — nullable도 조건부 CHECK도 필요 없다([03_work_logs.md](./03_work_logs.md)).
 - **부분 유니크**: UNIQUE(name) WHERE archived_at IS NULL. 활성 상태에서만 명칭 유일성을 강제해, 보관 후 같은 이름의 카테고리를 새로 만들 수 있다.
 - **soft delete로 기록 보존**: work_log_entries.category_id가 NO ACTION이라 참조 중인 카테고리는 DELETE가 막힌다. 정리는 archived_at 설정으로만 하며 과거 기록의 분류 근거는 그대로 남는다.
@@ -116,9 +118,8 @@ erDiagram
 
 ## 관련 문서
 
-- 업무 기록 항목(category_id 참조·배분 분) → [03_work_logs.md](./03_work_logs.md)
+- 업무 기록 항목(category_id 참조·시간 축 규약) → [03_work_logs.md](./03_work_logs.md)
 - 업무 집중 비중 산식(productivity_weight 소비처) → [09_functions_triggers.md](./09_functions_triggers.md)
 - FK ON DELETE 정책·부분 UQ·보관 참조 한계 → [07_constraints_integrity.md](./07_constraints_integrity.md)
 - RLS(전원 읽기·admin 쓰기) → [08_rls_policies.md](./08_rls_policies.md)
 - 전역 카테고리 시드 → [10_migrations_seed.md](./10_migrations_seed.md)
-</content>

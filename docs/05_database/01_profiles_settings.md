@@ -171,4 +171,3 @@ erDiagram
 - RLS 정책 → [08_rls_policies.md](./08_rls_policies.md)
 - 효율 분모 정의·가드 정의 → [09_functions_triggers.md](./09_functions_triggers.md)
 - 계정 시드 → [10_migrations_seed.md](./10_migrations_seed.md)
-</content>

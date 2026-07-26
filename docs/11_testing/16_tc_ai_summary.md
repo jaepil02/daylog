@@ -2,6 +2,7 @@
 
 > **대상**: DayLog AI 요약 도메인 — 기능 11개(F-AI-01~11) · 요구사항 13개(REQ-AI-01~13)의 전수 케이스
 > **작성일**: 2026-07-25
+> **개정일**: 2026-07-26 — 배분 분 폐기(동시 진행 전환)에 따라 요약 입력 원천 표기를 투입 분으로 바꿨다(D-17)
 > **원천**: [../02_features/07_ai_summary.md](../02_features/07_ai_summary.md) · [../03_requirements/08_ai_summary.md](../03_requirements/08_ai_summary.md) · [../04_architecture/06_llm_pipeline.md](../04_architecture/06_llm_pipeline.md) · [../05_database/05_ai.md](../05_database/05_ai.md) · [../06_api/07_ai_summary.md](../06_api/07_ai_summary.md) · [../07_screen/09_ai_summary.md](../07_screen/09_ai_summary.md) · [../10_security/04_llm_security.md](../10_security/04_llm_security.md) · [01_test_strategy.md](./01_test_strategy.md)
 
 AI-SUMMARY(/summary)는 기간 내 기록 항목을 LLM으로 요약하고 근거 원문을 함께 보여준다. **화면으로는 캐시 히트와 재호출이 구별되지 않는다** — 둘 다 같은 요약이 같은 속도로 뜬다. 따라서 이 도메인의 판정 기준은 **ai_usage_logs의 행 증가 여부**다. 상한도 마찬가지다 — 조회·판정·기록을 나누면 동시 요청 둘이 같은 잔여를 읽고 둘 다 통과하는데, 화면에서는 "두 번 다 성공했다"로만 보인다. 근거 대조 역시 서버에서 폐기해야 하며, 클라이언트가 표시 단계에서 거르면 응답 본문에는 없는 근거가 그대로 실려 나간다.
@@ -20,7 +21,7 @@ AI-SUMMARY(/summary)는 기간 내 기록 항목을 LLM으로 요약하고 근�
 | 편집본 | edited_content가 있는 저장본 1건(재생성 덮어쓰기 검증용) |
 | 모델 | 모델명 env 설정값과 ai_summaries.model 대조용 기준값 |
 
-> **전제조건**: LLM API 키 env가 설정돼야 생성 경로가 실행된다. 미설정 시에는 **우아한 실패(500)만 확인**하고 캐시·상한·인젝션 방어·근거 대조는 설계 검증으로 남긴다 — 이 구분을 흐리면 실행하지 않은 검증을 통과로 인용하게 된다. 구현 착수 전이므로 공통 전제는 마이그레이션 26개 적용 + 애플리케이션 구동이다.
+> **전제조건**: LLM API 키 env가 설정돼야 생성 경로가 실행된다. 미설정 시에는 **우아한 실패(500)만 확인**하고 캐시·상한·인젝션 방어·근거 대조는 설계 검증으로 남긴다 — 이 구분을 흐리면 실행하지 않은 검증을 통과로 인용하게 된다. 구현 착수 전이므로 공통 전제는 마이그레이션 27개 적용 + 애플리케이션 구동이다.
 
 ---
 
@@ -222,7 +223,7 @@ AI-SUMMARY(/summary)는 기간 내 기록 항목을 LLM으로 요약하고 근�
 
 ## 관련 문서
 
-- 요약 입력 원천(기록 항목·배분 분) → [12_tc_worklog.md](./12_tc_worklog.md)
+- 요약 입력 원천(기록 항목·투입 분) → [12_tc_worklog.md](./12_tc_worklog.md)
 - 진행 표시·중복 실행 차단 공통 → [20_tc_common.md](./20_tc_common.md) F-CMN-08
 - 시크릿 비노출·전역 규칙 → [21_tc_global_nfr_tec.md](./21_tc_global_nfr_tec.md)
 - 검증 SQL(DATA-AI-*) → [02_backend_testing.md](./02_backend_testing.md)

@@ -2,7 +2,7 @@
 
 > **대상**: DayLog(데이로그) — Nodemailer · 네이버 SMTP · Node.js 런타임 고정
 > **작성일**: 2026-07-25
-> **원천**: 확정 의사결정 15건([../01_overview/06_design_decisions.md](../01_overview/06_design_decisions.md)) · [../../feature-list.md](../../feature-list.md) 9장(메일 발송) · [../02_features/10_mail.md](../02_features/10_mail.md) · reference/docs/mail-feature.md(설계 근거 참고)
+> **원천**: 확정 의사결정 18건([../01_overview/06_design_decisions.md](../01_overview/06_design_decisions.md)) · [../../feature-list.md](../../feature-list.md) 9장(메일 발송) · [../02_features/10_mail.md](../02_features/10_mail.md) · reference/docs/mail-feature.md(설계 근거 참고)
 
 메일 발송 계층의 기술 구성과 운영 제약을 정한다. 기능 정의는 [../02_features/10_mail.md](../02_features/10_mail.md), 크론 등록은 [05_tooling_devops.md](./05_tooling_devops.md)가 담당한다.
 

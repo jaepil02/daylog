@@ -2,7 +2,9 @@
 
 > **대상**: DayLog — 변이 후 실 DB 대조(스키마·제약·RLS·트리거·함수·권한)의 **공통 참조 정본**
 > **작성일**: 2026-07-25
-> **원천**: [../05_database](../05_database/README.md)(스키마·제약·RLS·함수·마이그레이션) · [../10_security/02_rls_owner_isolation.md](../10_security/02_rls_owner_isolation.md)(교차 계정 10항 · 교차 팀 T-1~T-33 · T-5b(34항)) · [../10_security/06_threat_model.md](../10_security/06_threat_model.md)(G-1~G-11) · [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md) · [01_test_strategy.md](./01_test_strategy.md)
+> **개정일**: 2026-07-26 — 배분 분 폐기(동시 진행 전환). DATA-LOG-06·TASK-01·EFF-01~03·TEAM-05·DASH-02를 두 시간 축 기준으로 고치고 **DATA-EFF-11(공수 소화율 분자·분모)을 신설**했다(D-17)
+> **개정일**: 2026-07-26 — 지표 입력 자기 조작 차단(D-18). DATA-BOARD-06의 가드 컬럼을 **4 → 6**(+ start_date · due_date)으로 넓히고 비가드 예시에서 기간을 뺐으며 **DATA-BOARD-08(타인 배정 시 팀 필수)을 신설**했다
+> **원천**: [../05_database](../05_database/README.md)(스키마·제약·RLS·함수·마이그레이션) · [../10_security/02_rls_owner_isolation.md](../10_security/02_rls_owner_isolation.md)(교차 계정 10항 · 교차 팀 T-1~T-33 · 파생 8항 포함 41항) · [../10_security/06_threat_model.md](../10_security/06_threat_model.md)(G-1~G-15) · [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md) · [01_test_strategy.md](./01_test_strategy.md)
 
 도메인 상세 케이스(10~22)의 "기대 DB / 검증" 열은 이 문서의 **DATA-\* 앵커**를 참조한다. 여기에는 케이스마다 반복될 검증 절차를 한 번만 정의하고, 각 TC는 앵커 번호로 인용한다. 시각은 timestamptz(UTC) 저장이고 표시·경계는 profiles.timezone 기준이다. **검증 SQL의 실행 주체는 대상 역할의 실세션**이다 — 서비스 롤·마이그레이션 세션으로 조회하면 RLS가 우회되어 격리 검증이 무의미해진다. 이 문서는 설계 정본이며 실행 가능한 SQL 본문은 구현 시 확정한다.
 
@@ -24,9 +26,9 @@
 
 - [ ] **DATA-SCHEMA-01** 테이블 전수 — **20개 + auth.users**. 목록: profiles · notification_settings · mail_settings · categories · work_logs · work_log_entries · tasks · task_issues · task_activities · ai_summaries · ai_usage_logs · mail_logs · holidays · leaves · teams · team_members · team_access_logs · timesheets · daily_work_schedules · app_settings. 컬럼 총수 **158**
 - [ ] **DATA-SCHEMA-02** enum 전수 — **10종**(user_role · task_status · task_priority · issue_status · task_activity_kind · leave_type · mail_kind · holiday_source · access_scope · efficiency_grade). **user_role에 ADMIN 값이 없다**
-- [ ] **DATA-SCHEMA-03** RLS 활성 — 20개 전량 rowsecurity = true · 테이블별 정책 ≥1 · **정책 총수 57**
+- [ ] **DATA-SCHEMA-03** RLS 활성 — **22개 전량** rowsecurity = true · 테이블별 정책 ≥1 · **정책 총수 62**
 - [ ] **DATA-SCHEMA-04** 마이그레이션 — 클린 DB에 **26개 순차 적용 무오류**(AC-11) · NNNN_{name}.sql 4자리 번호 · 결번 없음
-- [ ] **DATA-SCHEMA-05** Storage — 버킷 **avatars 1종** · 경로 규약 {user_id}/{filename} · 정책 없는 공개 버킷 0건
+- [ ] **DATA-SCHEMA-05** Storage — 버킷 **avatars · task-files 2종** · 경로 규약 {user_id}/{filename} · {task_id}/{uuid}_{file_name} · **task-files는 비공개**(public = false) · 정책 없는 공개 버킷 0건
 - [ ] **DATA-SCHEMA-06** 초기 시드 — app_settings 1행(id = 1) · 전사 공용 카테고리 초기 세트 · **관리자 ≥ 1명**. 재실행 멱등
 
 ### 제약 전수 (DATA-CONSTRAINT-*)
@@ -75,7 +77,7 @@
 - [ ] **DATA-LOG-03** 재저장(upsert) — 동일 슬롯 재저장 시 **work_logs 행 수 불변**이고 항목이 **전량 교체**된다(기존 DELETE 후 신규 INSERT)
 - [ ] **DATA-LOG-04** 삭제 — work_logs 행 제거 시 복합 FK CASCADE로 work_log_entries가 동반 제거되어 **잔여 0행**
 - [ ] **DATA-LOG-05** 동시 저장 — 같은 (user_id, logged_at)에 병렬 저장 후 **정확히 1행**(AC-03). 마지막 쓰기의 항목 집합만 남는다
-- [ ] **DATA-LOG-06** 배분 분 — 항목 1·2·3·4개 슬롯에서 각각 30 · 15 · 10 · **7.5**이고 슬롯 합이 정확히 **30.0**이다. **배분 분 컬럼이 스키마에 없다**
+- [ ] **DATA-LOG-06** 시간 축 — 항목 1·2·3·6개 슬롯에서 **항목당 투입 분이 전부 30**이고 슬롯 점유 분은 항상 **30**, 동시 진행 밀도는 1.0·2.0·3.0·6.0이다. 두 시간 축 모두 **integer**이며 **투입 분·점유 분·밀도 컬럼이 스키마에 없다**
 - [ ] **DATA-LOG-07** 항목 상한 — 직접 INSERT로 상한 초과 시도가 **work_log_entries_limit_guard**에 거부된다(log.entry_limit_exceeded 422). skipped 슬롯 항목은 log.entry_on_skipped_slot(409)
 - [ ] **DATA-LOG-08** 중복 태스크 — 같은 슬롯 같은 태스크 재연결이 부분 UNIQUE에 거부된다(log.duplicate_task_entry 409). task_id NULL 항목 다수는 허용된다
 - [ ] **DATA-LOG-09** 휴가 전개 — set_leave가 기간을 일자별 leaves 행으로 전개하고 재실행 시 **행 수가 중복 증가하지 않는다**(ON CONFLICT). 366일 초과는 **전개 전에** 거부(log.leave_range_too_long 422)
@@ -93,9 +95,10 @@
 - [ ] **DATA-BOARD-03** 완료 동기화 — DONE 진입 시 completed_at = now() · DONE 이탈 시 NULL · **DONE 유지 상태의 completed_at 직접 UPDATE가 OLD 값으로 덮어써진다**(계획 이행률·납기 준수율 조작 차단)
 - [ ] **DATA-BOARD-04** 계층 가드 — 자기참조·순환·3단계 초과가 **tasks_hierarchy_guard(definer)** 에 거부된다(board.invalid_hierarchy 422). **가시성 밖 태스크를 부모로 지정한 4단계 사슬과 보이지 않는 노드를 지나는 순환**도 탐지된다
 - [ ] **DATA-BOARD-05** 계층 코드 미저장 — tasks에 계층 코드 컬럼이 없고 wbs_tree가 재귀 CTE로 계산한다. 트리 순서 변경 시 갱신 행 수가 이동 행 수를 넘지 않는다
-- [ ] **DATA-BOARD-06** 컬럼 가드 — 팀 태스크의 difficulty · estimated_minutes · user_id · team_id 변경이 **tasks_column_guard**에 걸린다(team.field_locked 403). **개인 태스크(team_id NULL)는 가드 미발화**이며 title · status · start_date · due_date 등 비가드 컬럼은 정상 통과한다(과잉 차단 0건). 판정 기준은 **OLD.team_id**다
+- [ ] **DATA-BOARD-06** 컬럼 가드 — 팀 태스크의 **6컬럼**(difficulty · estimated_minutes · user_id · team_id · **start_date · due_date**) 변경이 **tasks_column_guard**에 걸린다(team.field_locked 403). 기간 두 컬럼을 잠그는 근거는 due_date가 **계획 이행률(가중 22)의 마감 도래 판정**과 **납기 준수율(가중 18)의 기준일**이라 담당자가 마감을 밀면 **가중 40/100이 자기 채점**되기 때문이다(D-18). start_date는 간트 기간이 한 쌍으로 조정되므로 같은 축에 둔다. **개인 태스크(team_id NULL)는 가드 미발화**이며 title · status · description · priority 등 비가드 컬럼은 정상 통과한다(과잉 차단 0건). 판정 기준은 **OLD.team_id**다. parent_id는 tasks_hierarchy_guard 소관이라 이 6컬럼에 들지 않는다
 - [ ] **DATA-BOARD-07** 자동 착수 — 항목의 task_id 연결 시 BACKLOG·TODO 태스크만 IN_PROGRESS로 전이하고 sort_key = max + 1000을 받는다. DONE·IN_PROGRESS는 전이하지 않는다
-- [ ] **DATA-TASK-01** 실투입 — 연결 항목의 **배분 분 합**이다(슬롯 30분 환산 아님)
+- [ ] **DATA-BOARD-08** 타인 배정 시 팀 필수 — tasks_insert의 네 번째 조건(user_id = auth.uid() **또는** team_id IS NOT NULL)이 **타인을 담당자로 지정한 team_id NULL 태스크의 INSERT를 거부**한다(team.assignment_requires_team 422). 본인 담당 개인 태스크 INSERT는 통과한다. 결과로 **개인 태스크는 본인 담당인 것만 존재**하며 이것이 DATA-BOARD-06의 "개인 태스크는 가드 미발화" 전제를 참으로 만든다 — 소유자가 곧 생성자이기 때문이다(D-18). **정책 총수는 62 그대로**이고 조건 하나가 늘 뿐이다(DATA-SCHEMA-03)
+- [ ] **DATA-TASK-01** 실투입 — 연결 항목의 **투입 분 합** = 그 태스크가 놓인 **슬롯 수 × 30**이다. 항목 수로 나누지 않으므로 병행 진행한 태스크도 순차 진행과 같은 실투입을 받는다
 - [ ] **DATA-TASK-02** 태스크 삭제 — work_log_entries.task_id만 NULL이 되고 **항목·슬롯 행 수는 불변**이며 카테고리·메모가 유지된다
 - [ ] **DATA-TASK-03** 이력 append-only — task_activities에 **사용자 세션 INSERT·UPDATE·DELETE 정책이 없다**(T-26). 행은 task_activity_log(definer) 트리거만 만들고 actor_id는 auth.uid()로 강제된다. **제목·설명·정렬 키 변경은 기록하지 않는다**
 - [ ] **DATA-TASK-04** 이슈 가드 — content 변경이 거부되고(task.issue_content_immutable 403) resolved_by가 auth.uid()로 강제되며 **RESOLVED → OPEN 재오픈이 거부**된다. task_issues에 DELETE 정책이 없다
@@ -105,9 +108,9 @@
 
 ## 효율 (DATA-EFF-*)
 
-- [ ] **DATA-EFF-01** 산출 대조 — calc_efficiency(p_from, p_to) 반환의 score · grade · log_rate · focus_rate · plan_rate · due_rate · estimate_rate · logged_slots · total_slots가 화면 표시값과 일치한다
-- [ ] **DATA-EFF-02** 손검산 — 5축 각각을 픽스처 기준으로 손계산해 반환값과 대조한다. 기록 충실도 = logged_slots ÷ total_slots(건너뜀이 분자·분모 양쪽에서 빠진다) · 업무 집중 비중 = Σ(배분 분 × productivity_weight) ÷ Σ(배분 분) · 계획 이행률 = DONE ÷ (DONE + 마감 도래 미완료) · 납기 준수율 = due 보유 DONE 중 완료일 ≤ due 비율 · 공수 정확도 = min(1.0, Σ(task_score × difficulty) ÷ Σ(difficulty))
-- [ ] **DATA-EFF-03** 재정규화 — 모집단 0인 성분이 NULL이고 **가중치 합에서도 빠진다**. 세 성분이 전부 NULL이면 score = 100 × (15·log + 20·focus) ÷ **35**
+- [ ] **DATA-EFF-01** 산출 대조 — calc_efficiency(p_from, p_to) 반환의 score · grade · log_rate · focus_rate · plan_rate · due_rate · estimate_rate · **throughput_rate** · logged_slots · total_slots · **occupied_minutes** · **concurrency**가 화면 표시값과 일치한다. 코어 반환은 **13컬럼**이다
+- [ ] **DATA-EFF-02** 손검산 — **6축** 각각을 픽스처 기준으로 손계산해 반환값과 대조한다. 기록 충실도 = logged_slots ÷ total_slots(건너뜀이 분자·분모 양쪽에서 빠진다) · 업무 집중 비중 = Σ_슬롯(그 슬롯 항목들의 productivity_weight 평균) ÷ logged_slots(**슬롯 균등 평균** — 시간 가중이 아니다) · 계획 이행률 = DONE ÷ (DONE + 마감 도래 미완료) · 납기 준수율 = due 보유 DONE 중 완료일 ≤ due 비율 · 공수 정확도 = min(1.0, Σ(task_score × difficulty) ÷ Σ(difficulty))이며 실투입은 **투입 분 합**(기간으로 자르지 않는다) · 공수 소화율 = min(1.0, Σ_task min(**기간 내** 투입 분, estimated_minutes) ÷ 점유 분)이며 점유 분 = logged_slots × 30
+- [ ] **DATA-EFF-03** 재정규화 — 모집단 0인 성분이 NULL이고 **가중치 합에서도 빠진다**. 태스크 계열 **네 성분**(plan · due · estimate · throughput)이 전부 NULL이면 score = 100 × (15·log + 15·focus) ÷ **30**
 - [ ] **DATA-EFF-04** 표본 게이트 — 기록 슬롯 4개는 통과하고 3개는 **score · grade가 NULL**이다. 판정이 화면이 아니라 함수 안에 있다
 - [ ] **DATA-EFF-05** 등급 컷오프 — app_settings에서 읽는다. 컷오프 변경 후 같은 점수의 등급이 바뀐다(하드코딩이면 바뀌지 않는다). score NULL이면 grade도 NULL
 - [ ] **DATA-EFF-06** 분모 window — 근무 window(daily_work_schedules 우선 · profiles 폴백) 30분 슬롯에서 exclusions · 주말 · 공휴일 · 휴가를 뺀 값이다. **break_minutes는 성분이 아니다**. 30분 격자 스냅(시작 내림 · 끝 올림)이 적용된다
@@ -115,18 +118,19 @@
 - [ ] **DATA-EFF-08** 값 동일성 — 같은 사람·같은 기간의 점수가 **본인 화면(calc_efficiency) · 팀 목록(team_overview) · 팀원 상세(member_summary)** 에서 동일하다. 셋 다 코어 반환이다
 - [ ] **DATA-EFF-09** 기간 합계 — day IS NULL인 합계 행 1행이 항상 붙고 score가 합산 성분으로 재계산되며 Σlogged < 4면 NULL이다
 - [ ] **DATA-EFF-10** 일자 축 — generate_series로 만들며 상한이 **least(p_to, 사용자 시간대 오늘)** 이다. 기록 0인 날의 행이 사라지지 않는다
+- [ ] **DATA-EFF-11** 공수 소화율 분자·분모 — 분자가 태스크마다 **min(기간 내 투입 분, estimated_minutes)** 에서 잘리고, 분모가 **전체 점유 분**(태스크 미연결 기록 포함)이다. 기간을 걸친 태스크의 기간 밖 투입이 분자에 들어가면 실패다 — 공수 정확도(전 기간 투입)와 정반대 규칙이라 두 성분을 같은 쿼리로 만들면 한쪽이 틀린다
 
 ---
 
 ## 팀·권한·타임시트 (DATA-TEAM-*)
 
-상위 게이트 **G-2**(기록 비확장 강제 지점 5개)와 **G-6**(교차 팀 T-1~T-33 · T-5b(34항))의 검증 절차다.
+상위 게이트 **G-2**(기록 비확장 강제 지점 5개)와 **G-6**(교차 팀 T-1~T-33 · 파생 8항 포함 41항)의 검증 절차다.
 
 - [ ] **DATA-TEAM-01** **기록 비확장 ①** — work_logs · work_log_entries의 정책이 **각각 소유자 4개씩**이고 **정책 표현식에 헬퍼 호출이 하나도 없다**. 표현식 문자열 검사로 판정한다(G-2 ①)
 - [ ] **DATA-TEAM-02** 팀장·관리자 세션의 두 테이블 직접 SELECT가 **0행**이다 — **에러가 아니라 빈 결과**다(T-1~T-4)
 - [ ] **DATA-TEAM-03** **기록 비확장 ②** — team_overview 반환 12컬럼과 member_summary 반환 jsonb 5키(period · totals · by_day[] · by_category[] · by_task[] — totals·by_day[]에 skipped_slots 포함)와 my_access_history 반환 어디에도 **memo 컬럼·키가 없다**(G-2 ②). 원시 행 배열을 담는 키도 없다
 - [ ] **DATA-TEAM-04** **기록 비확장 ③** — timesheets.data jsonb에 **memo 키가 없다**(G-2 ③). data는 카테고리별·태스크별 투입 시간 + **휴가·공휴일 일자**를 담는다
-- [ ] **DATA-TEAM-05** **기록 비확장 ⑤** — **member_task_entries 반환이 6컬럼**(day · logged_at · category_id · category_name · color · allocated_minutes)이고 본인 경로(work_log_entries 직접 select)와 **memo 하나만 다르다**(G-2 ⑤). 값이 NULL인 것이 아니라 컬럼 자체가 없다
+- [ ] **DATA-TEAM-05** **기록 비확장 ⑤** — **member_task_entries 반환이 6컬럼**(day · logged_at · category_id · category_name · color · **engaged_minutes** integer)이고 본인 경로(work_log_entries 직접 select)와 **memo 하나만 다르다**(G-2 ⑤). 값이 NULL인 것이 아니라 컬럼 자체가 없다
 - [ ] **DATA-TEAM-06** **RI 예외** — 확정 타임시트를 만든 관리자 계정을 **DELETE하면 성공**하고 timesheets 행이 **남으며 created_by만 NULL**이 된다. 실패하면 timesheets_supersede_guard에 **pg_trigger_depth() > 1 예외가 빠진 것**이다. 사용자의 직접 NULL화(depth = 1)와 NULL → 비NULL 전이, 타인 uuid 교체는 계속 거부된다
 - [ ] **DATA-TEAM-07** 읽기 확장 4종 — 팀장이 관할 팀원의 tasks · leaves · notification_settings · daily_work_schedules를 읽고(T-7), 비소속 팀장은 0행(T-8), 같은 팀 팀원끼리는 0행(T-9), 관리자는 전역 허용(T-10)이다. **쓰기는 전부 거부**(T-11 · T-12 · T-13)
 - [ ] **DATA-TEAM-08** 감사 기록 — team_overview는 **구성원 수만큼(열람자 제외)**, member_summary·member_task_entries는 **1행**(열람자 = 대상이면 0행), my_access_history는 **0행**을 team_access_logs에 남긴다. 실패한 호출은 기록하지 않는다
@@ -169,7 +173,7 @@
 ## 대시보드·주간 (DATA-DASH-*)
 
 - [ ] **DATA-DASH-01** 대시보드 집계 — dashboard_today() 반환(logged_slots · total_slots · log_rate · entry_count · top_category_id · open_task_count · overdue_task_count · next_due_date)이 화면 값과 일치한다. **인자가 없어 대상 지정 수단이 시그니처에 없다**
-- [ ] **DATA-DASH-02** 카테고리 분포 — stats_category_minutes 반환이 **배분 분 합**이며 보관 카테고리의 이름·색 조인이 유지된다
+- [ ] **DATA-DASH-02** 카테고리 분포 — stats_category_minutes 반환의 total_minutes가 **투입 분 합**(그 카테고리가 놓인 슬롯 수 × 30)이고 **occupied_minutes**(전 카테고리 공통 단일값)가 함께 온다. 병행한 날에는 Σtotal_minutes가 occupied_minutes를 넘으며 그것이 정상이다. 보관 카테고리의 이름·색 조인이 유지된다
 - [ ] **DATA-DASH-03** 주간 단일 조회 — week_grid(p_from, p_to) **1회 호출**로 7일치를 로드한다. entries jsonb에 **memo 키가 없다**
 - [ ] **DATA-DASH-04** 미도래 제외 — 기록률 분모 상한이 근무 종료 시각과 현재 시각 중 이른 값이다. 미기록 칩도 같은 상한을 쓴다
 
@@ -193,5 +197,5 @@
 - 불변식 체크리스트(CT-*) → [06_critical_test_cases.md](./06_critical_test_cases.md)
 - 도메인 상세 케이스 → [10](./10_tc_auth_onboarding.md)~[22](./22_tc_team.md)
 - 스키마·제약·RLS·함수 정본 → [../05_database/README.md](../05_database/README.md)
-- 검증 게이트 G-1~G-11 → [../10_security/06_threat_model.md](../10_security/06_threat_model.md)
-- 교차 계정 10항 · 교차 팀 T-1~T-33 · T-5b(34항) → [../10_security/02_rls_owner_isolation.md](../10_security/02_rls_owner_isolation.md)
+- 검증 게이트 G-1~G-15 → [../10_security/06_threat_model.md](../10_security/06_threat_model.md)
+- 교차 계정 10항 · 교차 팀 T-1~T-33 · 파생 8항 포함 41항 → [../10_security/02_rls_owner_isolation.md](../10_security/02_rls_owner_isolation.md)

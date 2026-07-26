@@ -134,4 +134,3 @@ DayLog의 시간 규약은 **하나의 기준**으로 통일한다 — 저장은
 - 자율출근제·회사 정책 → [../05_database/14_work_schedules_policy.md](../05_database/14_work_schedules_policy.md)
 - 공휴일·휴가 → [../05_database/11_calendar.md](../05_database/11_calendar.md)
 - 정기작업 명세 → [../02_features/13_scheduled_jobs.md](../02_features/13_scheduled_jobs.md)
-</content>

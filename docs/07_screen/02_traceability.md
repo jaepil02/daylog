@@ -1,12 +1,14 @@
 # 추적성 매트릭스 — 기능ID → 화면코드 (02_traceability)
 
-> **대상**: DayLog 12개 도메인 147개 기능ID → 화면코드 매핑(미매핑 0)
+> **대상**: DayLog 12개 도메인 150개 기능ID → 화면코드 매핑(미매핑 0)
 > **작성일**: 2026-07-25
-> **원천**: [../02_features](../02_features/README.md) 전 15파일(147기능 채번 정본) · [README.md](./README.md)(화면 인벤토리 22본) · [01_standards.md](./01_standards.md)(접근권한·요소 규약) · 03~13 도메인 화면 명세
+> **개정일**: 2026-07-26 — F-TASK-07·08·09 신설(TASK-DETAIL 매핑) 반영, 기능 147 → 150
+> **개정일**: 2026-07-26 — F-LOG-05 기능명을 "슬롯 시간 축 규약"으로 갱신(배분 분 폐기, 화면 매핑 변화 없음)(D-17)
+> **원천**: [../02_features](../02_features/README.md) 전 15파일(150기능 채번 정본) · [README.md](./README.md)(화면 인벤토리 22본) · [01_standards.md](./01_standards.md)(접근권한·요소 규약) · 03~13 도메인 화면 명세 · .omc/handoffs/rbac_task_creation_change.md 4-1절
 
 > **이 문서의 지위**: **뼈대**다. 매핑의 화면 측 근거는 각 도메인 파일의 담은 기능ID이고 기능 측 정본은 02_features다. 두 쪽과 이 표의 최종 정합 검증은 추적성 담당자가 수행한다 — 어긋나면 02_features(기능)와 03~13(화면)이 우선하며 이 표를 근거로 기능·화면을 바꾸지 않는다.
 
-**보장 조건**: 147개 기능ID 전부가 ≥ 1개 화면코드 또는 (서버)·(전역)·(크론)에 매핑된다(미매핑 0건).
+**보장 조건**: 150개 기능ID 전부가 ≥ 1개 화면코드 또는 (서버)·(전역)·(크론)에 매핑된다(미매핑 0건).
 
 | 표기 | 뜻 |
 |------|-----|
@@ -17,9 +19,9 @@
 | 병기 | 서버·크론이 강제·수행하지만 화면에 발현이 있는 기능. 화면코드와 함께 적는다 |
 | (소비) | 그 화면이 결과·규약을 소비하지만 자체 표면은 아니다. 화면 표면 유무 판정에 넣지 않는다 |
 
-**집계**: 화면 표면이 있는 기능 **129**개, 화면 표면이 없는 기능 **18**개((서버) 8 · (전역) 8 · (크론) 2). 합계 147.
+**집계**: 화면 표면이 있는 기능 **132**개, 화면 표면이 없는 기능 **18**개((서버) 8 · (전역) 8 · (크론) 2). 합계 150.
 
-**접두사별 건수**: AUTH 12 · ONB 4 · DASH 6 · LOG 17 · QUICK 9 · WEEK 5 · BOARD 17 · TASK 6 · AI 11 · EFF 11 · SET 11 · MAIL 9 · CMN 11 · TEAM 18 = 147.
+**접두사별 건수**: AUTH 12 · ONB 4 · DASH 6 · LOG 17 · QUICK 9 · WEEK 5 · BOARD 17 · TASK 9 · AI 11 · EFF 11 · SET 11 · MAIL 9 · CMN 11 · TEAM 18 = 150.
 
 ---
 
@@ -67,7 +69,7 @@
 | F-LOG-02 | 슬롯 기록 작성 · 편집 · 삭제 | LOG-DAY |
 | F-LOG-03 | 슬롯 다중 업무 기록 | LOG-DAY · QUICK-MODAL |
 | F-LOG-04 | 슬롯 항목 수 상한 | LOG-DAY · QUICK-MODAL · (서버) |
-| F-LOG-05 | 슬롯 배분 분 규약 | LOG-DAY · QUICK-MODAL · DASH-HOME(소비) · WEEK-HEATMAP(소비) · TASK-DETAIL(소비) · EFF-STATS(소비) |
+| F-LOG-05 | 슬롯 시간 축 규약 | LOG-DAY · QUICK-MODAL · DASH-HOME(소비) · WEEK-HEATMAP(소비) · TASK-DETAIL(소비) · EFF-STATS(소비) |
 | F-LOG-06 | 동일 시점 중복 기록 방지 | LOG-DAY · QUICK-MODAL · (서버) |
 | F-LOG-07 | 연속 구간 일괄 입력 | LOG-DAY |
 | F-LOG-08 | 날짜 이동 · 단일 진입점 | LOG-DAY · WEEK-HEATMAP |
@@ -138,6 +140,9 @@
 | F-TASK-04 | 이슈 보고 | TASK-DETAIL |
 | F-TASK-05 | 이슈 해결 처리 | TASK-DETAIL |
 | F-TASK-06 | 이슈 태스크 승격 | TASK-DETAIL |
+| F-TASK-07 | 이슈 처리 내용 작성 | TASK-DETAIL |
+| F-TASK-08 | 태스크 댓글 — 진행 상황 공유·이슈 논의 | TASK-DETAIL |
+| F-TASK-09 | 태스크 첨부파일 | TASK-DETAIL |
 
 ---
 
@@ -295,10 +300,11 @@
 | WEEK-HEATMAP | 11 | ADMIN-TEAMS | 4 |
 | QUICK-MODAL | 16 | BOARD-KANBAN | 14 |
 | BOARD-TODO | 6 | BOARD-GANTT | 4 |
-| BOARD-WBS | 8 | TASK-DETAIL | 13 |
+| BOARD-WBS | 8 | TASK-DETAIL | 16 |
 
 - 수치는 각 도메인 파일의 담은 기능ID 항목을 센 값이며 (소비)·(진입점)·(표기) 병기분을 포함한다. 한 기능이 여러 화면에 표면을 가지면 각 화면에서 함께 센다.
-- 합계가 147을 넘는 것은 정상이다 — 이 표는 화면 기준 중복 집계이고 기능 기준 유일 집계는 위 도메인별 표다.
+- TASK-DETAIL은 F-TASK-07·08·09 신설로 13 → 16이 됐다(08_board_tasks.md TASK-DETAIL 블록의 담은 기능ID 실측 재계산).
+- 합계가 150을 넘는 것은 정상이다 — 이 표는 화면 기준 중복 집계이고 기능 기준 유일 집계는 위 도메인별 표다.
 
 ---
 

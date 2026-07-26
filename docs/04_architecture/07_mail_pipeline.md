@@ -110,4 +110,3 @@ flowchart TD
 - 메일 보안(본인 고정·상한·본문 범위) → [../10_security/05_mail_security.md](../10_security/05_mail_security.md)
 - 메일 기능 명세 → [../02_features/10_mail.md](../02_features/10_mail.md)
 - 정기작업 명세 → [../02_features/13_scheduled_jobs.md](../02_features/13_scheduled_jobs.md)
-</content>

@@ -1,7 +1,9 @@
 # 15. 보드 · 태스크(BOARD · TASK) 상세 테스트 케이스
 
-> **대상**: DayLog 보드·태스크 도메인 — 기능 23개(F-BOARD-01~17 · F-TASK-01~06) · 요구사항 34개(REQ-BOARD-01~26 · REQ-TASK-01~08)의 전수 케이스
+> **대상**: DayLog 보드·태스크 도메인 — 기능 26개(F-BOARD-01~17 · F-TASK-01~09) · 요구사항 40개(REQ-BOARD-01~26 · REQ-TASK-01~14)의 전수 케이스
 > **작성일**: 2026-07-25
+> **개정일**: 2026-07-26 — 배분 분 폐기(동시 진행 전환). 태스크 실투입의 기대값을 **항목이 놓인 슬롯당 30분**으로 뒤집고 member_task_entries 반환 컬럼을 engaged_minutes로 갱신했다(D-17)
+> **개정일**: 2026-07-26 — 지표 입력 자기 조작 차단(D-18). 컬럼 가드 잠금이 **6컬럼**(+ start_date · due_date)이 되어 **TC-BOARD-11-S1(팀원의 set_task_dates 호출 거부)을 신설**하고 TC-BOARD-04-X3·TC-BOARD-14-S3의 컬럼 수 서술을 갱신했다. 도메인 TC 213 → **214**
 > **원천**: [../02_features/06_board_tasks.md](../02_features/06_board_tasks.md) · [../03_requirements/07_board_tasks.md](../03_requirements/07_board_tasks.md) · [../05_database/04_tasks.md](../05_database/04_tasks.md) · [../05_database/08_rls_policies.md](../05_database/08_rls_policies.md) · [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md) · [../06_api/06_board_tasks.md](../06_api/06_board_tasks.md) · [../07_screen/08_board_tasks.md](../07_screen/08_board_tasks.md) · [../../0724_meet.md](../../0724_meet.md) 요구 4·8·12·13 · [01_test_strategy.md](./01_test_strategy.md)
 
 업무 허브 4탭(칸반·할일·간트·WBS)과 태스크 상세를 덮는다. 이 도메인의 검증에서 화면이 거짓말하는 지점은 넷이다 — ① **갱신 행 수**(카드가 제자리에 앉으면 1행 갱신인지 전량 갱신인지 구별되지 않는다) ② **계층 가드**(가시성 밖 태스크를 부모로 지정하면 조상 사슬이 짧게 보여 3단계 상한이 우회된다) ③ **완료 시각 조작**(DONE 유지 상태에서 completed_at을 옮기면 계획 이행률·납기 준수율이 만들어진다) ④ **타인 태스크 투입 시간**(잘못된 함수를 부르면 0이 아니라 열람자 자신의 분이 나온다). 넷 다 에러 없이 통과하므로 DB 대조가 유일한 판정 수단이다.
@@ -18,10 +20,12 @@
 | 기간 | start_date·due_date 보유 4건 · 한쪽만 있는 1건 · 둘 다 없는 1건 · 오늘 마감 1건 · 기한 초과 1건 |
 | 공수 | estimated_minutes·difficulty 보유 3건(difficulty 1·3·5) |
 | 연결 기록 | M1의 태스크 A에 연결된 work_log_entries 다수(여러 일자 · 항목 2개 슬롯 포함) · **L1 자신도 태스크 A에 적은 항목 1건**(오호출 검출용) |
-| 이슈 | M1 태스크에 OPEN 2건 · RESOLVED 1건 · **승격 완료 1건**(재승격 시도용) |
+| 이슈 | M1 태스크에 OPEN 2건 · RESOLVED 1건(**resolution 기록 완료** — 재기록 거부 검증용) · **승격 완료 1건**(재승격 시도용) |
+| 댓글 | M1 태스크에 진행 코멘트 2건(issue_id NULL) · 이슈 스레드 댓글 1건(issue_id NOT NULL) · **M2 담당 태스크(비가시)에 댓글 1건**(가시성 상속 검증용) |
+| 첨부파일 | L1이 업로드한 정상 첨부 2건 · **10MB 초과 파일 1개**(업로드 거부 검증용) · **비허용 MIME 파일 1개** · M2 담당 태스크(비가시)의 첨부 1건 |
 | 대량 데이터 | 카드 200장 이상(페이지네이션·스크롤 격리 검수용) |
 
-> 구현 착수 전이므로 전 케이스의 공통 전제는 마이그레이션 26개 적용 + 애플리케이션 구동이다. **L1이 태스크 A에 자기 기록을 적어 둔 픽스처가 TC-TASK-02-S2의 성립 조건**이다 — 이것이 없으면 오호출이 0을 반환해 정상처럼 보인다.
+> 구현 착수 전이므로 전 케이스의 공통 전제는 마이그레이션 27개 적용 + 애플리케이션 구동이다. **L1이 태스크 A에 자기 기록을 적어 둔 픽스처가 TC-TASK-02-S2의 성립 조건**이다 — 이것이 없으면 오호출이 0을 반환해 정상처럼 보인다.
 
 ---
 
@@ -43,21 +47,25 @@
 
 ## F-BOARD-02 태스크 생성 · 수정 · 삭제  P0
 
-**근거 REQ**: REQ-BOARD-03(제목 1~100자 필수·설명·상태·우선순위·마감일·시작일·제한 시간 > 0·난이도 1~5·담당자·팀 Zod 검증 · 마감 < 시작 board.invalid_date_range(422) · 미정의 상태 board.invalid_status(422)) · REQ-BOARD-04(**DELETE는 담당자 본인 전용** — 팀장·관리자에게도 미확장 · 삭제 시 연결 항목 task_id는 NULL)
+**근거 REQ**: REQ-BOARD-03(제목 1~100자 필수·설명·상태·우선순위·마감일·시작일·제한 시간 > 0·난이도 1~5·담당자·팀 Zod 검증 · 마감 < 시작 board.invalid_date_range(422) · 미정의 상태 board.invalid_status(422) · **생성은 팀장·관리자 전용**) · REQ-BOARD-04(**DELETE는 관할 팀장·관리자 전용** — 담당자 본인에게도 미확장 · 삭제 시 연결 항목 task_id는 NULL)
+
+이 절의 생성·삭제 권한은 결정1·결정2(2026-07-26)로 뒤집혔다 — 팀원(담당자 본인)의 생성·삭제 경로는 더 이상 없고, 생성·삭제 모두 tasks_insert·tasks_delete의 **is_my_member 단일 축**으로 판정된다.
 
 | TC ID | 유형 | 우선순위 | 선행조건 | 절차 | 기대 UI | 기대 DB / 검증 | 근거 |
 |-------|------|:---:|----------|------|---------|----------------|------|
-| TC-BOARD-02-N1 | 정상 | P0 | M1 세션 | 태스크 생성 | 카드 추가 | tasks 1행 · status BACKLOG 기본 · sort_key 부여 · completed_at NULL | F-BOARD-02·REQ-BOARD-03 |
+| TC-BOARD-02-N1 | 정상 | P0 | **L1(팀장) 세션** | 태스크 생성 | 카드 추가 | tasks 1행 · **created_by = L1(트리거 강제)** · status BACKLOG 기본 · sort_key 부여 · completed_at NULL | F-BOARD-02·REQ-BOARD-03 |
 | TC-BOARD-02-N2 | 정상 | P0 | 기존 태스크 | 필드 수정 | 반영 | 해당 행만 갱신 · updated_at 자동 갱신(set_updated_at) | REQ-BOARD-03 |
 | TC-BOARD-02-B1 | 경계 | P0 | — | 제목 1자·100자 / 0자·101자 | 성공 / 오류 | CHECK 1~100자 · common.validation_failed(400) | REQ-BOARD-03 |
 | TC-BOARD-02-B2 | 경계 | P1 | — | estimated_minutes 1 / 0·음수 | 성공 / 오류 | CHECK > 0 | REQ-BOARD-03 |
 | TC-BOARD-02-B3 | 경계 | P1 | — | difficulty 1·5 / 0·6 | 성공 / 오류 | CHECK 1~5 | REQ-BOARD-03 |
 | TC-BOARD-02-E1 | 오류 | P0 | — | 마감일 < 시작일로 저장 | 오류 통지 | board.invalid_date_range(422) | REQ-BOARD-03 |
 | TC-BOARD-02-E2 | 오류 | P0 | — | 정의되지 않은 상태 값으로 전이 시도 | 오류 통지 | board.invalid_status(422) | REQ-BOARD-03 |
-| TC-BOARD-02-N3 | 정상 | P0 | M1 담당 태스크 | M1이 삭제 | 카드 제거 | tasks 행 제거 | REQ-BOARD-04 |
-| TC-BOARD-02-S1 | 보안 | P0 | **L1(팀장) 세션** | M1 담당 태스크 삭제 시도 | 삭제 진입점 미노출 + 직접 호출 거부 | **0행 갱신 → common.not_found(404)**. tasks_delete USING user_id = uid — 팀장·관리자에게도 확장하지 않는다. 타인 담당 태스크 삭제는 **그 사람의 투입 시간·효율 근거를 지우는 행위**다(T-13) | REQ-BOARD-04 |
-| TC-BOARD-02-X1 | 엣지 | P0 | 연결 기록이 있는 태스크 | 담당자가 삭제 | 기록은 남는다 | **work_log_entries.task_id만 NULL**이 되고 항목·슬롯 행은 보존된다 | REQ-BOARD-04·REQ-BOARD-24 |
-| TC-BOARD-02-S2 | 보안 | P0 | M2 세션 | M1 태스크 UPDATE 시도 | 해당 경로 없음 | 0행 → common.not_found(404) | REQ-BOARD-03·REQ-GLB-02 |
+| TC-BOARD-02-N3 | 정상 | P0 | **L1(팀장) 세션 · M1 담당 태스크** | **L1이 삭제** | 카드 제거 | tasks 행 제거 — **팀장이 팀원 담당 태스크를 삭제하면 허용**된다(tasks_delete USING is_my_member(tasks.user_id)) | REQ-BOARD-04 |
+| TC-BOARD-02-S1 | 보안 | P0 | **M1(팀원) 세션** | **자기 담당 태스크 삭제 시도** | 삭제 버튼 미노출 + 직접 호출 거부 | **거부 — board.delete_forbidden(403)**. tasks_delete USING is_my_member(tasks.user_id) — 담당자 본인은 리딩 팀이 없어 항상 거짓이다. **결정2로 삭제가 생성과 같은 축(is_my_member)에 오르며 팀원은 자기 담당 태스크조차 삭제하지 못한다** | REQ-BOARD-04 |
+| TC-BOARD-02-S2 | 보안 | P0 | **M1(팀원) 세션** | **tasks INSERT를 직접 호출**(team_id = T1) | 생성 진입점 미노출 + 직접 호출 거부 | **거부 — board.create_forbidden(403)**. tasks_insert가 리더·admin 단일 분기라 팀원은 is_my_member(자기 자신)이 항상 거짓이다 | REQ-BOARD-03 |
+| TC-BOARD-02-S3 | 보안 | P0 | **M1(팀원) 세션** | **개인 태스크(team_id NULL)로 tasks INSERT 시도** | 생성 진입점 미노출 + 직접 호출 거부 | **거부 — board.create_forbidden(403)**. is_my_member(자기 자신)이 거짓이라 team_id가 NULL이어도 통과하지 않는다 — **결정1의 "개인 태스크도 금지"가 여기서 실증된다** | REQ-BOARD-03 |
+| TC-BOARD-02-X1 | 엣지 | P0 | **L1(팀장) 세션 · 연결 기록이 있는 M1 담당 태스크** | **L1이 삭제** | 기록은 남는다 | **work_log_entries.task_id만 NULL**이 되고 항목·슬롯 행은 보존된다 | REQ-BOARD-04·REQ-BOARD-24 |
+| TC-BOARD-02-S4 | 보안 | P0 | M2 세션 | M1 태스크 UPDATE 시도 | 해당 경로 없음 | 0행 → common.not_found(404) | REQ-BOARD-03·REQ-GLB-02 |
 
 ---
 
@@ -93,7 +101,7 @@
 | TC-BOARD-04-X1 | 엣지 | P1 | 같은 위치로 반복 삽입해 간격 소진 | 계속 이동 | 정상 배치 유지 | 정밀도 한계 도달 시 **해당 컬럼만 재배열**하고 이후 다시 1행 갱신으로 복귀한다 | REQ-BOARD-07 |
 | TC-BOARD-04-E1 | 오류 | P2 | 재배열 후에도 키 산출 불가 상태 | 이동 | 오류 통지 | board.invalid_sort_key(422) — **정상 이동 경로에서는 발생하지 않는다** | REQ-BOARD-07 |
 | TC-BOARD-04-X2 | 엣지 | P0 | L1(팀장) 세션 | M1 담당 카드 이동 | 이동 성공 | **이웃 축이 RLS 가시 범위**다 — 이웃 계산과 대상 조회 모두 정책에 맡겨야 호출자가 보던 컬럼과 서버가 세는 컬럼이 같아지고, 정책이 허용하는 이동이 404로 거부되지 않는다 | REQ-BOARD-07 |
-| TC-BOARD-04-X3 | 엣지 | P1 | 이동 전후 | completed_at 확인 | 변하지 않는다 | move_task는 **status·sort_key만** 바꾼다 — DONE 출입 동기화는 트리거 담당이고 컬럼 가드의 잠금 4컬럼과도 무관하다 | REQ-BOARD-07 |
+| TC-BOARD-04-X3 | 엣지 | P1 | 이동 전후 | completed_at 확인 | 변하지 않는다 | move_task는 **status·sort_key만** 바꾼다 — DONE 출입 동기화는 트리거 담당이고 컬럼 가드의 **잠금 6컬럼**과도 무관하다 | REQ-BOARD-07 |
 
 ---
 
@@ -114,12 +122,12 @@
 
 ## F-BOARD-06 카드 시간 정보 표시  P1
 
-**근거 REQ**: REQ-BOARD-09(제한 시간 + 실제 투입 시간 표시 · 실투입은 **배분 분 합** · 집계는 DB 함수 · **카드마다 개별 조회 미도입** · 제한 시간 없으면 실투입만)
+**근거 REQ**: REQ-BOARD-09(제한 시간 + 실제 투입 시간 표시 · 실투입은 **투입 분 합**(그 태스크가 놓인 슬롯 수 × 30) · 집계는 DB 함수 · **카드마다 개별 조회 미도입** · 제한 시간 없으면 실투입만)
 
 | TC ID | 유형 | 우선순위 | 선행조건 | 절차 | 기대 UI | 기대 DB / 검증 | 근거 |
 |-------|------|:---:|----------|------|---------|----------------|------|
 | TC-BOARD-06-N1 | 정상 | P1 | 제한 시간·연결 기록 보유 카드 | /board 진입 | 제한 시간과 실투입 함께 표시 | stats_task_minutes 반환과 일치 | F-BOARD-06·REQ-BOARD-09 |
-| TC-BOARD-06-N2 | 정상 | P1 | 항목 2개 슬롯에 연결된 태스크 | 실투입 확인 | 그 슬롯 기여가 15분 | **배분 분 합**이다 — 슬롯 30분 환산이면 하루 합계가 실근무를 넘는다 | REQ-BOARD-09·REQ-GLB-06 |
+| TC-BOARD-06-N2 | 정상 | P1 | 항목 2개 슬롯에 연결된 태스크 | 실투입 확인 | 그 슬롯 기여가 **30분** | **투입 분 합**이다 — 병행한 태스크에도 슬롯의 30분을 온전히 준다. 항목 수로 나누면 같은 태스크가 순차 진행일 때보다 짧게 잡혀 공수 정확도가 조기 완료로 위장된다 | REQ-BOARD-09·REQ-GLB-06 |
 | TC-BOARD-06-C1 | 동시성·정합 | P0 | 카드 200장 | 로드 시 요청 수 측정 | — | **카드마다 개별 조회가 0건**이다. N+1이면 화면은 정상이지만 성능이 무너진다 | REQ-BOARD-09·REQ-GLB-16 |
 | TC-BOARD-06-X1 | 엣지 | P1 | 제한 시간 없는 카드 | 확인 | 실투입만 표시 | 제한 시간 자리가 비어 있지 않고 아예 표시되지 않는다 | REQ-BOARD-09 |
 | TC-BOARD-06-X2 | 엣지 | P1 | 연결 기록 없는 카드 | 확인 | 실투입 0으로 표시 | stats_task_minutes가 0분 태스크도 반환한다 | REQ-BOARD-09 |
@@ -164,12 +172,12 @@
 
 | TC ID | 유형 | 우선순위 | 선행조건 | 절차 | 기대 UI | 기대 DB / 검증 | 근거 |
 |-------|------|:---:|----------|------|---------|----------------|------|
-| TC-BOARD-09-N1 | 정상 | P1 | L1이 M1에게 할당한 태스크 존재 | M1 세션으로 /board/todo | **할당받음 그룹이 최상위** | 판정은 user_id = 본인 AND created_by ≠ 본인 | F-BOARD-09·REQ-BOARD-13 |
+| TC-BOARD-09-N1 | 정상 | P1 | L1이 M1에게 할당한 태스크 존재 | M1 세션으로 /board/todo | **할당받음 그룹이 최상위** | 판정식은 그대로 둔다(user_id = 본인 AND created_by ≠ 본인). **결정1 이후 팀원 담당 태스크는 전부 created_by ≠ 본인**이 되므로, 팀원 화면에서는 담당 태스크 전체가 예외 없이 "할당받음" 그룹에 들어간다 — 이 그룹은 팀원 화면에서는 더 이상 구분 기능을 하지 않지만, 팀장·관리자가 **자기 자신에게** 할당한 태스크(created_by = 본인)를 이 그룹에서 제외하는 동작은 여전히 유효해 판정식을 바꾸지 않는다(TC-BOARD-09-X1 참조) | F-BOARD-09·REQ-BOARD-13 |
 | TC-BOARD-09-N2 | 정상 | P1 | — | 상태·우선순위·마감일 정렬 각각 적용 | 정렬 반영 | 서버 정렬 결과와 일치 | REQ-BOARD-13 |
 | TC-BOARD-09-N3 | 정상 | P1 | DONE 항목 존재 | 완료 항목 접기 | 접힘 | 표시 계층 처리 | REQ-BOARD-13 |
 | TC-BOARD-09-B1 | 경계 | P1 | 태스크 200건 | 목록 확인 | 페이지 단위로 끊긴다 | **서버 범위 조회** — 반환 행 수가 페이지 크기를 넘지 않는다. 전량 로드 후 클라이언트 필터링이 아니다 | REQ-BOARD-13·REQ-CMN-05 |
 | TC-BOARD-09-E1 | 오류 | P1 | — | 페이지 파라미터 범위 위반 | 오류 통지 | common.invalid_pagination(400) | REQ-BOARD-13·REQ-CMN-05 |
-| TC-BOARD-09-X1 | 엣지 | P1 | 본인이 만든 본인 담당 태스크만 | /board/todo | 할당받음 그룹이 비어 있거나 표시되지 않는다 | created_by = 본인이므로 그룹 대상이 아니다 | REQ-BOARD-13 |
+| TC-BOARD-09-X1 | 엣지 | P1 | **L1이 자기 자신에게 할당한 태스크만**(본인이 만든 본인 담당 — **결정1 이후 팀원은 이 조합을 만들 수 없다**) | **L1 세션**으로 /board/todo | 할당받음 그룹이 비어 있거나 표시되지 않는다 | created_by = 본인이므로 그룹 대상이 아니다 | REQ-BOARD-13 |
 
 ---
 
@@ -200,6 +208,7 @@
 | TC-BOARD-11-C1 | 동시성·정합 | P2 | 위와 동일 | 이동 전후 갱신 행 수 확인 | — | **1행만 갱신** | REQ-BOARD-16 |
 | TC-BOARD-11-E1 | 오류 | P2 | — | 마감이 시작보다 앞서도록 드래그 | 오류 통지 + 원위치 복원 | board.invalid_date_range(422) | REQ-BOARD-16 |
 | TC-BOARD-11-E2 | 오류 | P2 | 가시 범위 밖 태스크 id | set_task_dates 호출 | 오류 통지 | **common.not_found(404)** — 조용히 성공시키면 클라이언트가 반영되지 않은 변경을 반영된 것으로 표시한다 | REQ-BOARD-16 |
+| TC-BOARD-11-S1 | 보안 | P0 | **M1(담당자·팀원) 세션 · 자기 담당 T1 팀 태스크** | **set_task_dates를 직접 호출**해 기간 조정 시도 | 리사이즈 핸들·드래그 미활성(읽기 전용 렌더링) + 직접 호출 거부 | **거부 — team.field_locked(403)**. **RPC에 별도 권한 분기를 두지 않는다** — set_task_dates는 invoker라 그 UPDATE가 tasks_column_guard를 그대로 통과해야 하고, 기간 두 컬럼이 잠금 대상이므로 **가드가 잡는다**(D-18). RPC에 자체 판정을 넣으면 판정처가 둘이 되어 이후 개정에서 갈린다. 개인 태스크는 종전대로 소유자가 조정한다 | REQ-BOARD-16·REQ-TEAM-15 |
 | TC-BOARD-11-X1 | 엣지 | P2 | 롤업 상위 막대 | 드래그 시도 | 편집 불가 | 드래그 대상이 아니다 | REQ-BOARD-16·REQ-BOARD-15 |
 
 ---
@@ -251,7 +260,7 @@
 | TC-BOARD-14-S2 | 보안 | P0 | 위와 동일 | 보이지 않는 노드를 지나는 순환 구성 시도 | 거부 | definer 권한이 두 재귀 조회에만 쓰이고 반환 없이 거부만 하므로 행 내용은 새지 않는다 | REQ-BOARD-21 |
 | TC-BOARD-14-X1 | 엣지 | P0 | 2단 노드에 하위 1개 존재 | 그 노드를 다른 2단 아래로 이동 | 오류 통지 | **이동 시점에 하위 깊이까지 함께 판정**한다 — 자기만 보면 통과하고 하위가 4단이 된다 | REQ-BOARD-21 |
 | TC-BOARD-14-X2 | 엣지 | P1 | — | 화면의 승격·강등 대상 목록 확인 | 불가능한 조작이 노출되지 않는다 | 화면 사전 검증은 UX 보조이며 **최종 판단은 트리거**다 | REQ-BOARD-21·REQ-GLB-19 |
-| TC-BOARD-14-S3 | 보안 | P0 | M1(담당자·팀원) 세션 | 팀 태스크의 난이도·제한 시간 인라인 편집 | 오류 통지 | team.field_locked(403) — tasks_column_guard | REQ-BOARD-20·REQ-TEAM-15 |
+| TC-BOARD-14-S3 | 보안 | P0 | M1(담당자·팀원) 세션 | 팀 태스크의 난이도·제한 시간 인라인 편집 | 오류 통지 | team.field_locked(403) — tasks_column_guard. **기간(시작일·마감일) 팝오버도 같은 가드에 걸린다**(잠금 6컬럼 · D-18)이므로 팀원 세션에는 렌더링하지 않는다 — 거부 판정 자체는 [22](./22_tc_team.md) TC-TEAM-11-S4·S5가 실증한다 | REQ-BOARD-20·REQ-TEAM-15 |
 | TC-BOARD-14-X3 | 엣지 | P1 | — | tasks_hierarchy_guard의 security 속성 확인 | — | **definer** — 계층 무결성의 최종 방어다 | REQ-BOARD-21 |
 
 ---
@@ -324,17 +333,17 @@
 
 ## F-TASK-02 태스크 투입 시간 조회  P0
 
-**근거 REQ**: REQ-TASK-03(연결 항목의 배분 분 합산 · 실투입·일자별 내역·제한 시간 대비 소진율 · stats_task_minutes 1회 호출 · **팀장·관리자가 타인 태스크를 열 때는 member_task_entries(definer)로 조회하며 반환 타입에 메모 컬럼이 없다** · 본인 경로와 **메모 컬럼 하나만 다른 동일 형태** · 타인 조회는 감사 1행 · **stats_task_minutes를 타인 태스크에 호출하지 않는다**)
+**근거 REQ**: REQ-TASK-03(연결 항목의 **투입 분 합산**(그 태스크가 놓인 슬롯 수 × 30) · 실투입·일자별 내역·제한 시간 대비 소진율 · stats_task_minutes 1회 호출 · **팀장·관리자가 타인 태스크를 열 때는 member_task_entries(definer)로 조회하며 반환 타입에 메모 컬럼이 없다** · 본인 경로와 **메모 컬럼 하나만 다른 동일 형태** · 타인 조회는 감사 1행 · **stats_task_minutes를 타인 태스크에 호출하지 않는다**)
 
-> **두 경로가 반환 타입 하나 차이로 존재한다.** 본인 태스크는 work_log_entries 직접 select로 일자·슬롯·카테고리·배분 분 **+ 메모**를 받고, 타인 태스크는 member_task_entries가 **같은 컬럼에서 memo만 뺀** 6컬럼(day · logged_at · category_id · category_name · color · allocated_minutes)을 반환한다. 갈래를 화면 조건문으로 처리하면 조건 하나가 빠지는 순간 유출되지만 타입은 그렇지 않다 — 이것이 D-04의 다섯 번째 강제 지점이다(G-2 ⑤).
+> **두 경로가 반환 타입 하나 차이로 존재한다.** 본인 태스크는 work_log_entries 직접 select로 일자·슬롯·카테고리·투입 분 **+ 메모**를 받고, 타인 태스크는 member_task_entries가 **같은 컬럼에서 memo만 뺀** 6컬럼(day · logged_at · category_id · category_name · color · **engaged_minutes** integer)을 반환한다. 갈래를 화면 조건문으로 처리하면 조건 하나가 빠지는 순간 유출되지만 타입은 그렇지 않다 — 이것이 D-04의 다섯 번째 강제 지점이다(G-2 ⑤).
 
 | TC ID | 유형 | 우선순위 | 선행조건 | 절차 | 기대 UI | 기대 DB / 검증 | 근거 |
 |-------|------|:---:|----------|------|---------|----------------|------|
-| TC-TASK-02-N1 | 정상 | P0 | M1 담당 태스크 · 연결 기록 다수 | **M1 세션**으로 상세 열기 | 실투입·일자별 내역·소진율 + **메모 표시** | work_log_entries 직접 select — 본인 소유라 RLS가 열어 준다. 실투입 = 배분 분 합 | F-TASK-02·REQ-TASK-03 |
-| TC-TASK-02-N2 | 정상 | P0 | 항목 2개 슬롯 포함 | 실투입 확인 | 그 슬롯 기여가 15분 | 배분 분 합이다 — 슬롯 30분 환산이 아니다 | REQ-TASK-03·REQ-GLB-06 |
+| TC-TASK-02-N1 | 정상 | P0 | M1 담당 태스크 · 연결 기록 다수 | **M1 세션**으로 상세 열기 | 실투입·일자별 내역·소진율 + **메모 표시** | work_log_entries 직접 select — 본인 소유라 RLS가 열어 준다. 실투입 = 투입 분 합 | F-TASK-02·REQ-TASK-03 |
+| TC-TASK-02-N2 | 정상 | P0 | 항목 2개 슬롯 포함 | 실투입 확인 | 그 슬롯 기여가 **30분** | 투입 분 합이다 — 슬롯의 30분을 병행한 태스크에도 온전히 준다. 항목 수로 나누면 동시 진행이 실투입을 줄여 견적이 맞은 것처럼 보인다 | REQ-TASK-03·REQ-GLB-06 |
 | TC-TASK-02-N3 | 정상 | P0 | 제한 시간 보유 | 소진율 확인 | 실투입 ÷ 제한 시간 | 값이 함수 반환과 일치 | REQ-TASK-03 |
-| TC-TASK-02-N4 | 정상 | P0 | 위와 동일 | **L1 세션**으로 같은 태스크 열기 | 일자·슬롯·카테고리·배분 분 내역 표시 · **메모 열이 없다** | member_task_entries(p_task_id, p_from, p_to) definer 경유(T-32) | REQ-TASK-03 |
-| TC-TASK-02-S1 | 보안 | P0 | 위 두 케이스 | **두 경로의 반환 컬럼을 대조** | — | **memo 하나만 다르다.** 값이 NULL인 것이 아니라 **컬럼 자체가 없다** — member_task_entries는 6컬럼(day · logged_at · category_id · category_name · color · allocated_minutes)이다(G-2 ⑤) | REQ-TASK-03·REQ-GLB-07 |
+| TC-TASK-02-N4 | 정상 | P0 | 위와 동일 | **L1 세션**으로 같은 태스크 열기 | 일자·슬롯·카테고리·투입 분 내역 표시 · **메모 열이 없다** | member_task_entries(p_task_id, p_from, p_to) definer 경유(T-32) · engaged_minutes는 항목마다 상수 30 | REQ-TASK-03 |
+| TC-TASK-02-S1 | 보안 | P0 | 위 두 케이스 | **두 경로의 반환 컬럼을 대조** | — | **memo 하나만 다르다.** 값이 NULL인 것이 아니라 **컬럼 자체가 없다** — member_task_entries는 6컬럼(day · logged_at · category_id · category_name · color · engaged_minutes)이다(G-2 ⑤) | REQ-TASK-03·REQ-GLB-07 |
 | TC-TASK-02-S2 | 보안 | P0 | **L1 세션 · L1도 그 태스크에 자기 기록 1건 보유** | 타인 태스크에 **stats_task_minutes를 호출** | 그럴듯한 숫자가 표시된다 | **오호출이다.** invoker라 0행이 아니라 **호출자(L1) 자신이 그 태스크에 적은 분**이 총 투입으로 나온다 — 오류가 없어 화면이 정상값으로 그린다. **육안으로 절대 안 잡히고 DB 대조로만 검출된다** | REQ-TASK-03 |
 | TC-TASK-02-S3 | 보안 | P0 | L1 세션 | 타인 태스크에 **본인 경로**(work_log_entries 직접 select) 호출 | 내역이 비어 보인다 | **0행**(T-5b) — 팀 확장 정책이 없다. 표면을 잘못 골라도 유출되지 않지만 화면이 "투입 0"으로 그리면 조용히 틀린 값이다 | REQ-TASK-03·REQ-TEAM-03 |
 | TC-TASK-02-C1 | 동시성·정합 | P0 | L1 세션 | member_task_entries 호출 전후 team_access_logs 대조 | — | **1행 증가** · scope = MEMBER_DETAIL(T-32). 열람자 ≠ 담당자일 때만 남는다 | REQ-TASK-03·REQ-TEAM-09 |
@@ -342,7 +351,7 @@
 | TC-TASK-02-S4 | 보안 | P0 | L2 세션(비소속) | member_task_entries 호출 | 접근 거부 | team.not_leader(403) — 초입에서 담당자에 대해 본인 또는 is_my_member 검증 | REQ-TASK-03 |
 | TC-TASK-02-E1 | 오류 | P1 | 존재하지 않는 태스크 id | member_task_entries 호출 | 오류 통지 | common.not_found(404) | REQ-TASK-03 |
 | TC-TASK-02-C2 | 동시성·정합 | P1 | 연결 기록 30일치 | 조회 시 요청 수 측정 | — | **1회 호출** — 일자별 반복 조회 0건 | REQ-TASK-03·REQ-GLB-16 |
-| TC-TASK-02-X2 | 엣지 | P1 | — | member_task_entries의 코어 호출 여부 확인 | — | **코어를 호출하지 않는다** — 배분 분 내역만 반환하고 점수 산출과 무관하다. 팀 집계 definer 계열에 드는 이유는 대상이 타인 데이터라 감사가 필요해서다 | REQ-TASK-03 |
+| TC-TASK-02-X2 | 엣지 | P1 | — | member_task_entries의 코어 호출 여부 확인 | — | **코어를 호출하지 않는다** — 투입 분 내역만 반환하고 점수 산출과 무관하다. 팀 집계 definer 계열에 드는 이유는 대상이 타인 데이터라 감사가 필요해서다 | REQ-TASK-03 |
 
 ---
 
@@ -384,11 +393,11 @@
 
 ## F-TASK-05 이슈 해결 처리  P1
 
-**근거 REQ**: REQ-TASK-07(보고자 또는 그 태스크 팀의 팀장·관리자가 RESOLVED로 전환 · **resolved_by는 트리거가 auth.uid()로 강제** · resolved_at 함께 기록 · 이력에 ISSUE_RESOLVED · 재해결 task.issue_already_resolved(409) · 권한 없는 처리 task.issue_forbidden(403))
+**근거 REQ**: REQ-TASK-07(보고자 또는 그 태스크 팀의 팀장·관리자가 RESOLVED로 전환 · **resolved_by는 트리거가 auth.uid()로 강제** · resolved_at 함께 기록 · **처리 내용(resolution)을 함께 기록**(F-TASK-07) · 이력에 ISSUE_RESOLVED · 재해결 task.issue_already_resolved(409) · 권한 없는 처리 task.issue_forbidden(403))
 
 | TC ID | 유형 | 우선순위 | 선행조건 | 절차 | 기대 UI | 기대 DB / 검증 | 근거 |
 |-------|------|:---:|----------|------|---------|----------------|------|
-| TC-TASK-05-T1 | 상태전이 | P1 | OPEN 이슈 | L1이 해결 처리 | RESOLVED로 표시 | status RESOLVED · **resolved_by = L1(트리거 강제)** · resolved_at 기록 | F-TASK-05·REQ-TASK-07 |
+| TC-TASK-05-T1 | 상태전이 | P1 | OPEN 이슈 | L1이 해결 처리(**resolution 함께 기록**) | RESOLVED로 표시 | status RESOLVED · **resolved_by = L1(트리거 강제)** · resolved_at 기록 · resolution 저장(F-TASK-07) | F-TASK-05·REQ-TASK-07 |
 | TC-TASK-05-N1 | 정상 | P1 | OPEN 이슈 | 보고자 본인이 해결 | RESOLVED | 보고자도 해결 주체다 | REQ-TASK-07 |
 | TC-TASK-05-S1 | 보안 | P0 | OPEN 이슈 | resolved_by를 타인 uuid로 지정해 UPDATE | 해당 경로가 없다 | **트리거가 auth.uid()로 덮어쓴다** — 처리자 위조가 불가능하다 | REQ-TASK-07 |
 | TC-TASK-05-E1 | 오류 | P1 | RESOLVED 이슈 | 재해결 시도 | 오류 통지 | task.issue_already_resolved(409) | REQ-TASK-07 |
@@ -415,12 +424,69 @@
 
 ---
 
+## F-TASK-07 이슈 처리 내용 작성  P1
+
+**근거 REQ**: REQ-TASK-09(이슈를 RESOLVED로 전환할 때 처리 내용을 resolution 1~1000자로 함께 기록 · 보고자 또는 그 태스크 팀의 팀장·관리자가 작성 · **기록 후 불변**(NULL → 값 1회만 허용, 값 → 다른 값·값 → NULL 모두 거부) · task.issue_resolution_immutable(403))
+
+| TC ID | 유형 | 우선순위 | 선행조건 | 절차 | 기대 UI | 기대 DB / 검증 | 근거 |
+|-------|------|:---:|----------|------|---------|----------------|------|
+| TC-TASK-07-N1 | 정상 | P1 | OPEN 이슈 | L1이 RESOLVED 전환하며 resolution 기록 | 처리 내용 표시 | task_issues.resolution 저장 · status RESOLVED | F-TASK-07·REQ-TASK-09 |
+| TC-TASK-07-N2 | 정상 | P1 | OPEN 이슈 | 보고자 본인이 해결하며 resolution 기록 | 처리 내용 표시 | 보고자도 작성 주체다(F-TASK-05와 동일 권한 축) | REQ-TASK-09 |
+| TC-TASK-07-B1 | 경계 | P1 | — | resolution 1자·1000자 / 0자·1001자로 해결 처리 | 성공 / 오류 | CHECK 1~1000자 · common.validation_failed(400) | REQ-TASK-09 |
+| TC-TASK-07-E1 | 오류 | P0 | **resolution이 이미 기록된 이슈** | resolution을 다른 값으로 재기록 시도 | 편집 경로가 없다 | **task.issue_resolution_immutable(403)** — task_issues_guard가 NULL → 값 1회만 허용하고 값 → 다른 값 전이를 거부한다 | REQ-TASK-09 |
+| TC-TASK-07-E2 | 오류 | P0 | resolution이 이미 기록된 이슈 | resolution을 NULL로 되돌리는 시도 | 편집 경로가 없다 | **task.issue_resolution_immutable(403)** — 값 → NULL도 거부한다 | REQ-TASK-09 |
+| TC-TASK-07-S1 | 보안 | P0 | RESOLVED 이슈(resolution 기록됨) | **content와 resolution을 같은 UPDATE 문에서 동시 변경** 시도 | 거부 | **거부** — content는 항상 불변(task.issue_content_immutable)이고 resolution은 이미 값이 있으면 불변(task.issue_resolution_immutable)이다. 한 문장 안에서 어느 하나라도 걸리면 문장 전체가 롤백돼 **두 컬럼 모두 원래 값을 유지**한다 | REQ-TASK-09·REQ-TASK-06 |
+| TC-TASK-07-X1 | 엣지 | P1 | resolution이 NULL인 RESOLVED 이슈(과거 데이터 가정) | 화면 확인 | 처리 내용이 비어 있음을 안내 | resolution이 nullable이라 과거 이슈는 값이 없을 수 있다 — 0점처럼 보이지 않게 구분 표기한다 | REQ-TASK-09·REQ-CMN-07 |
+
+---
+
+## F-TASK-08 태스크 댓글 — 진행 상황 공유 · 이슈 논의  P1
+
+**근거 REQ**: REQ-TASK-10(담당자·그 태스크 팀의 팀장·관리자가 태스크 진행 코멘트(issue_id NULL)와 이슈 논의(issue_id NOT NULL)를 남긴다 · 열람 범위는 대상 태스크의 가시성을 상속 · 가시 범위 밖 작성 시도는 task.comment_forbidden(403)) · REQ-TASK-11(**이력 보존** — 사용자 세션 UPDATE·DELETE 정책 미도입 · issue_id는 복합 FK (task_id, issue_id) → task_issues(task_id, id)로 그 태스크 소속 이슈만 허용 · 대댓글·멘션 미도입)
+
+| TC ID | 유형 | 우선순위 | 선행조건 | 절차 | 기대 UI | 기대 DB / 검증 | 근거 |
+|-------|------|:---:|----------|------|---------|----------------|------|
+| TC-TASK-08-N1 | 정상 | P1 | M1 담당 태스크 | M1이 진행 코멘트 작성 | 댓글 목록에 표시 | task_comments 1행 · issue_id NULL · author_id = M1 | F-TASK-08·REQ-TASK-10 |
+| TC-TASK-08-N2 | 정상 | P1 | OPEN 이슈 존재 | 그 이슈에 댓글 작성 | **이슈 스레드 안에** 표시(태스크 진행 목록과 분리) | task_comments 1행 · issue_id = 그 이슈 id | REQ-TASK-10 |
+| TC-TASK-08-N3 | 정상 | P1 | **L1 세션** | M1 담당 태스크에 댓글 작성 | 스레드에 표시 | 관할 팀장도 작성 가능 — task_comments_insert는 EXISTS(tasks)만 요구하고 tasks_select가 그대로 걸린다 | REQ-TASK-10 |
+| TC-TASK-08-S1 | 보안 | P0 | **비가시 태스크**(M2 담당) | L1 세션으로 그 태스크 댓글 목록 조회 | 스레드가 비어 있다 | **0행** — task_comments_select가 tasks EXISTS로 tasks_select를 상속한다. 대상 태스크가 안 보이면 댓글도 안 보인다 | REQ-TASK-10 |
+| TC-TASK-08-S2 | 보안 | P0 | 비가시 태스크(M2 담당) | L1 세션으로 그 태스크에 댓글 INSERT 시도 | 입력 경로 자체가 없다 | **거부 — task.comment_forbidden(403)**. WITH CHECK의 EXISTS(tasks)가 거짓이다 | REQ-TASK-10 |
+| TC-TASK-08-B1 | 경계 | P1 | — | content 1자·1000자 / 0자·1001자 | 성공 / 오류 | CHECK 1~1000자 · common.validation_failed(400) | REQ-TASK-10 |
+| TC-TASK-08-X1 | 엣지 | P0 | 작성된 댓글 | content UPDATE 시도 | 편집 경로가 없다 | **거부 — UPDATE 정책이 없다**(이력 보존, task_issues.content와 동일 원칙) | REQ-TASK-11 |
+| TC-TASK-08-X2 | 엣지 | P0 | 작성된 댓글 | DELETE 시도 | 삭제 경로가 없다 | **거부 — DELETE 정책이 없다** | REQ-TASK-11 |
+| TC-TASK-08-S3 | 보안 | P0 | **서로 다른 두 태스크 A·B와 B 소속 이슈** | task_id는 A, issue_id는 B 소속 이슈로 댓글 INSERT 시도 | 오류 통지 | **거부 — 복합 FK (task_id, issue_id) → task_issues(task_id, id)**. issue가 그 댓글의 태스크에 속하지 않으면 삽입이 막힌다 | REQ-TASK-11 |
+| TC-TASK-08-X3 | 엣지 | P1 | 작성자가 탈퇴한 댓글 | 화면 확인 | "탈퇴한 사용자"로 표시 | author_id **SET NULL** — 댓글 자체는 남는다(task_activities.actor_id와 동일 원칙) | REQ-TASK-10 |
+| TC-TASK-08-C1 | 동시성·정합 | P1 | 태스크에 댓글 다수 | 댓글 목록 조회 시 요청 수 측정 | — | (task_id, created_at) 인덱스로 **단일 범위 조회** | REQ-TASK-10·REQ-GLB-16 |
+
+---
+
+## F-TASK-09 태스크 첨부파일  P1
+
+**근거 REQ**: REQ-TASK-12(**팀장·관리자만 업로드** — task.attachment_forbidden(403) · 용량 상한 10MB 초과 task.attachment_too_large(422) · 허용 목록 밖 MIME task.attachment_type_not_allowed(422)) · REQ-TASK-13(**다운로드는 담당자 포함 열람 권한자** — 태스크 가시성 상속 · 60초 수명 서명 URL) · REQ-TASK-14(**삭제는 업로더 본인 또는 그 태스크 관할 팀장·관리자**)
+
+| TC ID | 유형 | 우선순위 | 선행조건 | 절차 | 기대 UI | 기대 DB / 검증 | 근거 |
+|-------|------|:---:|----------|------|---------|----------------|------|
+| TC-TASK-09-N1 | 정상 | P1 | **L1 세션** | M1 담당 태스크에 파일 업로드 | 목록에 표시 | task_attachments 1행 · uploader_id = L1 · storage_path 규약({task_id}/{uuid}_{file_name}) | F-TASK-09·REQ-TASK-12 |
+| TC-TASK-09-S1 | 보안 | P0 | **M1(담당자·팀원) 세션** | 자기 태스크에 파일 업로드 시도 | 업로드 컨트롤 미노출 + 직접 호출 거부 | **거부 — task.attachment_forbidden(403)**. task_attachments_insert WITH CHECK is_my_member(t.user_id) — 담당자 본인은 리딩 팀이 없어 거짓이다 | REQ-TASK-12 |
+| TC-TASK-09-N2 | 정상 | P0 | 업로드된 첨부 | **M1(담당자) 세션**으로 다운로드 | 서명 URL 발급 성공 | task_attachments_select — 태스크 가시성 상속(EXISTS tasks). **60초 수명 서명 URL** | F-TASK-09·REQ-TASK-13 |
+| TC-TASK-09-S2 | 보안 | P0 | **비가시 태스크**(M2 담당)의 첨부 | L1 세션으로 첨부 목록 조회 | 목록에 없다 | **0행** — 대상 태스크가 안 보이면 첨부도 안 보인다 | REQ-TASK-13 |
+| TC-TASK-09-E1 | 오류 | P1 | — | 10MB 초과 파일 업로드 시도 | 오류 통지 | **task.attachment_too_large(422)** — CHECK file_size > 0 AND <= 10485760 | REQ-TASK-12 |
+| TC-TASK-09-E2 | 오류 | P1 | — | 허용 목록 밖 MIME 타입 업로드 시도 | 오류 통지 | **task.attachment_type_not_allowed(422)** — 버킷 설정이 1차, 애플리케이션이 2차 판정이다 | REQ-TASK-12 |
+| TC-TASK-09-N3 | 정상 | P1 | 업로드된 첨부 | **업로더(L1) 본인**이 삭제 | 목록에서 제거 | task_attachments_delete USING uploader_id = uid | F-TASK-09·REQ-TASK-14 |
+| TC-TASK-09-N4 | 정상 | P1 | L1이 업로드한 첨부 | **A1(관할 관리자)**이 삭제 | 목록에서 제거 | is_my_member(t.user_id) 분기로 허용 | REQ-TASK-14 |
+| TC-TASK-09-S3 | 보안 | P0 | 업로드된 첨부 | **M1(담당자) 세션**으로 삭제 시도 | 삭제 컨트롤 미노출 + 직접 호출 거부 | **거부 — task.attachment_forbidden(403)**. 담당자는 업로더도 관할 팀장·관리자도 아니다 | REQ-TASK-14 |
+| TC-TASK-09-X1 | 엣지 | P1 | 첨부가 있는 태스크를 팀장·관리자가 삭제 | 태스크 DELETE 수행 | — | tasks CASCADE로 task_attachments 행도 함께 삭제된다. **행만 삭제되고 버킷 객체는 남는다**(고아 객체 정리는 크론 없이 한계로 등재) | REQ-TASK-09 |
+| TC-TASK-09-X2 | 엣지 | P1 | — | task_attachments UPDATE 시도(경로 교체) | 편집 경로가 없다 | **거부 — UPDATE 정책이 없다**. 교체는 삭제 후 재업로드다 | REQ-TASK-14 |
+| TC-TASK-09-C1 | 동시성·정합 | P1 | 첨부 다수 | 목록 조회 시 요청 수 측정 | — | (task_id, created_at) 인덱스로 **단일 범위 조회** | REQ-TASK-13·REQ-GLB-16 |
+
+---
+
 ## 커버리지 확인 (BOARD · TASK 도메인 — 누락 0)
 
 | 기능ID | 기능명 | 우선순위 | 근거 REQ | TC 범위 | 유형 커버 |
 |--------|--------|:---:|----------|---------|-----------|
 | F-BOARD-01 | 4단계 칸반 보드 | P0 | REQ-BOARD-01·02 | TC-BOARD-01-N1~S1(7) | N·C·B·X·S |
-| F-BOARD-02 | 태스크 생성 · 수정 · 삭제 | P0 | REQ-BOARD-03·04 | TC-BOARD-02-N1~S2(11) | N·B·E·S·X |
+| F-BOARD-02 | 태스크 생성 · 수정 · 삭제 | P0 | REQ-BOARD-03·04 | TC-BOARD-02-N1~S4(13) | N·B·E·S·X |
 | F-BOARD-03 | 드래그 상태 · 순서 변경 | P0 | REQ-BOARD-05·06 | TC-BOARD-03-N1~X1(9) | N·T·S·X |
 | F-BOARD-04 | 순서 갱신 행 수 최소화 | P0 | REQ-BOARD-07 | TC-BOARD-04-C1~X3(9) | C·B·X·E |
 | F-BOARD-05 | 드래그 실패 복원 | P1 | REQ-BOARD-08 | TC-BOARD-05-N1~X3(6) | N·X·C |
@@ -429,7 +495,7 @@
 | F-BOARD-08 | 업무 허브 4탭 | P0 | REQ-BOARD-11·12 | TC-BOARD-08-N1~X2(7) | N·C·X |
 | F-BOARD-09 | 할 일 뷰 | P1 | REQ-BOARD-13 | TC-BOARD-09-N1~X1(6) | N·B·E·X |
 | F-BOARD-10 | 간트 차트 뷰 | P1 | REQ-BOARD-14·15 | TC-BOARD-10-N1~X3(7) | N·X·C |
-| F-BOARD-11 | 간트 기간 드래그 조정 | P2 | REQ-BOARD-16 | TC-BOARD-11-N1~X1(6) | N·C·E·X |
+| F-BOARD-11 | 간트 기간 드래그 조정 | P2 | REQ-BOARD-16 | TC-BOARD-11-N1~X1(7) | N·C·E·S·X |
 | F-BOARD-12 | WBS 트리 뷰 | P1 | REQ-BOARD-17·18 | TC-BOARD-12-N1~X4(8) | N·X·C |
 | F-BOARD-13 | WBS 롤업 요약 · 진척률 | P1 | REQ-BOARD-19 | TC-BOARD-13-N1~X1(6) | N·B·C·X |
 | F-BOARD-14 | WBS 인라인 편집 · 하위 추가 · 승격/강등 | P1 | REQ-BOARD-20·21 | TC-BOARD-14-N1~X3(11) | N·E·S·X |
@@ -442,20 +508,25 @@
 | F-TASK-04 | 이슈 보고 | P1 | REQ-TASK-06 | TC-TASK-04-N1~X1(7) | N·B·S·X |
 | F-TASK-05 | 이슈 해결 처리 | P1 | REQ-TASK-07 | TC-TASK-05-T1~T2(7) | T·N·S·E |
 | F-TASK-06 | 이슈 태스크 승격 | P1 | REQ-TASK-08 | TC-TASK-06-N1~B1(8) | N·C·T·X·E·B |
+| F-TASK-07 | 이슈 처리 내용 작성 | P1 | REQ-TASK-09 | TC-TASK-07-N1~X1(7) | N·B·E·S·X |
+| F-TASK-08 | 태스크 댓글 — 진행 상황 공유 · 이슈 논의 | P1 | REQ-TASK-10·11 | TC-TASK-08-N1~C1(11) | N·S·B·X·C |
+| F-TASK-09 | 태스크 첨부파일 | P1 | REQ-TASK-12~14 | TC-TASK-09-N1~C1(12) | N·S·E·X·C |
 
-- **기능 23/23 매핑 · 누락 0** — F-BOARD-01~17 · F-TASK-01~06 전수가 ≥1 TC를 갖는다.
-- **REQ 34/34 매핑 · 누락 0** — REQ-BOARD-01~26 · REQ-TASK-01~08 전수가 근거 REQ 줄에 등장한다.
-- 도메인 TC 정의 수 **181**.
-- **도메인 에러 코드 전수 커버**: board.invalid_sort_key(422 — TC-BOARD-04-E1) · board.invalid_hierarchy(422 — TC-BOARD-14-E1~E3) · board.invalid_date_range(422 — TC-BOARD-02-E1 · TC-BOARD-11-E1) · board.invalid_status(422 — TC-BOARD-02-E2) · task.issue_forbidden(403 — TC-TASK-04-S1 · TC-TASK-05-S3) · task.issue_already_resolved(409 — TC-TASK-05-E1) · task.issue_content_immutable(403 — TC-TASK-04-S2) · team.field_locked(403 — TC-BOARD-14-S3) · team.not_leader(403 — TC-TASK-02-S4) · team.issue_already_promoted(409 — TC-TASK-06-E1) · log.duplicate_task_entry(409 — TC-BOARD-16-E1) · common.not_found(404 — TC-TASK-01-S1) · common.validation_failed(400 — TC-BOARD-02-B1) · common.invalid_pagination(400 — TC-BOARD-09-E1).
-- **상위 게이트 연결**: **G-2 ⑤**(TC-TASK-02-S1 — member_task_entries 반환에 memo 부재, 본인 경로와 memo 하나만 다름) · G-7 컬럼 가드(TC-BOARD-14-S3 · TC-TASK-04-S2) · G-8 감사(TC-TASK-02-C1·X1) · T-5b(TC-TASK-02-S3) · T-8(TC-TASK-01-S2) · T-13(TC-BOARD-02-S1) · T-19(TC-BOARD-14-S3) · T-26(TC-TASK-03-S1) · T-32·T-33(TC-TASK-02-N4·X1) · 교차 계정 4항(TC-BOARD-16-S1).
+- **기능 26/26 매핑 · 누락 0** — F-BOARD-01~17 · F-TASK-01~09 전수가 ≥1 TC를 갖는다.
+- **REQ 40/40 매핑 · 누락 0** — REQ-BOARD-01~26 · REQ-TASK-01~14 전수가 근거 REQ 줄에 등장한다.
+- 도메인 TC 정의 수 **214**(종전 213 + D-18 신설 1 — TC-BOARD-11-S1). 접두별로는 BOARD **129** · TASK **85**다.
+- **도메인 에러 코드 전수 커버**: board.invalid_sort_key(422 — TC-BOARD-04-E1) · board.invalid_hierarchy(422 — TC-BOARD-14-E1~E3) · board.invalid_date_range(422 — TC-BOARD-02-E1 · TC-BOARD-11-E1) · board.invalid_status(422 — TC-BOARD-02-E2) · **board.create_forbidden(403 — TC-BOARD-02-S2·S3)** · **board.delete_forbidden(403 — TC-BOARD-02-S1)** · task.issue_forbidden(403 — TC-TASK-04-S1 · TC-TASK-05-S3) · task.issue_already_resolved(409 — TC-TASK-05-E1) · task.issue_content_immutable(403 — TC-TASK-04-S2) · **task.issue_resolution_immutable(403 — TC-TASK-07-E1·E2)** · **task.comment_forbidden(403 — TC-TASK-08-S2)** · **task.attachment_forbidden(403 — TC-TASK-09-S1·S3)** · **task.attachment_too_large(422 — TC-TASK-09-E1)** · **task.attachment_type_not_allowed(422 — TC-TASK-09-E2)** · team.field_locked(403 — TC-BOARD-14-S3) · team.not_leader(403 — TC-TASK-02-S4) · team.issue_already_promoted(409 — TC-TASK-06-E1) · log.duplicate_task_entry(409 — TC-BOARD-16-E1) · common.not_found(404 — TC-TASK-01-S1) · common.validation_failed(400 — TC-BOARD-02-B1) · common.invalid_pagination(400 — TC-BOARD-09-E1).
+- **상위 게이트 연결**: **G-2 ⑤**(TC-TASK-02-S1 — member_task_entries 반환에 memo 부재, 본인 경로와 memo 하나만 다름) · G-7 컬럼 가드(TC-BOARD-14-S3 · TC-TASK-04-S2) · G-8 감사(TC-TASK-02-C1·X1) · T-5b(TC-TASK-02-S3) · T-8(TC-TASK-01-S2) · T-13(**TC-BOARD-02-S1 — 결정2로 판정 축이 담당자 본인에서 팀장·관리자로 이관됐다**) · T-19(TC-BOARD-14-S3) · T-26(TC-TASK-03-S1) · T-32·T-33(TC-TASK-02-N4·X1) · 교차 계정 4항(TC-BOARD-16-S1).
 - **AC 연결**: **AC-05**(카드 이동 1행 갱신 — TC-BOARD-04-C1).
 - **미팅 요구 연결**: 요구 4 태스크 이력(F-TASK-03 전량) · 요구 8 모달 무중첩(TC-BOARD-15-S1·X1) · 요구 10 페이지네이션(TC-BOARD-09-B1·E1 · TC-TASK-03-B1) · 요구 12 이슈→태스크 승격(F-TASK-06 전량) · 요구 13 WBS 계층·롤업(F-BOARD-12·13·14).
 - **잔여 위험 연결**: R-13(TC-TASK-01-X1 — 팀원 개인 태스크의 수용된 노출).
 - **판정 근거**: 개인 태스크(team_id IS NULL)도 담당자를 관할하는 팀장·관리자에게 보인다 — tasks_select가 team_id가 아니라 소유자 축(user_id = uid OR is_my_member(tasks.user_id))으로 판정하기 때문이다. 수용된 노출로 잔여 위험 R-13에 등재돼 있다.
+- **결정0726 반영**: 결정1(생성 권한 축소 — TC-BOARD-02-S2·S3) · 결정2(삭제 권한 이관 — TC-BOARD-02-S1·N3·X1) · 결정3(협업 표면 신설 — F-TASK-08·09) · 결정4(이슈 처리 내용 — F-TASK-07)가 이 파일에서 전수 실증된다.
+- **D-18 반영**: 컬럼 가드 잠금이 **6컬럼**으로 넓어져 기간 편집이 팀장·관리자 전용이 된다 — 간트 RPC 경로(TC-BOARD-11-S1) · WBS 인라인 편집 표면(TC-BOARD-14-S3) · move_task 무관성(TC-BOARD-04-X3)이 이 파일 소관이고, **가드 자체의 거부·허용 판정은 [22](./22_tc_team.md) TC-TEAM-11-S4·S5·N4**가 실증한다. 타인 배정 개인 태스크 부재(team.assignment_requires_team 422)는 [22](./22_tc_team.md) TC-TEAM-09-E3 소관이다.
 
 ## 관련 문서
 
-- 기록 항목·배분 분 원천 → [12_tc_worklog.md](./12_tc_worklog.md)
+- 기록 항목·투입 분 원천 → [12_tc_worklog.md](./12_tc_worklog.md)
 - 팀 열람 경계·컬럼 가드·재지정 → [22_tc_team.md](./22_tc_team.md)
 - 공수 정확도 입력(난이도·제한 시간) → [17_tc_efficiency.md](./17_tc_efficiency.md)
 - 모달·페이지네이션 공통 규약 → [20_tc_common.md](./20_tc_common.md)

@@ -1,8 +1,10 @@
 # 06. 불변식 · 에러 코드 · 설정값 전수
 
-> **대상**: DayLog — 도메인을 횡단하는 정합·보안 불변식(CT-\*) · 에러 코드 64종 전수 · 설정값 의존 연쇄
+> **대상**: DayLog — 도메인을 횡단하는 정합·보안 불변식(CT-\*) · 에러 코드 72종 전수 · 설정값 의존 연쇄
 > **작성일**: 2026-07-25
-> **원천**: [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md)(에러 코드 **정본**) · [../10_security/06_threat_model.md](../10_security/06_threat_model.md)(G-1~G-11 · 잔여 위험 R-1~R-15) · [../10_security/02_rls_owner_isolation.md](../10_security/02_rls_owner_isolation.md)(교차 계정 10항 · 교차 팀 T-1~T-33 · T-5b(34항)) · [../05_database](../05_database/README.md) · [01_test_strategy.md](./01_test_strategy.md)
+> **개정일**: 2026-07-26 — 배분 분 폐기(동시 진행 전환). CT-SLOT 절을 시간 축 불변식으로 재작성하고(CT-SLOT-03·04·05 개정 · **CT-SLOT-10 신설**) CT-SNAP-04를 스냅샷 네 항목으로 고쳤다(D-17)
+> **개정일**: 2026-07-26 — 지표 입력 자기 조작 차단(D-18). **CT-GUARD-01을 리더 전용 6컬럼으로 반전**(+ start_date · due_date)하고 비가드 예시에서 기간을 뺐으며 **CT-GUARD-13·14를 신설**했다. 에러 코드 71 → **72종**(team.assignment_requires_team 422 · team 11 → 12)
+> **원천**: [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md)(에러 코드 **정본**) · [../10_security/06_threat_model.md](../10_security/06_threat_model.md)(G-1~G-15 · 잔여 위험 R-1~R-17) · [../10_security/02_rls_owner_isolation.md](../10_security/02_rls_owner_isolation.md)(교차 계정 10항 · 교차 팀 T-1~T-33 · 파생 8항 포함 41항) · [../05_database](../05_database/README.md) · [01_test_strategy.md](./01_test_strategy.md)
 
 도메인 파일이 기능 단위로 검증한다면 이 문서는 **여러 도메인이 함께 지켜야 성립하는 불변식**을 모은다. 불변식이 깨지는 순간은 대개 한 도메인만 보면 정상이다 — 기록률 분모는 각 화면에서 그럴듯한 값을 내고, 컬럼 가드는 평소 조작에 걸리지 않으며, 팀 확장은 화면에 아무 변화도 만들지 않는다. 그래서 여기서는 **여러 지점을 대조하는 것 자체가 검증 절차**다.
 
@@ -25,17 +27,18 @@
 
 ---
 
-## CT-SLOT — 슬롯·항목·배분 분
+## CT-SLOT — 슬롯·항목·동시 진행 시간 축
 
 - [ ] **CT-SLOT-01** 슬롯당 1행 — 동시 upsert에도 work_logs가 슬롯당 정확히 1행이다(UNIQUE (user_id, logged_at) + ON CONFLICT · AC-03)
 - [ ] **CT-SLOT-02** 30분 격자 — logged_at이 UTC 30분 그리드(분 ∈ {0, 30} · 초 0)이며 date_bin CHECK가 최종 방어다. RPC의 log.invalid_slot(422)은 UX용 선검증이다
-- [ ] **CT-SLOT-03** **배분 분 합 30.0** — 항목 1·2·3·4개에 30 · 15 · 10 · **7.5**를 배분하고 슬롯 합이 항상 정확히 30.0이다. 정수 반올림 금지
-- [ ] **CT-SLOT-04** 배분 분 미저장 — work_log_entries에 배분 분 컬럼이 없다. 저장하면 항목 추가·삭제마다 형제 행을 전부 갱신해야 하고 갱신 누락이 곧 합계 오류가 된다
-- [ ] **CT-SLOT-05** **다섯** 소비처 동일 값 — 카테고리 분포 · 태스크 실투입 시간 · 업무 집중 비중 · 타임시트 스냅샷 · AI 요약 입력이 **같은 배분 분**을 쓴다. 하나가 슬롯 30분을 쓰면 하루 합계가 실근무를 넘는다
+- [ ] **CT-SLOT-03** **항목당 투입 분 30 고정** — 항목 1·2·3·6개 어느 슬롯에서도 항목당 투입 분이 **전부 30**이고 슬롯 점유 분은 항상 30이며 동시 진행 밀도가 1.0·2.0·3.0·6.0이다. 30 ÷ 항목 수로 나누면 병행한 업무의 소요가 실제보다 짧게 잡힌다
+- [ ] **CT-SLOT-04** 세 파생값 미저장 — work_log_entries·work_logs에 투입 분·점유 분·동시 진행 밀도 컬럼이 없다. 저장하면 항목 추가·삭제마다 형제 행을 전부 갱신해야 하고 갱신 누락이 곧 합계 오류가 된다
+- [ ] **CT-SLOT-05** **투입 분 소비처 넷 동일 값** — 카테고리별 시간 · 태스크 실투입 시간 · 타임시트 스냅샷 · AI 요약 입력이 **같은 투입 분**(항목당 30)을 쓴다. 하나가 항목 수로 나누면 같은 태스크의 소요가 화면마다 달라진다. **업무 집중 비중은 이 넷에 들지 않는다** — 시간 가중이 아니라 슬롯 균등 평균이라 축이 다르다
 - [ ] **CT-SLOT-06** 항목 상한 — app_settings.max_entries_per_slot을 **BEFORE INSERT 트리거**가 강제한다. 화면을 우회한 직접 INSERT도 거부된다
 - [ ] **CT-SLOT-07** 건너뜀 슬롯 항목 거부 — skipped = true인 슬롯에 항목이 붙으면 **분모 없는 투입 시간**이 생긴다
 - [ ] **CT-SLOT-08** 원자 교체 — upsert_work_log가 슬롯 upsert + 항목 전량 교체를 한 트랜잭션으로 처리한다. **삭제를 먼저** 해 교체 도중의 일시적 초과에 가드가 걸리지 않게 한다
 - [ ] **CT-SLOT-09** 상한 비소급 — 상한을 낮춰도 기존 슬롯을 소급 정리하지 않는다. 다만 그 슬롯을 편집하면 전량 교체라 새 상한이 적용된다
+- [ ] **CT-SLOT-10** **투입 분을 근로 시간으로 읽지 않는다** — 정산 근거 · 총 기록 시간 · 기록률 · 공수 소화율 분모는 전부 **점유 분**을 쓴다. 동시 진행이면 Σ투입 분이 점유 분을 넘는 것이 정상이며, 두 값을 함께 보이는 화면은 무엇이 투입이고 무엇이 점유인지 라벨로 구분한다
 
 ---
 
@@ -52,7 +55,7 @@
 - [ ] **CT-TEAM-07** **오호출 검출** — 타인 태스크에 stats_task_minutes(invoker)를 호출하면 0행이 아니라 **호출자 자신이 그 태스크에 적은 분**이 나온다. 오류가 없어 화면이 정상값으로 그리므로 **DB 대조로만 검출된다** [[15](./15_tc_board_tasks.md) TC-TASK-02-S2]
 - [ ] **CT-TEAM-08** 읽기 확장 범위 한정 — 확장은 **tasks · leaves · notification_settings · daily_work_schedules 4종뿐**이며 그 외 테이블에 팀 확장이 새어들지 않는다. **timesheets에는 팀장 확장이 없다**(관리자 또는 대상 본인)
 - [ ] **CT-TEAM-09** 읽기 확장 ≠ 쓰기 확장 — 팀장이 팀원 notification_settings · daily_work_schedules · leaves를 쓰려 하면 거부된다(T-11 · T-12). 팀장이 팀원 근무시간·제외 시간대를 바꾸면 **효율 분모를 조작**할 수 있다
-- [ ] **CT-TEAM-10** 태스크 삭제 한정 — DELETE는 담당자 본인 전용이며 팀장·관리자에게도 확장하지 않는다(T-13). 타인 담당 태스크 삭제는 그 사람의 투입 시간·효율 근거를 지우는 행위다
+- [ ] **CT-TEAM-10** 태스크 삭제 이관(결정2 · 2026-07-26) — DELETE는 **관할 팀장·관리자 전용**이며 담당자 본인에게는 확장하지 않는다(board.delete_forbidden 403 · T-13). 담당자가 자기 담당 태스크를 직접 삭제하는 경로는 더 이상 없다 — 삭제도 생성과 **같은 축(is_my_member)** 으로 판정해 팀원은 생성도 삭제도 하지 못한다
 - [ ] **CT-TEAM-11** 정책 재귀 회피 — 정책이 team_members를 직접 서브쿼리하지 않고 **private definer 헬퍼 5종**으로만 판정한다(무한 재귀·타임아웃 0건)
 - [ ] **CT-TEAM-12** 관리자 계층 단일 지점 — is_my_member가 관리자에게 **전역 true**를 반환해 관리자 ⊃ 팀장 계층을 헬퍼 한 곳에서 구현한다. 정책마다 is_admin() 분기를 덧대면 네 정책 중 하나를 빠뜨리는 순간 열람 범위가 테이블별로 갈린다
 - [ ] **CT-TEAM-13** **수용된 노출** — 읽기 확장 축이 **소유자**라 팀원의 개인 태스크(team_id NULL)도 팀장·관리자에게 보인다. 결함이 아니라 설계 판단이다(잔여 위험 R-13)
@@ -75,7 +78,7 @@
 
 ## CT-GUARD — 컬럼 가드 (G-7)
 
-- [ ] **CT-GUARD-01** 리더 전용 4컬럼 — 팀 태스크의 difficulty · estimated_minutes · user_id · team_id 변경이 그 팀 팀장·관리자로 제한된다(team.field_locked 403 · T-19). **개인 태스크는 가드 미발화**이고 title · status · start_date · due_date 등 비가드 컬럼은 정상 통과한다(**과잉 차단 0건**)
+- [ ] **CT-GUARD-01** 리더 전용 **6컬럼** — 팀 태스크의 difficulty · estimated_minutes · user_id · team_id · **start_date · due_date** 변경이 그 팀 팀장·관리자로 제한된다(team.field_locked 403 · T-19). **개인 태스크는 가드 미발화**이고 title · status · description · priority 등 비가드 컬럼은 정상 통과한다(**과잉 차단 0건**)
 - [ ] **CT-GUARD-02** 판정 기준 OLD — 변경 전 팀(OLD.team_id)으로 판정한다. NEW 기준이면 팀을 옮기며 권한을 만들어내는 우회가 생긴다
 - [ ] **CT-GUARD-03** 담당자 팀 소속 — 두 팀을 리딩하는 팀장이 T1 태스크를 T2 소속 팀원에게 할당하는 교차 조합이 가드에 거부된다(team.not_member 403 · T-21). 정책의 is_my_member만으로는 통과한다
 - [ ] **CT-GUARD-04** 이슈 본문 불변 — content 변경이 거부되고(task.issue_content_immutable 403) resolved_by가 auth.uid()로 강제되며 **RESOLVED → OPEN 재오픈이 거부**된다
@@ -87,6 +90,8 @@
 - [ ] **CT-GUARD-10** 신뢰 경로 — 세 가드(tasks_column_guard · profiles_admin_guard · profiles_last_admin_guard)가 **auth.uid() IS NULL 경로를 통과**시킨다. 마이그레이션·서비스 롤은 이미 RLS를 우회하는 신뢰 경로이자 **유일한 복구 수단**이며, 여기서 막으면 제명이 유발하는 team_id 회수와 마지막 관리자 계정 삭제가 불가능해진다
 - [ ] **CT-GUARD-11** 계층 가드 definer — tasks_hierarchy_guard가 definer여야 **가시성 밖 태스크를 부모로 지정한 4단계 사슬**과 보이지 않는 노드를 지나는 순환이 탐지된다. parent_id는 단일 컬럼 FK라 FK 검사가 RLS를 우회한다
 - [ ] **CT-GUARD-12** 슬롯 항목 가드 — work_log_entries_limit_guard가 상한 초과와 skipped 슬롯 항목을 거부한다. **invoker인 이유**는 읽는 것이 app_settings(전원 읽기)와 본인 소유 슬롯뿐이라 RLS에 가려질 행이 없기 때문이다
+- [ ] **CT-GUARD-13** **기간이 잠금 대상인 이유** — due_date는 **계획 이행률(가중 22)의 마감 도래 판정**과 **납기 준수율(가중 18)의 기준일**이라 담당자가 마감을 미래로 밀면 그 태스크가 계획 이행률 분모에서 빠지고 납기 준수율이 항상 참이 되어 **가중 40/100이 자기 채점**된다. difficulty를 잠근 근거("난이도를 올리면 상한이 넓어져 초과 근무가 준수로 잡힌다")와 같은 논리이며, 잠그지 않을 이유가 없다(D-18). start_date는 산식의 직접 입력은 아니지만 간트 기간이 한 쌍으로 조정되므로 같은 축에 둔다. **판정처를 둘로 만들지 않는다** — 간트 기간 조정 RPC(set_task_dates)는 invoker라 UPDATE가 이 가드를 그대로 통과해야 하며 RPC에 별도 권한 분기를 두지 않는다
+- [ ] **CT-GUARD-14** **개인 태스크 면제의 전제** — 가드 1항이 개인 태스크(team_id NULL)를 통과시키는 것이 안전한 이유는 **개인 태스크의 소유자가 곧 생성자**이기 때문이다. 이 전제는 팀원 생성이 막히면서(결정1) 한 번 깨졌고, tasks_insert의 네 번째 조건(타인 배정 시 team_id 필수 · team.assignment_requires_team 422)이 다시 참으로 만든다. **타인 배정 개인 태스크가 존재할 수 있으면** 그 담당자가 difficulty·estimated_minutes·기간을 전부 자유 편집해 가드 전체가 우회된다 — 조건과 면제는 **함께 검증해야 성립**한다(D-18)
 
 ---
 
@@ -95,7 +100,7 @@
 - [ ] **CT-SNAP-01** 스냅샷 불변 — 생성 후 원본(work_logs)이 바뀌어도 timesheets.data 값이 불변이다. export도 스냅샷 기준이며 조회 시점 재계산이 0건이다
 - [ ] **CT-SNAP-02** 재확정 = 이력 보존 — 기존 행을 덮어쓰지 않고 **superseded_at 마킹 + 새 행 INSERT**다. 부분 UNIQUE로 유효 확정본이 **항상 정확히 1건**이며 DELETE 정책이 없다. UPDATE는 superseded_at만 허용된다
 - [ ] **CT-SNAP-03** 트랜잭션 결합 — 마킹과 INSERT가 한 트랜잭션에 있어야 부분 UNIQUE가 순간적으로 두 현행본을 허용하는 창이 열리지 않는다
-- [ ] **CT-SNAP-04** 스냅샷 내용 — 카테고리별·태스크별 투입 시간(배분 분 합) + **휴가·공휴일 일자**를 담고 **메모는 담지 않는다**. 휴가·공휴일을 빼면 투입 0인 날이 미기록인지 정당한 휴무인지 구분되지 않아 CSV 표기가 불가능해진다
+- [ ] **CT-SNAP-04** 스냅샷 내용 **넷** — 카테고리별·태스크별 **투입 분** 합계 · 일자별 **점유 분**과 기록/근무 슬롯 수 · **동시 진행 밀도** · **휴가·공휴일 일자**를 담고 **메모는 담지 않는다**. 두 시간 축을 함께 담는 이유는 점유 분이 정산 근거이고 투입 분이 업무별 진행 내역이라 서로를 대체하지 못해서다. 휴가·공휴일을 빼면 투입 0인 날이 미기록인지 정당한 휴무인지 구분되지 않아 CSV 표기가 불가능해진다
 - [ ] **CT-SNAP-05** 집계 위임 — create_timesheet가 member_summary를 호출해 집계를 얻는다. work_logs가 소유자 전용이라 invoker로는 관리자가 만든 스냅샷이 항상 빈 값이 된다 — 위임으로 ㉠ 집계가 채워지고 ㉡ memo가 없으며 ㉢ 감사 행이 함께 남는다
 - [ ] **CT-SNAP-06** 비소급 — 등급 컷오프를 바꿔도 이미 저장된 스냅샷을 다시 계산하지 않는다
 
@@ -173,7 +178,7 @@
 
 ---
 
-## CT-ERR — 에러 코드 전수 (64종 · 13 네임스페이스)
+## CT-ERR — 에러 코드 전수 (72종 · 13 네임스페이스)
 
 정본은 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md)다. 각 코드가 ≥1 TC로 매핑돼 있음을 확인한다.
 
@@ -184,15 +189,15 @@
 | onb | 3 | [10](./10_tc_auth_onboarding.md) TC-ONB-04-E1 · TC-ONB-02-E2 · TC-ONB-03-C1 |
 | log | 8 | [12](./12_tc_worklog.md) TC-LOG-02-E1·E2 · TC-LOG-04-B2·E1·E2 · TC-LOG-14-E1·B2 · TC-LOG-16-E1 |
 | quick | 2 | [13](./13_tc_quick_record.md) TC-QUICK-01-E1 · TC-QUICK-03-E1 |
-| board | 4 | [15](./15_tc_board_tasks.md) TC-BOARD-04-E1 · TC-BOARD-14-E1~E3 · TC-BOARD-02-E1·E2 |
-| task | 3 | [15](./15_tc_board_tasks.md) TC-TASK-04-S1·S2 · TC-TASK-05-E1 |
+| board | **6** | [15](./15_tc_board_tasks.md) TC-BOARD-04-E1 · TC-BOARD-14-E1~E3 · TC-BOARD-02-E1·E2 · **board.create_forbidden(TC-BOARD-02-S2·S3) · board.delete_forbidden(TC-BOARD-02-S1)**(결정1·결정2) |
+| task | **8** | [15](./15_tc_board_tasks.md) TC-TASK-04-S1·S2 · TC-TASK-05-E1 · **task.issue_resolution_immutable(TC-TASK-07-E1·E2) · task.comment_forbidden(TC-TASK-08-S2) · task.attachment_forbidden(TC-TASK-09-S1·S3) · task.attachment_too_large(TC-TASK-09-E1) · task.attachment_type_not_allowed(TC-TASK-09-E2)**(결정3·결정4) |
 | ai | 5 | [16](./16_tc_ai_summary.md) TC-AI-07-E1 · TC-AI-01-E3·X1 · TC-AI-03-E1 · TC-AI-05-E1 |
 | efficiency | 2 | [17](./17_tc_efficiency.md) TC-EFF-10-E1·E3 |
 | settings | 8 | [18](./18_tc_settings.md) TC-SET-06-S2·E1 · TC-SET-07-E2 · TC-SET-09-E1~E4 · TC-SET-02-E1·E2 · TC-SET-04-B2 |
 | mail | 4 | [19](./19_tc_mail.md) TC-MAIL-08-E1 · TC-MAIL-02-E1 · TC-MAIL-03-E1 · TC-MAIL-09-E1 |
 | cron | 3 | [19](./19_tc_mail.md) TC-MAIL-04-E1 · [21](./21_tc_global_nfr_tec.md) TC-TEC-04-E2·E3 |
-| team | 11 | [22](./22_tc_team.md) TC-TEAM-01-E2 · TC-TEAM-03-S3 · TC-TEAM-13-S1 · TC-TEAM-14-E1 · TC-TEAM-10-E1 · TC-TEAM-11-S1 · TC-TEAM-09-E1 · TC-TEAM-17-E1·E2 · [10](./10_tc_auth_onboarding.md) TC-AUTH-10-E1 · [15](./15_tc_board_tasks.md) TC-TASK-06-E1 |
-| **합계** | **64** | 전수 매핑 · 누락 0 |
+| team | **12** | [22](./22_tc_team.md) TC-TEAM-01-E2 · TC-TEAM-03-S3 · TC-TEAM-13-S1 · TC-TEAM-14-E1 · TC-TEAM-10-E1 · TC-TEAM-11-S1 · TC-TEAM-09-E1 · TC-TEAM-17-E1·E2 · **team.assignment_requires_team(TC-TEAM-09-E3)**(D-18) · [10](./10_tc_auth_onboarding.md) TC-AUTH-10-E1 · [15](./15_tc_board_tasks.md) TC-TASK-06-E1 |
+| **합계** | **72** | 전수 매핑 · 누락 0 — 신설 7종(board 2 · task 5)은 결정0726 · **team 1종(team.assignment_requires_team 422)은 D-18** |
 
 - **401과 403의 구분** — 인증되지 않았으면 401, 인증됐으나 권한이 없으면 403
 - **404와 403의 구분** — 소유·가시 대상이 아니어서 RLS가 0행을 반환하면 **404**다. 403을 주면 그 자원이 존재한다는 사실이 노출된다
@@ -225,8 +230,8 @@
 ## 관련 문서
 
 - 에러 코드 정본 → [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md)
-- 검증 게이트 G-1~G-11 · 잔여 위험 R-1~R-16 → [../10_security/06_threat_model.md](../10_security/06_threat_model.md)
-- 교차 계정 10항 · 교차 팀 T-1~T-33 · T-5b(34항) → [../10_security/02_rls_owner_isolation.md](../10_security/02_rls_owner_isolation.md)
+- 검증 게이트 G-1~G-15 · 잔여 위험 R-1~R-17 → [../10_security/06_threat_model.md](../10_security/06_threat_model.md)
+- 교차 계정 10항 · 교차 팀 T-1~T-33 · 파생 8항 포함 41항 → [../10_security/02_rls_owner_isolation.md](../10_security/02_rls_owner_isolation.md)
 - DB 대조 앵커(DATA-*) → [02_backend_testing.md](./02_backend_testing.md)
 - 도메인 상세 케이스 → [10](./10_tc_auth_onboarding.md)~[22](./22_tc_team.md)
 - 커버리지 매트릭스 → [07_feature_test_matrix.md](./07_feature_test_matrix.md)

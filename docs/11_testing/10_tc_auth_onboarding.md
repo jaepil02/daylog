@@ -21,7 +21,7 @@
 | 미등록 이메일 | 시스템에 없는 이메일 1개(열거 방지 대조용) |
 | 온보딩 미완료 | onboarded_at NULL · disclosure_ack_at NULL 계정 1개 |
 
-> 구현 착수 전이므로 전 케이스의 공통 전제는 마이그레이션 26개 적용 + 애플리케이션 구동이다. 계정 발급·비활성화·인수인계는 service role Route Handler 경로이므로 해당 env 구성이 선행 조건이다.
+> 구현 착수 전이므로 전 케이스의 공통 전제는 마이그레이션 27개 적용 + 애플리케이션 구동이다. 계정 발급·비활성화·인수인계는 service role Route Handler 경로이므로 해당 env 구성이 선행 조건이다.
 
 ---
 
@@ -79,11 +79,11 @@
 
 ## F-AUTH-04 RLS 소유자 격리  P0
 
-**근거 REQ**: REQ-AUTH-06(**20개 테이블 전체 RLS 활성** · 소유자 기본 정책 + 명시 확장만 · 타 사용자 데이터는 0행 · API는 common.not_found(404) 통일 · 애플리케이션 조건문을 격리 수단으로 쓰지 않음 · AC-09)
+**근거 REQ**: REQ-AUTH-06(**22개 테이블 전체 RLS 활성** · 소유자 기본 정책 + 명시 확장만 · 타 사용자 데이터는 0행 · API는 common.not_found(404) 통일 · 애플리케이션 조건문을 격리 수단으로 쓰지 않음 · AC-09)
 
 | TC ID | 유형 | 우선순위 | 선행조건 | 절차 | 기대 UI | 기대 DB / 검증 | 근거 |
 |-------|------|:---:|----------|------|---------|----------------|------|
-| TC-AUTH-04-S1 | 보안 | P0 | — | 전 테이블의 rowsecurity 확인 | — | **20개 테이블 전량 true** · 테이블별 정책 ≥1 · 정책 총수 **57**(G-1) | F-AUTH-04·REQ-AUTH-06 |
+| TC-AUTH-04-S1 | 보안 | P0 | — | 전 테이블의 rowsecurity 확인 | — | **22개 테이블 전량 true** · 테이블별 정책 ≥1 · 정책 총수 **62**(G-1) | F-AUTH-04·REQ-AUTH-06 |
 | TC-AUTH-04-S2 | 보안 | P0 | M2 세션 | M1의 work_logs·work_log_entries SELECT | 결과 없음 | **0행**(교차 계정 1·2항) | REQ-AUTH-06 |
 | TC-AUTH-04-S3 | 보안 | P0 | M2 세션 | M1의 tasks·ai_summaries·mail_logs SELECT | 결과 없음 | 0행(교차 계정 6항) | REQ-AUTH-06 |
 | TC-AUTH-04-S4 | 보안 | P0 | M2 세션 | user_id를 M1으로 위조한 INSERT | 해당 경로 없음 | 거부 — WITH CHECK 불일치(교차 계정 3항) | REQ-AUTH-06 |
@@ -185,7 +185,7 @@
 
 ## F-AUTH-10 퇴사자 업무 일괄 인수인계  P2
 
-**근거 REQ**: REQ-AUTH-15(미완료 태스크를 대상으로 **건수·목록 미리보기 후 단일 트랜잭션 이관** · 부분 실패 전량 롤백 · 인수자가 부재·비활성·본인이면 team.handover_invalid_target(422) · 재지정 규약과 동일하게 연결 해제 후 담당자 변경) · REQ-AUTH-16(**업무 기록은 이관 대상이 아니며 원 소유자에게 남는다** · 미리보기 화면에 명시)
+**근거 REQ**: REQ-AUTH-20(**개인 태스크(team_id IS NULL)는 이관 대상에서 제외** — 개인 태스크의 소유자가 곧 생성자라는 불변식을 지킨다. service role 경로는 정책·가드가 닿지 않으므로 대상 선정으로 닫는다) · REQ-AUTH-15(미완료 태스크를 대상으로 **건수·목록 미리보기 후 단일 트랜잭션 이관** · 부분 실패 전량 롤백 · 인수자가 부재·비활성·본인이면 team.handover_invalid_target(422) · 재지정 규약과 동일하게 연결 해제 후 담당자 변경) · REQ-AUTH-16(**업무 기록은 이관 대상이 아니며 원 소유자에게 남는다** · 미리보기 화면에 명시)
 
 | TC ID | 유형 | 우선순위 | 선행조건 | 절차 | 기대 UI | 기대 DB / 검증 | 근거 |
 |-------|------|:---:|----------|------|---------|----------------|------|
@@ -194,6 +194,8 @@
 | TC-AUTH-10-C1 | 동시성·정합 | P2 | 이관 중 1건이 실패하도록 유도 | 실행 | 오류 통지 · 어느 것도 반영되지 않음 | **전량 롤백** — 부분 이관은 어디까지 됐는지 알 수 없는 상태를 만든다 | REQ-AUTH-15 |
 | TC-AUTH-10-N3 | 정상 | P2 | 연결 기록이 있는 태스크 포함 | 이관 실행 | 이관 성공 | 재지정 규약과 동일하게 **연결 항목 task_id 해제 후 담당자 변경** 순서 | REQ-AUTH-15·REQ-TEAM-14 |
 | TC-AUTH-10-X1 | 엣지 | P0 | 위와 동일 | 이관 후 **B0의 기록 행 수 확인** | 화면에 "업무 기록은 이관하지 않는다"가 명시된다 | **work_logs·work_log_entries 행 수 불변 · user_id도 B0 그대로**. 옮기면 원 담당자의 투입 시간·효율 근거가 사라지고 인수자의 과거 기록률이 왜곡된다 | REQ-AUTH-16 |
+| TC-AUTH-10-S2 | 보안 | P0 | A1 세션 · B0가 **개인 태스크(team_id NULL)** 1건과 팀 태스크 3건 보유 | 인수인계 미리보기·실행 | 건수 **3**(개인 태스크 제외) | **개인 태스크는 이관되지 않는다** — tasks.user_id가 B0 그대로다. 이관하면 승계자가 그 행의 리더 전용 6컬럼을 자유 편집하게 된다 — service role 경로라 tasks_insert도 tasks_column_guard도 발화하지 않기 때문이다(D-18) | REQ-AUTH-20 |
+| TC-AUTH-10-S3 | 보안 | P0 | 위 이관 완료 후 | M1 세션으로 이관받은 팀 태스크의 due_date UPDATE | 편집 컨트롤 미노출 | **거부**(team.field_locked 403) — 이관된 태스크는 team_id가 있으므로 컬럼 가드가 정상 발화한다. 개인 태스크가 넘어오지 않으므로 가드 면제 행이 생기지 않는다 | REQ-AUTH-20·REQ-TEAM-15 |
 | TC-AUTH-10-E1 | 오류 | P2 | — | 인수자를 부재 사용자로 지정 | 오류 통지 | team.handover_invalid_target(422) | REQ-AUTH-15 |
 | TC-AUTH-10-E2 | 오류 | P2 | — | 인수자를 **비활성 계정**으로 지정 | 오류 통지 | team.handover_invalid_target(422) | REQ-AUTH-15 |
 | TC-AUTH-10-E3 | 오류 | P2 | — | 인수자를 **퇴사자 본인**으로 지정 | 오류 통지 | team.handover_invalid_target(422) | REQ-AUTH-15 |
@@ -315,7 +317,7 @@
 | F-AUTH-07 | 초대 수락 · 비밀번호 설정 | P0 | REQ-AUTH-11·12 | TC-AUTH-07-N1~X2(8) | N·E·X·S |
 | F-AUTH-08 | 초대 상태 관리 · 재발송 · 취소 | P1 | REQ-AUTH-13 | TC-AUTH-08-N1~X1(7) | N·E·S·X |
 | F-AUTH-09 | 계정 비활성화 · 재활성화 | P1 | REQ-AUTH-14 | TC-AUTH-09-N1~E2(8) | N·S·E·X |
-| F-AUTH-10 | 퇴사자 업무 일괄 인수인계 | P2 | REQ-AUTH-15·16 | TC-AUTH-10-N1~S1(10) | N·C·X·E·S |
+| F-AUTH-10 | 퇴사자 업무 일괄 인수인계 | P2 | REQ-AUTH-15·16·**20** | TC-AUTH-10-N1~X2(**12**) | N·C·X·E·S |
 | F-AUTH-11 | 직원 관리 화면 | P1 | REQ-AUTH-17 | TC-AUTH-11-N1~S3(8) | N·B·S |
 | F-AUTH-12 | 하이브리드 admin 전역 판정 | P0 | REQ-AUTH-18·19 | TC-AUTH-12-S1~X3(10) | S·N·X·E |
 | F-ONB-01 | 최초 로그인 초기 확인 | P0 | REQ-ONB-01·02 | TC-ONB-01-N1~B1(7) | N·E·X·Z·B |

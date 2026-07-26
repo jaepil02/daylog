@@ -2,7 +2,8 @@
 
 > **대상**: DayLog(데이로그) — 패키지 관리 · 코드 품질 · 테스트 · Vercel 배포 · 크론
 > **작성일**: 2026-07-25
-> **원천**: 확정 의사결정 15건([../01_overview/06_design_decisions.md](../01_overview/06_design_decisions.md)) · [../../feature-list.md](../../feature-list.md) 13장(공통 요건) · [../02_features/13_scheduled_jobs.md](../02_features/13_scheduled_jobs.md)
+> **원천**: 확정 의사결정 18건([../01_overview/06_design_decisions.md](../01_overview/06_design_decisions.md)) · [../../feature-list.md](../../feature-list.md) 13장(공통 요건) · [../02_features/13_scheduled_jobs.md](../02_features/13_scheduled_jobs.md)
+> **개정일**: 2026-07-26 — 단위 테스트 대상의 배분 분 산출을 투입 분·점유 분·밀도 산출로 교체(D-17)
 
 개발·검증·배포 도구 구성과 정기 작업 등록 방식을 정한다. 테스트 케이스·전략의 정본은 [../11_testing](../11_testing/README.md)이다.
 
@@ -27,7 +28,7 @@ DB 스키마에서 생성한 타입을 데이터 계층의 기준 타입으로 �
 
 | 계층 | 도구 | 대상 |
 |------|------|------|
-| 단위·통합 | **Vitest** | 시간 유틸(슬롯 경계·시간대 변환)·배분 분 산출·변이 함수 로직·컴포넌트 |
+| 단위·통합 | **Vitest** | 시간 유틸(슬롯 경계·시간대 변환)·투입 분/점유 분/동시 진행 밀도 산출·변이 함수 로직·컴포넌트 |
 | DB 계층 | **Vitest + 로컬 Supabase** 또는 pgTAP | RLS 정책·컬럼 가드·집계 함수·upsert 중복 방지 |
 | E2E | **Playwright** | 주요 플로우 회귀 — 계정 발급 → 초대 수락 → 최초 확인 → 기록 1건, 권한 차단, 반응형 |
 

@@ -3,6 +3,7 @@
 > **대상**: 자율출근제 — set_daily_schedule, 일별 근무 window 조회(본인·팀원), 회사 정책(app_settings) 조회·수정, 근무 window 결정 규칙
 > **작성일**: 2026-07-25
 > **원천**: [../02_features/03_worklog.md](../02_features/03_worklog.md)(F-LOG-16·17) · [../02_features/09_settings.md](../02_features/09_settings.md)(F-SET-09) · .omc/handoffs/design_contract.md(D-06 근무시간 모델) · [../05_database/14_work_schedules_policy.md](../05_database/14_work_schedules_policy.md) · [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md)(set_daily_schedule · 분모 window 정본)
+> **개정일**: 2026-07-26 — 배분 분 폐기(동시 진행 전환). app_settings.max_entries_per_slot 기본값을 4에서 **6**으로 올리고 효율을 6축으로 고쳐 적었다(D-17)
 
 DayLog는 **자율출근제**다 — 그날의 근무 시간대를 사용자가 신고하고, 그 값이 효율·기록률의 분모 window를 정한다. **근태(출퇴근 실적) 도메인을 두지 않는다**(D-06): 일별 근무시간은 "그날 근무하기로 한 시간대"이지 출근 사실의 기록이 아니다. 출근 실적을 분모에 섞으면 쉬는 날에도 분모가 생기고 "실제로 출근했는가"가 점수에 들어간다.
 
@@ -103,7 +104,7 @@ set_daily_schedule(
 | base_work_minutes | 450 | 퇴근 시각 자동 산출 |
 | break_minutes | 60 | 퇴근 시각 자동 산출 **전용**. 효율 분모 성분이 아니다 |
 | grade_a_min · grade_b_min · grade_c_min | 85 · 70 · 55 | 효율 등급 판정([08_efficiency.md](./08_efficiency.md)) |
-| max_entries_per_slot | 4 | 슬롯 항목 상한 트리거([04_worklog.md](./04_worklog.md)) |
+| max_entries_per_slot | **6** | 슬롯 항목 상한 트리거([04_worklog.md](./04_worklog.md)). 상한의 근거는 시간 배분이 아니라 화면 한 칸의 렌더 밀도와 현실적인 동시 진행 세션 수다 |
 
 - **등급 컷오프를 함수에 하드코딩하지 않는 이유**: 조정마다 마이그레이션이 필요하고 화면과 값이 갈린다. 함수와 화면이 같은 행을 읽는다.
 
@@ -133,7 +134,7 @@ set_daily_schedule(
 
 | 소비처 | 참조 문서 |
 |--------|----------|
-| 효율 5축의 분모 | [08_efficiency.md](./08_efficiency.md) |
+| 효율 6축의 분모 | [08_efficiency.md](./08_efficiency.md) |
 | 대시보드 기록률 | [05_dashboard_stats.md](./05_dashboard_stats.md) |
 | 주간 히트맵 | [04_worklog.md](./04_worklog.md) |
 | 미기록 리마인더 대상 판정 | [11_cron_jobs.md](./11_cron_jobs.md) |

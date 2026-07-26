@@ -2,6 +2,7 @@
 
 > **대상**: DayLog — 완료 기준 11항목의 검증 방법과 대응 테스트 케이스 매핑
 > **작성일**: 2026-07-25
+> **개정일**: 2026-07-26 — 효율 산식 v4 반영. AC-07 매핑에 **공수 소화율(REQ-EFF-16) 케이스 6건**과 DATA-EFF-11을 더하고 재정규화 가중을 30으로 고쳤다(D-17)
 > **원천**: [../03_requirements/14_acceptance_criteria.md](../03_requirements/14_acceptance_criteria.md)(AC 원문·검증 방법·대응 REQ **정본**) · [04_e2e_testing.md](./04_e2e_testing.md) · [02_backend_testing.md](./02_backend_testing.md) · 도메인 상세 케이스(10~22)
 
 완료 기준 11항목은 [../03_requirements/14_acceptance_criteria.md](../03_requirements/14_acceptance_criteria.md)가 정본이며 이 문서는 **각 AC를 어느 케이스가 판정하는지**만 연결한다. AC 문안·개수·대응 REQ를 여기서 재정의하지 않는다.
@@ -24,7 +25,7 @@
 | **AC-04** | 시간대 변경 후 표시 시각 유지 | 기록 생성 → timezone 변경 → 저장된 logged_at **체크섬 동일성**과 화면 재환산을 함께 확인 | — | [18](./18_tc_settings.md) **TC-SET-01-Z1** · [12](./12_tc_worklog.md) TC-LOG-10-Z1·Z2·Z3 · [21](./21_tc_global_nfr_tec.md) TC-GLB-03-Z1·Z2 | **DATA-TZ-01** |
 | **AC-05** | 카드 순서 변경 갱신 행 최소 | 카드 이동 전후 tasks 행의 updated_at·sort_key 변화를 조회해 **갱신 행이 1행**인지 확인 | [E2E-03](./04_e2e_testing.md) 6단계 | [15](./15_tc_board_tasks.md) **TC-BOARD-04-C1** · B1~B4 · X2·X3 | DATA-BOARD-02 |
 | **AC-06** | AI 요약·재조회 미호출·1일 상한 | 생성 → 동일 기간 재조회 시 **LLM 호출 부재 확인** → 상한 초과까지 반복해 429 확인 | [E2E-06](./04_e2e_testing.md) 1~6단계 | [16](./16_tc_ai_summary.md) TC-AI-01-N1 · **TC-AI-06-N1·X1** · TC-AI-07-E1·**C1**·S1·S2 | DATA-AI-01·02·03 |
-| **AC-07** | 효율 지표 산출·표시 | 기록 슬롯 4개 이상·미만 두 기간을 조회해 산출과 NULL 반환을 확인하고, 성분 하나를 모집단 0으로 만들어 **재정규화** 결과를 확인 | [E2E-04](./04_e2e_testing.md) 5~9단계 | [17](./17_tc_efficiency.md) TC-EFF-01-N1~N6 · **X1**(재정규화) · TC-EFF-04-B1~B4 · **TC-EFF-05-B1·B2** · TC-EFF-06-N1 | DATA-EFF-01~05 |
+| **AC-07** | 효율 지표 산출·표시 | 기록 슬롯 4개 이상·미만 두 기간을 조회해 산출과 NULL 반환을 확인하고, 성분 하나를 모집단 0으로 만들어 **재정규화** 결과를 확인 | [E2E-04](./04_e2e_testing.md) 5~9단계 | [17](./17_tc_efficiency.md) TC-EFF-01-N1~N6 · **N9·N10·B4·B5·C1·X5**(공수 소화율 — REQ-EFF-16) · **X1**(재정규화 가중 30) · TC-EFF-04-B1~B4 · **TC-EFF-05-B1·B2** · TC-EFF-06-N1 | DATA-EFF-01~05 · **DATA-EFF-11** |
 | **AC-08** | 메일 발송·설계 근거 제출 | 요청형 발송 후 수신 확인과 mail_logs 행 확인. 크론 라우트를 인증 헤더와 함께 호출해 정기 발송 경로 확인 | [E2E-07](./04_e2e_testing.md) 1~9단계 | [19](./19_tc_mail.md) TC-MAIL-05-N1 · TC-MAIL-01-N1·**S1**(수신자 파라미터 부재) · TC-MAIL-04-N1·E1 · TC-MAIL-06-N1 | DATA-MAIL-01·02 |
 | **AC-09** | 타 계정·타 팀 데이터 조회·생성 불가 | 계정 2개로 교차 접근을 전 테이블에 수행해 0행·404 확인. **팀장 계정으로 팀원 메모에 도달하는 경로가 없음을 정책·함수 반환 타입으로 확인** | [E2E-05](./04_e2e_testing.md) 1~7단계 · [E2E-08](./04_e2e_testing.md) 4~5단계 | [22](./22_tc_team.md) **TC-TEAM-02-S1~S5** · TC-TEAM-05-S2 · [10](./10_tc_auth_onboarding.md) TC-AUTH-04-S1~X1 · [21](./21_tc_global_nfr_tec.md) TC-GLB-02-S2·S3 · TC-GLB-07-S1~S5 | DATA-TEAM-01~05 · DATA-SCHEMA-03 |
 | **AC-10** | 빌드 산출물 키 미포함 | 프로덕션 빌드 산출물에 대한 키 문자열 검사 | [E2E-08](./04_e2e_testing.md) 8단계 | [21](./21_tc_global_nfr_tec.md) **TC-TEC-05-S1·S2** · TC-GLB-09-S1 · TC-GLB-10-S1 · [16](./16_tc_ai_summary.md) TC-AI-02-S1 · [19](./19_tc_mail.md) TC-MAIL-01-S4 | — |
@@ -54,11 +55,11 @@
 - [ ] **AC-04** 시간대 변경 전후 logged_at **체크섬 동일** · 기록별 시간대 컬럼 부재
 - [ ] **AC-05** 카드 이동 갱신 행 1행(sort_key 중간값)
 - [ ] **AC-06** 요약 생성 · 재조회 시 원장 불변 · 상한 초과 429 · 동시 요청 이중 통과 없음
-- [ ] **AC-07** 5축 산출 · 재정규화 · A~D 등급 · 표본 부족 NULL
+- [ ] **AC-07** **6축** 산출(공수 소화율 포함) · 재정규화(태스크 계열 네 성분 NULL이면 가중 30) · A~D 등급 · 표본 부족 NULL
 - [ ] **AC-08** 본인 수신 발송 · mail_logs 이력 · **수신자 지정 파라미터 부재** · 크론 경로 · 메일 설계 근거 문서 제출
-- [ ] **AC-09** 교차 계정 10항 · 교차 팀 T-1~T-33 · T-5b(34항) · **팀장 메모 도달 경로 0**
+- [ ] **AC-09** 교차 계정 10항 · 교차 팀 T-1~T-33 · 파생 8항(T-5b·T-13b·T-19b·T-19c·T-20b·T-20c·T-20d·T-20e) 포함 41항 · **팀장 메모 도달 경로 0**
 - [ ] **AC-10** 클라이언트 번들 시크릿 0건
-- [ ] **AC-11** 마이그레이션 26개 순차 적용 무오류 + README 절차 구동
+- [ ] **AC-11** 마이그레이션 27개 순차 적용 무오류 + README 절차 구동
 
 ---
 

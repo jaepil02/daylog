@@ -2,6 +2,7 @@
 
 > **대상**: DayLog 설정 도메인 — 기능 11개(F-SET-01~11) · 요구사항 15개(REQ-SET-01~15)의 전수 케이스
 > **작성일**: 2026-07-25
+> **개정일**: 2026-07-26 — 배분 분 폐기(동시 진행 전환). 업무 집중 비중을 **슬롯 균등 평균**으로 고치고 항목 상한 기본값을 6으로 갱신했다(D-17)
 > **원천**: [../02_features/09_settings.md](../02_features/09_settings.md) · [../03_requirements/10_settings.md](../03_requirements/10_settings.md) · [../05_database/01_profiles_settings.md](../05_database/01_profiles_settings.md) · [../05_database/02_categories.md](../05_database/02_categories.md) · [../05_database/08_rls_policies.md](../05_database/08_rls_policies.md) · [../05_database/14_work_schedules_policy.md](../05_database/14_work_schedules_policy.md) · [../06_api/09_settings.md](../06_api/09_settings.md) · [../07_screen/11_settings.md](../07_screen/11_settings.md) · [../04_architecture/10_realtime_storage.md](../04_architecture/10_realtime_storage.md) · [01_test_strategy.md](./01_test_strategy.md)
 
 SET-MAIN(/settings)은 개인 설정과 **전사 정책**이 한 화면에 섞이는 곳이다. 검증의 핵심은 둘이다 — ① **관리자 전용 쓰기가 화면이 아니라 RLS로 강제되는가**(카테고리·회사 정책은 비관리자에게 진입점을 감추지만, 그것만으로 통과 판정하면 직접 write 경로가 열려 있는지 알 수 없다) ② **설정 변경이 파생 값을 함께 바꾸는가**(제외 시간대는 빠른 기록 질의 제외이자 효율 분모 제외라는 이중 용도라서, 한쪽만 갱신되면 화면 간 기록률이 어긋난다). 여기에 시간대 변경 시 **저장된 절대 시각이 불변**이라는 AC-04 축이 더해진다.
@@ -16,11 +17,11 @@ SET-MAIN(/settings)은 개인 설정과 **전사 정책**이 한 화면에 섞�
 | 기록 | M1의 과거 기록 다수(시간대 변경 전후 체크섬 대조용) |
 | 카테고리 | 전사 공용 활성 4종(productivity_weight 1.00·1.00·0.50·0.00) + **보관 1종** + **기록이 연결된 카테고리 1종**(물리 삭제 시도용) |
 | 아바타 | 허용 형식·용량 내 이미지 1개 · **용량 초과 1개** · **허용 밖 형식 1개** |
-| 회사 정책 | app_settings 기본값(출근 창 08:30~10:30 · 기준 근무 450 · 휴게 60 · 항목 상한 4 · 등급 컷오프 85·70·55) |
-| 비소급 검증 | 항목 4개 슬롯 1개(상한 하향 후 조회용) · 확정 타임시트 1건(컷오프 변경 후 대조용) |
+| 회사 정책 | app_settings 기본값(출근 창 08:30~10:30 · 기준 근무 450 · 휴게 60 · **항목 상한 6** · 등급 컷오프 85·70·55) |
+| 비소급 검증 | 항목 6개 슬롯 1개(상한 하향 후 조회용) · 확정 타임시트 1건(컷오프 변경 후 대조용) |
 | 피열람 이력 | L1·A1이 M1을 열람해 남긴 team_access_logs 행 다수 |
 
-> 구현 착수 전이므로 전 케이스의 공통 전제는 마이그레이션 26개 적용 + 애플리케이션 구동이다. 아바타 케이스는 Storage avatars 버킷 생성·정책 적용이 선행 조건이다. **메일 리포트는 SET-MAIN 내 섹션이며 별도 화면 코드가 없다** — 메일 설정 상세는 [19_tc_mail.md](./19_tc_mail.md) 소관이므로 본 파일은 진입점만 다룬다.
+> 구현 착수 전이므로 전 케이스의 공통 전제는 마이그레이션 27개 적용 + 애플리케이션 구동이다. 아바타 케이스는 Storage avatars 버킷 생성·정책 적용이 선행 조건이다. **메일 리포트는 SET-MAIN 내 섹션이며 별도 화면 코드가 없다** — 메일 설정 상세는 [19_tc_mail.md](./19_tc_mail.md) 소관이므로 본 파일은 진입점만 다룬다.
 
 ---
 
@@ -156,7 +157,7 @@ SET-MAIN(/settings)은 개인 설정과 **전사 정책**이 한 화면에 섞�
 | TC-SET-08-N1 | 정상 | P1 | A1 세션 | 가중치 0.50 저장 | 반영 | productivity_weight 갱신 | F-SET-08·REQ-SET-11 |
 | TC-SET-08-B1 | 경계 | P1 | — | 0.00·1.00 저장 | 성공 | CHECK 0~1 | REQ-SET-11 |
 | TC-SET-08-B2 | 경계 | P1 | — | −0.01·1.01 저장 시도 | 오류 통지 | common.validation_failed(400) | REQ-SET-11 |
-| TC-SET-08-C1 | 동시성·정합 | P0 | 기록 존재 · 가중치 1.00 → 0.50 변경 | 효율 재조회 | **업무 집중 비중이 바뀐다** | focus_rate = Σ(배분 분 × productivity_weight) ÷ Σ(배분 분). 값이 그대로면 함수가 가중치를 읽지 않는 것이다 | REQ-SET-11·REQ-EFF-01 |
+| TC-SET-08-C1 | 동시성·정합 | P0 | 기록 존재 · 가중치 1.00 → 0.50 변경 | 효율 재조회 | **업무 집중 비중이 바뀐다** | focus_rate = Σ_슬롯(그 슬롯 항목들의 productivity_weight 평균) ÷ logged_slots — **슬롯 균등 평균**이며 시간 가중이 아니다. 값이 그대로면 함수가 가중치를 읽지 않는 것이다 | REQ-SET-11·REQ-EFF-01 |
 | TC-SET-08-X1 | 엣지 | P0 | — | 업무 여부 판정 로직 확인 | — | **카테고리 이름으로 판단하는 로직이 0건**이다 — 이름 규칙에 의존하면 이름 변경마다 점수가 흔들린다 | REQ-SET-11 |
 | TC-SET-08-S1 | 보안 | P0 | M1(팀원) 세션 | 가중치 변경 시도 | 해당 경로가 없다 | settings.admin_only(403) — **관리자만 편집하므로 자기 채점이 불가능**하다 | REQ-SET-11·REQ-SET-09 |
 | TC-SET-08-X2 | 엣지 | P1 | 가중치 0.00 카테고리만 기록 | 효율 확인 | focus_rate 0 | 정상 산출이며 NULL이 아니다 | REQ-SET-11·REQ-EFF-01 |
@@ -176,7 +177,7 @@ SET-MAIN(/settings)은 개인 설정과 **전사 정책**이 한 화면에 섞�
 | TC-SET-09-E3 | 오류 | P1 | — | 항목 상한 0 이하 저장 | 오류 통지 | settings.invalid_work_policy(422) | REQ-SET-12 |
 | TC-SET-09-E4 | 오류 | P1 | — | 등급 컷오프 A 80 · B 85로 저장 | 오류 통지 | **settings.invalid_grade_thresholds(422)** — A > B > C 순서 위반 | REQ-SET-12 |
 | TC-SET-09-S1 | 보안 | P0 | L1(팀장) 세션 | 회사 정책 변경 시도 | 진입점 미노출 + 직접 호출 거부 | settings.admin_only(403) — app_settings_update USING is_admin()(T-17) | REQ-SET-12·REQ-SET-09 |
-| TC-SET-09-X2 | 엣지 | P0 | **항목 4개 슬롯 존재** · 상한을 2로 하향 | 그 슬롯 조회 | 4항목이 그대로 보인다 | **비소급** — 저장된 슬롯을 소급 정리하지 않는다 | REQ-SET-13·REQ-LOG-07 |
+| TC-SET-09-X2 | 엣지 | P0 | **항목 6개 슬롯 존재** · 상한을 2로 하향 | 그 슬롯 조회 | 6항목이 그대로 보인다 | **비소급** — 저장된 슬롯을 소급 정리하지 않는다 | REQ-SET-13·REQ-LOG-07 |
 | TC-SET-09-X3 | 엣지 | P0 | **확정 타임시트 존재** · 등급 컷오프 변경 | 그 스냅샷 확인 | 값이 그대로 | **저장된 스냅샷을 다시 계산하지 않는다** | REQ-SET-13·REQ-TEAM-23 |
 | TC-SET-09-X4 | 엣지 | P1 | 출근 창 밖으로 저장된 근무시간 존재 · 출근 창 확대 | 그 행 재조회 | 창 안으로 표기가 바뀐다 | 출근 창 밖 표기만 **조회 시점 판정**이라 비소급의 예외다 | REQ-SET-13·REQ-LOG-24 |
 | TC-SET-09-C1 | 동시성·정합 | P1 | 등급 컷오프 변경 | 효율 재조회 | 등급이 새 컷오프로 판정 | 함수가 **app_settings에서 읽는다** — 하드코딩이면 값이 바뀌지 않는다 | REQ-SET-12·REQ-EFF-07 |

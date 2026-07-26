@@ -3,6 +3,7 @@
 > **대상**: DASH 도메인 — dashboard_today 단일 왕복 조회, 당일 카테고리 분포, 미기록 시간대 안내, 진행 중 태스크 위젯
 > **작성일**: 2026-07-25
 > **원천**: [../02_features/02_dashboard.md](../02_features/02_dashboard.md)(F-DASH-01~06) · [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md)(dashboard_today · stats_category_minutes · 분모 window 정본) · [../../0724_meet.md](../../0724_meet.md)(6번 대시보드 스크롤 제거)
+> **개정일**: 2026-07-26 — 배분 분 폐기(동시 진행 전환). dashboard_today 반환에 **occupied_minutes·concurrency**를, stats_category_minutes 반환에 **occupied_minutes**를 더하고 total_minutes를 투입 분 합계 integer로 고쳤다(D-17)
 
 대시보드는 **dashboard_today() 한 번**으로 카드 대부분의 값을 받는다. 카드별로 조회하면 3~4회 왕복이 생기고 각 카드가 서로 다른 시점의 데이터를 보일 수 있다 — 기록률 카드와 태스크 카드가 다른 스냅샷을 그리면 사용자는 그것을 오류로 읽는다.
 
@@ -41,6 +42,8 @@ RETURNS TABLE (
   total_slots         integer,
   log_rate            numeric,
   entry_count         integer,
+  occupied_minutes    integer,   -- 점유 분 = logged_slots × 30
+  concurrency         numeric,   -- 동시 진행 밀도 = entry_count ÷ logged_slots
   top_category_id     uuid,
   open_task_count     integer,
   overdue_task_count  integer,
@@ -60,10 +63,12 @@ RETURNS TABLE (
 |-----------|------|--------|
 | logged_slots · total_slots · log_rate | 당일 기록률 | F-DASH-01 |
 | entry_count | 당일 기록 항목 수 | F-DASH-01 |
+| **occupied_minutes** · **concurrency** | 점유 분(오늘 근무시간 카드)과 동시 진행 밀도 | F-DASH-01 · F-DASH-05 |
 | top_category_id | 최다 카테고리 표시(이름·색은 카테고리 조회로 병합) | F-DASH-02 |
 | open_task_count · overdue_task_count · next_due_date | 진행 중 태스크 위젯의 요약 수치 | F-DASH-04 |
 
 - **한 함수로 묶는 이유**: 카드별 조회는 왕복 수만 늘리는 것이 아니라 **카드 간 시점 불일치**를 만든다. 기록률을 읽은 뒤 태스크를 읽는 사이에 저장이 일어나면 두 카드가 다른 사실을 보인다.
+- **점유 분과 동시 진행 밀도를 서버가 실어 보낸다**: 클라이언트가 entry_count ÷ logged_slots를 직접 나누면 집계가 화면으로 새어 나오고 반올림이 표면마다 갈린다. 점유 분은 logged_slots × 30이며 항목 수와 무관하다 — 한 슬롯에 항목을 몇 개 적어도 그 사람이 소비한 시간은 30분이다.
 - **미기록 시간대 안내(F-DASH-03)** 는 이 함수의 수치와 일간 슬롯 조회를 함께 써서 그린다 — 비어 있는 슬롯 목록 자체는 useDayLogs(오늘)의 결과와 근무 window 전개로 만들며, 판정 범위는 F-DASH-01과 같은 정본이고 **아직 도래하지 않은 슬롯은 제외한다**([04_worklog.md](./04_worklog.md) 미기록 슬롯 판정).
 - **오늘 근무시간 카드(F-DASH-05)** 는 total_slots와 근무 스케줄 조회를 함께 쓴다 — 그날의 daily_work_schedules 행이 있으면 그 값을, 없으면 개인 기본값을 표시하고 **폴백 여부를 구분 표기**한다([13_work_schedules.md](./13_work_schedules.md)).
 
@@ -71,7 +76,7 @@ RETURNS TABLE (
 
 ```
 stats_category_minutes(p_from date, p_to date)
-RETURNS TABLE (category_id uuid, category_name text, color text, total_minutes numeric)
+RETURNS TABLE (category_id uuid, category_name text, color text, total_minutes integer, occupied_minutes integer)
 ```
 
 | 항목 | 내용 |
@@ -79,10 +84,11 @@ RETURNS TABLE (category_id uuid, category_name text, color text, total_minutes n
 | 계층 | 원자·복합 연산(집계 함수 · security invoker · STABLE) |
 | 쿼리 키 | ['category-minutes', from, to] — 대시보드는 from = to = 오늘로 호출한다 |
 | 권한 | 본인 고정 |
-| 반환 | 카테고리별 **배분 분 합계**. 이름·색을 함께 반환하므로 추가 조회 없이 차트를 그린다 |
+| 반환 | 카테고리별 **투입 분 합계**(total_minutes = 그 카테고리가 놓인 슬롯 수 × 30)와 **점유 분**(occupied_minutes — 전 카테고리 공통 단일값). 이름·색을 함께 반환하므로 추가 조회 없이 차트를 그린다 |
 | 범위 | 근무 외 슬롯도 포함한다 — 분모 한정은 기록률·효율에만 적용되고 분포는 기록된 전량을 보여준다 |
 
-- **슬롯 수 × 30이 아니라 배분 분을 쓴다**(F-LOG-05): 한 슬롯에 항목 둘을 적었을 때 슬롯 수로 세면 각 카테고리가 30분씩 받아 하루 합계가 실근무를 넘는다.
+- **투입 분 합계가 점유 분을 넘는 것이 정상이다**(F-LOG-05): 한 슬롯에 항목 둘을 적으면 그 30분을 동시에 진행한 것이라 두 카테고리가 각각 30분을 받는다. 도넛의 비율은 Σ투입 분으로 정규화해 합이 100%가 되고, 라벨은 **"총 12시간(점유 8시간)"** 으로 병기해 투입 합계를 근로 시간으로 오독하지 않게 한다.
+- **점유 분을 함수가 함께 반환하는 이유**: 클라이언트가 두 축을 따로 조회해 병기하면 두 값이 다른 스냅샷에서 나올 수 있고, 화면이 투입 합계만 받으면 그것을 곧 근무 시간으로 그린다.
 - 이 함수는 효율 화면의 카테고리 통계와 같은 함수다([08_efficiency.md](./08_efficiency.md)) — 같은 값이 두 화면에서 갈리지 않게 정의처를 하나로 둔다.
 
 ### 3. 진행 중 태스크 위젯 (파생 · F-DASH-04)

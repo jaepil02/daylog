@@ -132,7 +132,7 @@ holidays는 **FK 관계가 없다**. 전역 lookup으로 어떤 테이블과도 
 
 ## 특이사항
 
-- **전역 테이블 + service role 전용 기록(holidays)**: 20테이블 중 소유자 컬럼이 없는 셋 중 하나다(나머지는 categories · app_settings). 셋의 쓰기 주체가 각각 service role 크론 · admin 세션 · admin 세션으로 갈리는 것이 차이다.
+- **전역 테이블 + service role 전용 기록(holidays)**: 22테이블 중 소유자 컬럼이 없는 셋 중 하나다(나머지는 categories · app_settings). 셋의 쓰기 주체가 각각 service role 크론 · admin 세션 · admin 세션으로 갈리는 것이 차이다.
 - **날짜 PK의 대가와 이득**: 같은 날짜 복수 휴일의 이름 병기를 포기하는 대신, upsert 충돌 키·기간 조회·분모 EXISTS가 전부 PK 하나로 커버된다. 분모 판정이 이름을 보지 않기 때문에 성립하는 단순화다.
 - **팀장 휴가 조회 = 읽기만 확장**: leaves는 조회에만 팀 예외가 붙는다. 다른 팀 리더는 led_team_ids()에 그 팀이 없어 0행이 된다.
 - **일 단위 행 모델**: 기간 입력은 set_leave가 일자별로 전개해 멱등 upsert한다. 효율 함수는 date 등가 조인만 하고, 겹치는 재입력은 갱신이 된다.
@@ -151,4 +151,3 @@ holidays는 **FK 관계가 없다**. 전역 lookup으로 어떤 테이블과도 
 - 분모의 제외 축(제외 시간대·주말) → [01_profiles_settings.md](./01_profiles_settings.md)
 - 공휴일 동기화 크론·창립기념일 시드 → [10_migrations_seed.md](./10_migrations_seed.md)
 - 팀 읽기 확장의 판정 헬퍼 → [12_teams.md](./12_teams.md)
-</content>

@@ -2,7 +2,8 @@
 
 > **대상**: Vercel·Supabase 배포 구성 · 크론 등록 · Storage/Realtime 토폴로지 · 환경변수 목록과 클라이언트 노출 구분 · 마이그레이션 형상 관리
 > **작성일**: 2026-07-25
-> **원천**: .omc/handoffs/design_contract.md(10절 기술 스택 · D-13 · D-15) · [09_decision_records.md](./09_decision_records.md)(ADR-01·18·19·23) · [../05_database/10_migrations_seed.md](../05_database/10_migrations_seed.md) · [../../reference/docs/04_architecture/08_deployment_topology.md](../../reference/docs/04_architecture/08_deployment_topology.md)(형식 정본)
+> **개정일**: 2026-07-26 — task-files 버킷 프로비저닝 항목 추가 · 테이블 22 · 정책 62 반영(ADR-27)
+> **원천**: .omc/handoffs/design_contract.md(10절 기술 스택 · D-13 · D-15) · .omc/handoffs/rbac_task_creation_change.md(5-4절 버킷 규약) · [09_decision_records.md](./09_decision_records.md)(ADR-01·18·19·23·27) · [../05_database/10_migrations_seed.md](../05_database/10_migrations_seed.md) · [../../reference/docs/04_architecture/08_deployment_topology.md](../../reference/docs/04_architecture/08_deployment_topology.md)(형식 정본)
 
 DayLog는 **Vercel**(Next.js 16.2 애플리케이션 · 크론)과 **Supabase**(PostgreSQL 17 · Auth · Realtime · Storage) 두 플랫폼에 배포한다. 별도 서버·컨테이너 인프라를 두지 않으며, 외부 의존은 LLM 프로바이더 · 네이버 SMTP · 공공 특일 정보 셋이다.
 
@@ -21,10 +22,10 @@ flowchart LR
     end
 
     subgraph S["Supabase"]
-        PG[("PostgreSQL 17<br/>20테이블 · RLS 57정책<br/>함수 계층")]
+        PG[("PostgreSQL 17<br/>22테이블 · RLS 62정책<br/>함수 계층")]
         AU["Auth — 세션·초대·ban"]
         RT["Realtime — tasks publication"]
-        ST["Storage — avatars 버킷"]
+        ST["Storage — avatars · task-files"]
     end
 
     subgraph X["외부"]
@@ -58,7 +59,7 @@ flowchart LR
 | 데이터 | Supabase PostgreSQL 17. gen_random_uuid()가 코어 제공이라 별도 확장이 필요 없다 |
 | 인증 | Supabase Auth — 이메일·비밀번호 · 초대 발급 · 비밀번호 재설정 · 계정 비활성화 |
 | 실시간 | Supabase Realtime — **publication 대상 tasks 1테이블** |
-| 저장소 | Supabase Storage — **avatars 버킷 1종** |
+| 저장소 | Supabase Storage — **버킷 2종**(avatars 공개 읽기 · task-files 비공개) |
 | 크론 | Vercel 크론 **3개 분리 등록** |
 | 환경 분리 | 운영·프리뷰의 Supabase 프로젝트와 SMTP 계정을 분리하는 것을 기본으로 한다 — 프리뷰가 운영 데이터를 읽거나 실제 메일을 보내지 않게 한다 |
 
@@ -81,16 +82,30 @@ flowchart LR
 
 ## Storage·Realtime 토폴로지
 
-### Storage — avatars 버킷 1종 (ADR-19)
+### Storage — 버킷 2종 (ADR-19 · ADR-27)
+
+**avatars — 공개 읽기**
 
 | 항목 | 구성 |
 |------|------|
-| 버킷 | avatars **1종**. 태스크 첨부 버킷을 두지 않는다 |
 | 경로 규약 | {user_id}/{filename} — 첫 세그먼트가 소유자 판정 축이다 |
 | 읽기 | 인증 사용자 전원(팀 화면·담당자 표시·카드 아바타) |
 | 쓰기·삭제 | 경로 첫 세그먼트가 auth.uid()와 일치하는 본인 또는 admin |
 | 저장 값 | profiles.avatar_url에는 **경로만** 저장한다. URL은 조회 시점에 만든다 |
-| 프로비저닝 | 버킷과 접근 정책은 **SQL 마이그레이션 범위 밖**이다 — Supabase Storage 설정으로 만들고 배포 체크리스트에 등재한다 |
+
+**task-files — 비공개**
+
+| 항목 | 구성 |
+|------|------|
+| 공개 여부 | **public = false**. avatars와 다르다 |
+| 경로 규약 | {task_id}/{uuid}_{file_name} — 첫 세그먼트가 task_id다 |
+| 읽기 | 경로 첫 세그먼트 태스크가 **invoker RLS로 보이는 사용자**. 다운로드는 **수명 60초 서명 URL** |
+| 쓰기 | 그 태스크 담당자에 대해 private.is_my_member가 참인 사용자(팀장·관리자) |
+| 삭제 | 업로더 본인 또는 위 쓰기 권한자 |
+| 상한 | **file_size_limit 10MB** · **allowed_mime_types 허용 목록** |
+| 저장 값 | task_attachments에 경로·표시명·크기·형식을 담는다. 서명 URL은 저장하지 않는다 |
+
+- **프로비저닝은 두 버킷 모두 SQL 마이그레이션 범위 밖**이다 — Supabase Storage 설정으로 만들고 배포 체크리스트에 등재한다. task-files는 버킷·정책에 더해 **용량 상한과 MIME 허용 목록까지** 설정해야 1차 상한이 성립한다.
 
 ### Realtime — 팀 동기화 한정 (ADR-18)
 
@@ -146,15 +161,20 @@ NEXT_PUBLIC_ 접두가 붙은 변수만 클라이언트 번들에 포함된다. 
 
 | # | 항목 | 확인 |
 |:-:|------|------|
-| 1 | 마이그레이션 전량 적용 · 검수 기준 8항 통과 | RLS 미활성 0 · 정책 57 · definer 16 · calc_efficiency 인자 2 등 |
+| 1 | 마이그레이션 전량 적용 · 검수 기준 8항 통과 | RLS 미활성 0 · **정책 62** · definer 16 · calc_efficiency 인자 2 등 |
 | 2 | 조직 시드 성공 | app_settings 1행 · 활성 categories ≥ 1 · profiles.is_admin = true ≥ 1 |
-| 3 | Storage avatars 버킷·정책 생성 | SQL 범위 밖이므로 별도 확인 |
-| 4 | Realtime publication에 tasks 등록 | 구독 성립 전제 DDL 3종 |
-| 5 | 환경변수 설정 | 서버 전용 변수에 NEXT_PUBLIC_ 접두가 붙지 않았는지 확인 |
-| 6 | **빌드 산출물 시크릿 스캔** | 클라이언트 청크에서 service role·LLM·SMTP 문자열 0건 |
-| 7 | 크론 3개 등록 | 라우트·주기·CRON_SECRET |
-| 8 | Route Handler 런타임 Node.js 지정 | 메일·LLM·관리 경로 |
-| 9 | 교차 계정·교차 팀 차단 게이트 실행 | 2팀 4역할 + admin 계정 |
+| 3 | Storage **avatars** 버킷·정책 생성 | SQL 범위 밖이므로 별도 확인 |
+| 4 | Storage **task-files** 버킷 생성 | **public = false**로 생성됐는지 확인 — 공개로 만들면 서명 URL 규약이 무의미해진다 |
+| 5 | task-files **용량 상한·MIME 허용 목록** 설정 | file_size_limit **10MB** · allowed_mime_types 허용 목록. 비어 있으면 1차 상한이 없는 상태다 |
+| 6 | task-files **접근 정책 4종** 생성 | 읽기(경로 첫 세그먼트 태스크의 invoker 가시성) · 쓰기·삭제(is_my_member) · 업로더 본인 삭제. SQL 범위 밖이라 정책 표현식을 직접 확인한다 |
+| 7 | Realtime publication에 tasks 등록 | 구독 성립 전제 DDL 3종. **tasks 외 테이블을 올리지 않았는지 함께 확인** |
+| 8 | 환경변수 설정 | 서버 전용 변수에 NEXT_PUBLIC_ 접두가 붙지 않았는지 확인 |
+| 9 | **빌드 산출물 시크릿 스캔** | 클라이언트 청크에서 service role·LLM·SMTP 문자열 0건 |
+| 10 | 크론 3개 등록 | 라우트·주기·CRON_SECRET |
+| 11 | Route Handler 런타임 Node.js 지정 | 메일·LLM·관리 경로 |
+| 12 | 교차 계정·교차 팀 차단 게이트 실행 | 2팀 4역할 + admin 계정 |
+
+- **3~6이 전부 SQL 범위 밖**이다. 누락되면 마이그레이션 검수는 통과하는데 프로필 사진 업로드와 태스크 첨부만 조용히 실패한다 — 체크리스트가 유일한 확인 수단인 항목이다.
 
 ---
 
@@ -166,4 +186,3 @@ NEXT_PUBLIC_ 접두가 붙은 변수만 클라이언트 번들에 포함된다. 
 - 마이그레이션·시드 정본 → [../05_database/10_migrations_seed.md](../05_database/10_migrations_seed.md)
 - 시크릿·키 관리 → [../10_security/03_secrets_keys.md](../10_security/03_secrets_keys.md)
 - 기술 스택 → [../08_tech_stack/README.md](../08_tech_stack/README.md)
-</content>

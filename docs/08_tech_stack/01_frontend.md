@@ -2,7 +2,8 @@
 
 > **대상**: DayLog(데이로그) — Next.js 16.2 App Router 기반 단일 웹 앱
 > **작성일**: 2026-07-25
-> **원천**: 확정 의사결정 15건([../01_overview/06_design_decisions.md](../01_overview/06_design_decisions.md)) · [../../0724_meet.md](../../0724_meet.md) 요구 5~8·13 · reference/daylog(의존성 실측)
+> **원천**: 확정 의사결정 18건([../01_overview/06_design_decisions.md](../01_overview/06_design_decisions.md)) · [../../0724_meet.md](../../0724_meet.md) 요구 5~8·13 · reference/daylog(의존성 실측)
+> **개정일**: 2026-07-26 — 차트 용도 서술을 효율 6축으로 교체(D-17)
 
 DayLog 클라이언트 계층의 기술 구성과 화면 규약을 정한다. 선정 근거는 [06_decisions_rationale.md](./06_decisions_rationale.md)에 둔다.
 
@@ -21,7 +22,7 @@ DayLog 클라이언트 계층의 기술 구성과 화면 규약을 정한다. �
 | 드래그앤드롭 | **dnd-kit** — 칸반 카드 컬럼 간 이동·순서 변경. **간트 바 드래그(기간 조정)도 같은 포인터 핸들링을 재사용**해 라이브러리를 늘리지 않는다 |
 | 간트·WBS | **외부 라이브러리 미채택 — CSS grid 자체 구현**. 아래 절 |
 | 날짜·시간대 | **date-fns** + **date-fns-tz** — UTC 저장·사용자 시간대 표시, 서버 시각 UTC 환경 보정 |
-| 차트 | **Recharts** — 효율 5축·추이 시각화 |
+| 차트 | **Recharts** — 효율 6축·추이 시각화 |
 | 입력 검증 | **Zod** — LLM 구조화 출력 스키마 검증. 변이 선검증은 UX 보조이며 최종 무결성은 DB CHECK·RLS가 판정한다 |
 | 인증 클라이언트 | **@supabase/ssr** — 쿠키 기반 세션. 서버 컴포넌트·프록시에서 사용자를 식별하고 역할 라우트 가드도 여기서 1차 판정한다 |
 

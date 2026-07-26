@@ -2,7 +2,10 @@
 
 > **대상**: DayLog — 보호 자산 · 주요 위협과 통제 · 잔여 위험 · OWASP 적용 · 검증 게이트
 > **작성일**: 2026-07-25
-> **원천**: .omc/handoffs/design_contract.md(7절 접근 모델 · D-02 · D-03 · D-04 · D-12 · 12절 금지 6항) · [../04_architecture/09_decision_records.md](../04_architecture/09_decision_records.md)(ADR-11~15·20·21·23) · [../05_database/08_rls_policies.md](../05_database/08_rls_policies.md) · [../../reference/docs/10_security/06_threat_model.md](../../reference/docs/10_security/06_threat_model.md)(형식 정본)
+> **개정일**: 2026-07-26 — 태스크 생성·삭제 권한 축소와 협업 표면 신설에 따른 위협 3종 등재 · 테이블 22 · 정책 62 반영(ADR-27)
+> **개정일**: 2026-07-26 — 검증 게이트 G-2의 member_task_entries 반환 컬럼을 engaged_minutes로 교체(D-17)
+> **개정일**: 2026-07-26 — 지표 입력 자기 조작 위협 2종 등재와 게이트 G-14·G-15 신설. 컬럼 가드 축 6컬럼 반영(D-18 · ADR-29)
+> **원천**: .omc/handoffs/design_contract.md(7절 접근 모델 · D-02 · D-03 · D-04 · D-12 · 12절 금지 6항) · .omc/handoffs/rbac_task_creation_change.md(11절 보안 문서 반영) · [../04_architecture/09_decision_records.md](../04_architecture/09_decision_records.md)(ADR-11~15·20·21·23·27) · [../05_database/08_rls_policies.md](../05_database/08_rls_policies.md) · [../../reference/docs/10_security/06_threat_model.md](../../reference/docs/10_security/06_threat_model.md)(형식 정본)
 
 DayLog의 고위험 자산은 **사용자 간 데이터 격리** · **업무 기록의 메모 원문** · **전역 권한 컬럼과 계정 발급 경로** · **LLM·메일 상한** · **서버 전용 키**다. 위협모델은 이 자산이 노출·오용되는 경로를 정의하고 검증 게이트로 고정한다.
 
@@ -24,8 +27,10 @@ DayLog의 고위험 자산은 **사용자 간 데이터 격리** · **업무 기
 | **업무 데이터의 소유권** | 인수인계는 타인 소유 데이터의 소유자를 바꾸는 **유일한 경로**다 — 대상 지정이 틀리면 업무 데이터가 임의 계정으로 이전된다 |
 | **관리자 계정** | 전역 권한 계정의 탈취 = **전사 집계 노출**(잔여 위험) |
 | **열람 감사 원장(team_access_logs)** | 관리자 전사 열람 구조에서 **유일한 사후 통제**다. 위조·누락되면 통제가 사라진다 |
+| **태스크 첨부 실물(task-files 버킷)** | 비공개 버킷의 객체가 경로 추측·서명 URL 유출로 가시 범위 밖에 노출된다. 테이블이 아니므로 RLS가 아니라 **버킷 정책**이 유일한 판정 지점이다 |
+| **협업 기록(task_comments · task_issues.resolution)** | 논의와 처리 내용의 사후 위조는 책임 추적을 무력화한다. 둘 다 정정 경로를 두지 않는 것이 방어다 |
 | 정산 스냅샷(timesheets) | 확정 스냅샷의 사후 조작·열람 확대 |
-| 효율 지표의 입력 | 분모 입력(근무시간·제외 시간대·휴가)과 태스크 난이도·제한 시간의 조작 |
+| **효율 지표의 입력** | 분모 입력(근무시간·제외 시간대·휴가)과 태스크 **난이도·제한 시간·기간(시작일·마감일)** 의 조작. 기간 두 컬럼은 **가중 40/100**(계획 이행률 22 + 납기 준수율 18)의 입력이라 담당자가 쓸 수 있으면 자기 채점이 된다 |
 | LLM 호출 상한 | 상한 우회로 인한 비용 급증 |
 | 메일 발송 | 임의 수신자 발송·스팸·SMTP 계정 잠김 |
 | 서버 전용 키 | LLM 키·service role 키·SMTP 자격 노출 |
@@ -38,7 +43,7 @@ DayLog의 고위험 자산은 **사용자 간 데이터 격리** · **업무 기
 
 | 위협 | 공격 예 | 통제 |
 |------|---------|------|
-| IDOR·소유자 우회 | 타 사용자 행 id로 조회·수정 요청 | 전 20테이블 RLS(auth.uid()) · 비소유는 0행 → **404 통일**(존재 비노출) |
+| IDOR·소유자 우회 | 타 사용자 행 id로 조회·수정 요청 | 전 22테이블 RLS(auth.uid()) · 비소유는 0행 → **404 통일**(존재 비노출) |
 | **소유자 컬럼만 맞춘 교차 참조** | user_id는 본인이면서 work_log_id·task_id만 타 계정 자원을 가리키는 INSERT | WITH CHECK는 user_id만 보고 FK 검사는 RLS를 우회한다 — **복합 FK**가 막는다 |
 | RLS 우회 | service role 키 노출·클라이언트 사용 | 서버 전용 변수 · 클라이언트 모듈 분리 · 사용 지점 3계열 한정 · 빌드 산출물 스캔 |
 | **전역 권한 자기 승격 — 최상위** | profiles UPDATE가 본인에게 열려 있으므로 자기 행의 is_admin을 true로 갱신한다. 행 조건은 정당하게 통과한다 | **BEFORE UPDATE 컬럼 가드**(profiles_admin_guard) — RLS는 행 단위라 이 요구를 표현하지 못하므로 트리거가 유일한 수단이다 |
@@ -50,9 +55,14 @@ DayLog의 고위험 자산은 **사용자 간 데이터 격리** · **업무 기
 | **산출 코어 직접 호출** | private.calc_efficiency_core는 definer라 임의 사용자 집계를 낼 수 있다 | **authenticated execute를 revoke**한다 — 부를 수 있는 것은 본인 래퍼와 팀 집계 2종뿐이다 |
 | **타인 효율 조회** | invoker 함수에 p_user_id를 넘겨 팀원 효율을 조회한다 | **호출 자체를 불가능하게 한다** — public.calc_efficiency에 대상 지정 인자가 없다. 검증이 아니라 시그니처가 막는다 |
 | 컬럼 권한 우회 | 담당자가 tasks.difficulty·estimated_minutes를 올려 자기 효율 점수를 조작 | RLS(행) 위에 **BEFORE UPDATE 컬럼 가드**(team.field_locked 403). 판정 기준은 **변경 전 팀**(OLD.team_id)이다 — NEW 기준이면 팀을 옮기며 권한을 만들어내는 우회가 생긴다 |
+| **마감일 조작을 통한 가중 40/100 자기 채점** | 담당자 본인 UPDATE가 열려 있으므로 자기 담당 태스크의 due_date를 미래로 민다. 그 태스크가 **계획 이행률(가중 22)의 마감 도래 미완료 분모에서 빠지고**, 완료 시 완료일 ≤ due_date가 항상 참이라 **납기 준수율(가중 18)이 만점**이 된다. 화면에서 기간 편집을 감춰도 브라우저 클라이언트 직접 write로 던지면 그만이다 | **컬럼 가드의 잠금 컬럼을 6종으로 넓혀 차단한다** — start_date · due_date가 difficulty · estimated_minutes · user_id · team_id와 같은 축에 들어가 팀 태스크에서는 그 팀 팀장·관리자만 바꾼다(team.field_locked 403). **set_task_dates RPC는 invoker라 같은 가드를 통과해야 하며 RPC에 별도 권한 분기를 두지 않는다** — 판정처를 둘로 만들면 갈린다. 화면의 읽기 전용 렌더링은 사용성 장치이고 판정은 가드다(ADR-29 · D-18) |
+| **타인 배정 개인 태스크를 통한 가드 우회** | 컬럼 가드 판정 1항은 개인 태스크(OLD.team_id IS NULL)를 통째로 면제한다. 팀장·관리자가 **team_id 없이 팀원을 담당자로 지정**해 태스크를 만들면 그 행에서는 6컬럼이 전부 담당자에게 열려, 마감일에 더해 difficulty·estimated_minutes까지 자기 채점 대상이 된다(**합계 70/100**) | **tasks_insert의 네 번째 조건이 차단한다** — user_id = auth.uid() OR team_id IS NOT NULL이라 **세션 INSERT 경로로 만들어지는 개인 태스크는 생성자 본인 담당뿐이다**(team.assignment_requires_team 422). 이 조건이 가드 1항의 전제("개인 태스크의 소유자가 곧 생성자")를 참으로 유지하며, 그 전제는 ADR-27이 팀원 생성을 막으면서 깨져 있었다. 리더·admin이 **자기 담당** 개인 태스크를 만드는 경로는 그대로 열린다. **정책이 닿지 않는 표면이 하나 있었고 함께 닫았다** — service role 인수인계는 tasks.user_id를 이관하고 auth.uid()가 NULL이라 정책도 가드도 발화하지 않으므로, 팀장의 개인 태스크가 팀원에게 넘어가면 그 행에서는 6컬럼이 열렸다. **인수인계 대상을 팀 태스크(team_id IS NOT NULL)로 한정해**(REQ-AUTH-20) 그 경로를 없앤다 — 정책에 조건을 더할 자리가 없는 표면이므로 **그 경로가 집어 오는 대상을 좁히는 것**이 유일한 통제 형태다(ADR-29 · D-18) |
 | **완료 시각 조작** | status를 DONE으로 둔 채 completed_at을 임의 시각으로 UPDATE해 계획 이행률·납기 준수율을 만들어낸다 | sync_completed_at의 **DONE 유지 분기**가 클라이언트 입력을 OLD 값으로 덮어쓴다 |
 | **효율 분모 조작** | 타인의 근무시간·제외 시간대·휴가를 고쳐 그 사람의 점수를 흔든다 | 읽기 확장 4종의 **쓰기는 전부 본인 전용**이다. 팀장도 대신 쓰지 못한다 |
 | 이력 위조 | task_activities에 행을 심어 책임 추적을 흐린다 | 쓰기 정책을 두지 않아 **definer 트리거만이 유일한 기록 경로**다 |
+| **팀원의 태스크 생성·삭제 우회** | 화면에서 생성·삭제 컨트롤이 감춰져 있으므로 브라우저 클라이언트로 tasks에 직접 INSERT·DELETE를 던진다. 개인 태스크(team_id NULL)는 팀 조건을 우회할 수 있어 보인다 | **정책 단계에서 거부된다** — tasks_insert가 리더·admin 단일 분기이고 tasks_delete가 같은 축(is_my_member)이다. 팀원은 led_team_ids()가 빈 집합이고 admin도 아니라 **자기 자신에 대해서도 is_my_member가 거짓**이므로 개인 태스크까지 한 헬퍼에서 막힌다(board.create_forbidden · board.delete_forbidden 403). 화면 노출 제어는 사용성 장치이고 판정은 이 두 정책이다 |
+| **가시 범위 밖 첨부의 경로 추측 다운로드** | 첨부 경로가 {task_id}/{uuid}_{file_name} 규약이므로 남의 task_id를 알아내 객체를 직접 요청하거나 서명 URL 발급을 시도한다 | **버킷 정책이 경로 첫 세그먼트 태스크의 가시성으로 판정**한다 — 그 태스크가 invoker RLS로 보이지 않으면 읽기가 성립하지 않는다. 버킷이 **비공개(public = false)** 라 공개 URL 표면 자체가 없고, 다운로드는 **수명 60초 서명 URL**뿐이라 유출 시 노출 창이 그 수명으로 제한된다. 경로의 uuid는 추측 난도를 올릴 뿐 통제가 아니다 — 통제는 정책이다 |
+| **댓글·처리 내용의 사후 위조** | 논의 기록이나 이슈 처리 내용을 나중에 고쳐 책임 추적을 흐린다 | **task_comments에 UPDATE·DELETE 정책을 두지 않아** 작성자 본인도 고치거나 지우지 못한다(RLS 기본 거부). resolution은 task_issues_guard가 **NULL → 값 1회**만 허용하고 값 → 다른 값·값 → NULL을 거부한다(task.issue_resolution_immutable 403). 정정 수단은 삭제·수정이 아니라 **새 댓글**이다 |
 | **확정자 귀속 날조** | 타임시트의 created_by를 NULL로 지우거나 타인으로 바꿔 확정 책임을 흐린다 | timesheets_supersede_guard가 잠근다. **NULL → 비NULL과 타인 교체는 실행 컨텍스트와 무관하게 거부**하고, 비NULL → NULL은 참조 무결성 액션(중첩 깊이 ≥ 2)일 때만 통과시킨다 — 사용자의 직접 UPDATE는 깊이 1이라 걸린다(ADR-26) |
 | **타인 태스크 상세를 통한 기록 노출** | 팀장·관리자가 타인 태스크를 여는 화면에서 연결 기록 섹션이 본인 화면과 같은 조회를 재사용해 메모가 흘러든다 | 열람 갈래를 **화면 조건문이 아니라 반환 타입이 다른 두 조회 경로**로 나눈다 — 조건문은 하나가 빠지는 순간 유출되고 타입은 그렇지 않다. **D-04 강제 지점의 다섯 번째**다 |
 | **감사 위조·누락** | team_access_logs에 행을 심거나(오탐 유발) 함수를 우회한 열람이 기록 없이 지나간다 | 세션 INSERT 정책 부재 — 감사 행을 만드는 경로가 **definer 집계 함수뿐**이라 열람과 기록이 같은 트랜잭션에 묶인다 |
@@ -99,6 +109,8 @@ DayLog의 고위험 자산은 **사용자 간 데이터 격리** · **업무 기
 
 | R-16 | **건너뜀으로 기록 충실도를 만들 수 있다** | 건너뜀이 분모·분자 양쪽에서 빠지므로(REQ-QUICK-08) 근무 16슬롯 중 4개만 기록하고 12개를 건너뛰면 log_rate가 1.0이 된다. 분자에서만 빼는 대안은 **건너뛸수록 기록률이 내려가 허위 기록을 유발**해 더 나쁘다고 판단한 **수용된 위험**이다 | 표본 부족 게이트가 기록 4슬롯 미만을 score·grade NULL로 막는다 · member_summary가 건너뜀 수를 반환해 팀장이 팀원 상세에서 건너뜀 비율을 본다 · **산식에 남용 방지를 넣지 않는다** — 넣으면 REQ-QUICK-08이 막으려던 허위 기록 유인이 되돌아온다 | 운영에서 건너뜀 비율이 실제로 높게 나타나는 시점 |
 
+| R-17 | **첨부 실물의 고아 객체가 남는다** | task_attachments 행은 태스크 CASCADE로 사라지지만 **버킷 객체에는 CASCADE가 닿지 않는다**. 삭제 경로가 객체를 먼저 지우도록 규약을 고정해도, 태스크 삭제로 행만 사라지는 경로는 남는다. 정리 크론을 신설하면 관리 대상 정기작업이 3종에서 4종으로 늘고 실수로 유효 객체를 지울 위험이 생겨 **수용한 위험**이다 | 비공개 버킷이라 **경로를 아는 사람도 정책 판정을 통과해야 읽는다** — 대상 태스크가 사라지면 경로 첫 세그먼트 판정이 성립하지 않아 **고아 객체는 아무에게도 열리지 않는다**. 남는 비용은 저장 용량뿐이다 · 파일당 상한이 10MB로 고정돼 누적 속도가 한정된다 | 첨부 사용량이 저장 비용에 유의미해지는 시점 · 태스크 삭제가 잦은 운영 패턴이 나타나는 시점 |
+
 - **잔여 위험은 완화의 유무가 아니라 재검토 조건으로 관리한다.** 조건이 충족되면 통제 재설계를 결정 사안으로 올린다.
 - **R-1은 이 설계의 대표 잔여 위험이지만 범위를 정확히 적어야 한다.** 노출되는 것은 **전사 집계**이고 **업무 기록의 메모 원문은 관리자에게도 닫혀 있다** — is_my_member의 전역 true 분기조차 work_logs·work_log_entries 정책에 존재하지 않는다. 관리자 권한을 전역으로 둔 것은 의도된 결정이며, 그 대가로 **사후 통제(team_access_logs)를 필수화**했다. 감사가 없으면 R-1은 "노출됐는지조차 알 수 없는" 위험이 된다.
 - **R-3·R-5·R-7·R-9는 "공격자 없는 위험"이다** — 통제끼리 어긋나거나 정당한 권한자의 실수로 같은 피해가 난다. 등재하는 이유는 해소책이 기술 문제가 아니라 결정 사안이기 때문이다: 구현자가 "버그니까 고친다"며 정책을 넓히면 **미승인 노출 확대**가 된다.
@@ -109,7 +121,7 @@ DayLog의 고위험 자산은 **사용자 간 데이터 격리** · **업무 기
 
 | 영역 | DayLog 적용 |
 |------|-------------|
-| Broken Access Control | 전 20테이블 RLS로 소유자 격리 · 확장은 명시 정책 4종만 · 컬럼 권한은 BEFORE UPDATE 가드 · 비소유는 404 통일 |
+| Broken Access Control | 전 22테이블 RLS로 소유자 격리 · 확장은 명시 정책 4종만 · 컬럼 권한은 BEFORE UPDATE 가드 · 비소유는 404 통일 |
 | **Privilege Escalation** | LEADER·MEMBER는 team_members가 정본이고 쓰기는 관리자 전용. **관리자는 profiles.is_admin이 정본이며 본인 UPDATE가 열린 테이블이므로 컬럼 가드로 승격을 막는다.** 클라이언트가 보낸 역할 값을 신뢰하지 않고 판정은 매 요청 DB 헬퍼가 한다. service role 경로는 진입 시점의 세션 관리자 판정이 유일한 방어선이다 |
 | Cryptographic Failures | 전송 구간 TLS · 비밀번호는 Supabase Auth 관리 · 세션 쿠키 HttpOnly·Secure |
 | Injection | 프롬프트 인젝션은 데이터 격리 + 구조화 출력 · SQL은 파라미터 바인딩 · definer 함수는 search_path 고정 |
@@ -127,10 +139,11 @@ DayLog의 고위험 자산은 **사용자 간 데이터 격리** · **업무 기
 | 도메인 | 위험 | 방어 |
 |--------|------|------|
 | LOG(업무기록) | memo 원문의 조직 내 유출 | 확장 정책 부재 + memo 없는 definer 집계 + 감사 |
-| EFF(효율) | 분모·입력 조작으로 점수 왜곡 | 읽기 확장의 쓰기 전면 차단 · 컬럼 가드 · completed_at 동기화 트리거 |
+| EFF(효율) | 분모·입력 조작으로 점수 왜곡 | 읽기 확장의 쓰기 전면 차단 · **컬럼 가드 6컬럼**(난이도·제한 시간·기간 2종·담당자·팀) · completed_at 동기화 트리거 · productivity_weight 관리자 전용 |
 | AI | 상한 우회·인젝션·비용 급증 | 서버 상한 원자 선점 · 데이터 격리 · 캐시 · env 모델명 |
 | MAIL | 임의 발송·계정 잠김 | 수신자 본인 고정 · 상한 이원 · await 유실 방지 |
 | TEAM | 교차 팀 누출·역할 위변조·감사 위조 | 집합 헬퍼 + 소속 대조 · team_members 쓰기 관리자 전용 · 감사 쓰기 정책 부재 |
+| **BOARD·TASK** | 팀원의 생성·삭제 우회 · **기간 조작을 통한 지표 자기 채점** · 첨부 경로 추측 · 협업 기록 위조 | tasks_insert·delete 단일 축(is_my_member) · **컬럼 가드 6컬럼 + tasks_insert의 타인 배정 시 팀 필수 조건** · 버킷 정책의 경로 첫 세그먼트 가시성 판정 + 60초 서명 URL · task_comments UPDATE·DELETE 정책 부재 + resolution 1회 기록 가드 |
 | AUTH | 계정 선점·가드 우회·열거 | 초대 만료·일회용 · 관리자 판정 선행 · 응답 코드 통일 |
 | CRON | 무단 호출·중복 실행 | CRON_SECRET · 멱등 확인 |
 
@@ -140,17 +153,21 @@ DayLog의 고위험 자산은 **사용자 간 데이터 격리** · **업무 기
 
 | # | 게이트 | 조건 |
 |:-:|--------|------|
-| G-1 | **스키마 계약 실증** | RLS 미활성 테이블 0 · 정책 **57개** · definer **16종** · private 스키마 anon 권한 0 · **calc_efficiency_core의 authenticated execute 권한 0** · **public.calc_efficiency 인자 2개** |
-| G-2 | **기록 비확장 실증 — 강제 지점 5개 전부** | ① work_logs·work_log_entries의 정책이 소유자 4개씩이고 **정책 표현식에 헬퍼 호출이 하나도 없을 것**(팀장·관리자 세션 SELECT가 **0행**) ② 팀 집계 함수 반환 타입·jsonb 키에 memo 부재 ③ **timesheets.data 스냅샷에 memo 키 부재** ④ **calc_efficiency_core의 authenticated execute 권한 0** + 공개 래퍼 인자 2개 ⑤ **member_task_entries의 반환 타입에 memo 컬럼 부재**(day · logged_at · category_id · category_name · color · allocated_minutes 6컬럼) — 본인 경로(work_log_entries 직접 select)와 **컬럼이 memo 하나만 다를 것**. 타인 태스크 상세 화면이 본인 경로를 호출하지 않음도 함께 확인한다 |
+| G-1 | **스키마 계약 실증** | RLS 미활성 테이블 0 · 정책 **62개** · definer **16종** · private 스키마 anon 권한 0 · **calc_efficiency_core의 authenticated execute 권한 0** · **public.calc_efficiency 인자 2개** |
+| G-2 | **기록 비확장 실증 — 강제 지점 5개 전부** | ① work_logs·work_log_entries의 정책이 소유자 4개씩이고 **정책 표현식에 헬퍼 호출이 하나도 없을 것**(팀장·관리자 세션 SELECT가 **0행**) ② 팀 집계 함수 반환 타입·jsonb 키에 memo 부재 ③ **timesheets.data 스냅샷에 memo 키 부재** ④ **calc_efficiency_core의 authenticated execute 권한 0** + 공개 래퍼 인자 2개 ⑤ **member_task_entries의 반환 타입에 memo 컬럼 부재**(day · logged_at · category_id · category_name · color · engaged_minutes 6컬럼) — 본인 경로(work_log_entries 직접 select)와 **컬럼이 memo 하나만 다를 것**. 타인 태스크 상세 화면이 본인 경로를 호출하지 않음도 함께 확인한다 |
 | G-3 | **권한 상승 차단 실증** | 일반 사용자의 is_admin 자기 승격 UPDATE 거부 · 마지막 관리자 강등 거부 · 비관리자의 team_members 쓰기 거부 |
 | G-4 | **관리 경로 가드 실증** | /api/admin 하위 전 경로에서 비관리자 세션이 403 · 판정이 service role 생성보다 **앞선다는 것**을 코드 리뷰로 확인 |
 | G-5 | 교차 계정 차단 | 계정 2개로 10항 전량 통과(복합 FK 항 포함) |
-| G-6 | 교차 팀 차단 | **2팀 4역할 + 팀 미소속 관리자**로 T-1~T-31 전량 통과 |
-| G-7 | 컬럼 가드 실증 | 리더 전용 4컬럼 · task_issues.content · timesheets · work_log_entries 상한·건너뜀 |
+| G-6 | 교차 팀 차단 | **2팀 4역할 + 팀 미소속 관리자**로 [02_rls_owner_isolation.md](./02_rls_owner_isolation.md)의 교차 팀 시나리오 **41항** 전량 통과 — T-1~T-33에 파생 항 T-5b·T-13b·T-19b·T-19c·T-20b·T-20c·T-20d·T-20e를 더한 수다. **T-20e는 인수인계 대상 제외(REQ-AUTH-20)로 닫힌 항목**이다 — service role 경로는 RLS·가드 밖이라 대상 선정으로만 통제된다 |
+| G-7 | 컬럼 가드 실증 | **리더 전용 6컬럼**(difficulty · estimated_minutes · user_id · team_id · start_date · due_date) · task_issues.content · timesheets · work_log_entries 상한·건너뜀 |
 | G-8 | **감사 실증** | 팀 집계 호출이 team_access_logs 행을 남기고(열람자 = 대상이면 생략) · 세션 직접 INSERT가 거부되며 · 열람 대상이 my_access_history로 조회할 수 있을 것 |
 | G-9 | 상한 실증 | LLM 동시 요청 이중 통과 없음 · 상한 초과 429 · 메일 이원 상한 · 크론 중복 실행 시 멱등 |
 | G-10 | 시크릿 실증 | 빌드 산출물에서 service role·LLM·SMTP 문자열 **0건** · 클라이언트 참조 env가 NEXT_PUBLIC_ 접두만 |
 | G-11 | 인증 표면 | 로그인 실패 코드 통일(자격 증명·비활성 구분 불가) · 재설정 요청 응답 통일 · 원경로 외부 URL 거부 |
+| G-12 | **태스크 생성·삭제 축 실증** | 팀원 세션의 tasks INSERT 거부 · **개인 태스크(team_id NULL) INSERT도 거부** · 팀원의 자기 담당 태스크 DELETE 거부 · 팀장의 팀원 담당 태스크 DELETE 허용. tasks_insert 정책 표현식에 **본인 분기가 남아 있지 않음**을 문자열로 확인한다 |
+| G-13 | **협업 표면 실증** | task_comments·task_attachments의 UPDATE 정책 0개 · task_comments의 DELETE 정책 0개 · 비가시 태스크의 댓글·첨부 조회 0행 · 팀원의 첨부 등록 거부 · **task-files 버킷이 public = false**이고 다운로드 URL의 만료가 60초일 것 · resolution 재기록 거부 |
+| G-14 | **기간 컬럼 잠금 실증** | 팀원 세션이 자기 담당 팀 태스크의 **due_date UPDATE**·**start_date UPDATE**·**set_task_dates RPC 호출**을 시도해 셋 다 team.field_locked(403) · 팀장의 같은 기간 UPDATE는 허용 · **tasks_column_guard 본문의 잠금 컬럼이 6종**임을 함수 정의 문자열로 확인한다. RPC에 별도 권한 분기가 없음도 코드로 확인한다 |
+| G-15 | **타인 배정 개인 태스크 차단 실증** | 팀장·관리자 세션이 **team_id 없이 타인을 담당자로 지정해 INSERT**하면 team.assignment_requires_team(422) · **자기 담당** 개인 태스크(team_id NULL) INSERT는 허용 · **tasks_insert 정책 표현식에 "user_id = auth.uid() OR team_id is not null" 조건이 있음**을 문자열로 확인한다. 통과하면 컬럼 가드 1항의 개인 태스크 면제가 안전해진다 |
 
 - **G-2와 G-3이 다른 항목보다 먼저**다. 앞은 이 프로젝트의 프라이버시 결정이 실제로 구조에 반영됐는지를 보고, 뒤는 성공 시 나머지 통제가 동시에 무의미해지는 계열이다.
 - **문서와 스키마가 갈리면 스키마가 운영을 결정한다.** G-1·G-2는 문자열·권한 조회로 실증하며, 문서 대조로 갈음하지 않는다.
@@ -166,4 +183,3 @@ DayLog의 고위험 자산은 **사용자 간 데이터 격리** · **업무 기
 - LLM·메일 보안 → [04_llm_security.md](./04_llm_security.md) · [05_mail_security.md](./05_mail_security.md)
 - 결정 근거(ADR) → [../04_architecture/09_decision_records.md](../04_architecture/09_decision_records.md)
 - 테스트 전략 → [../11_testing/README.md](../11_testing/README.md)
-</content>

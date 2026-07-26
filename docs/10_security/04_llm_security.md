@@ -107,4 +107,3 @@ LLM 경로는 금지 6항 중 **넷**(클라이언트 키 노출 · JSON.parse �
 - 시크릿·env 목록 → [03_secrets_keys.md](./03_secrets_keys.md)
 - 위협모델 → [06_threat_model.md](./06_threat_model.md)
 - 기록 열람 경계 → [07_team_rbac.md](./07_team_rbac.md)
-</content>

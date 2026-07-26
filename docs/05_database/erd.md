@@ -1,8 +1,10 @@
 # erd — 전역 개체·관계 다이어그램
 
-> **대상**: DayLog — 전체 데이터베이스 ERD (20개 업무 테이블 + Supabase 관리 auth.users)
+> **대상**: DayLog — 전체 데이터베이스 ERD (22개 업무 테이블 + Supabase 관리 auth.users)
 > **작성일**: 2026-07-25
-> **원천**: .omc/handoffs/design_contract.md(5절 테이블 20종) · 본 폴더 도메인 명세(01~06·11~14) · [07_constraints_integrity.md](./07_constraints_integrity.md)(FK ON DELETE 정책) · [../../reference/db_migration](../../reference/db_migration)(관계 표기 승계)
+> **원천**: .omc/handoffs/design_contract.md(5절 테이블 20종) · [../../.omc/handoffs/rbac_task_creation_change.md](../../.omc/handoffs/rbac_task_creation_change.md)(5절 — task_comments · task_attachments 신설) · 본 폴더 도메인 명세(01~06·11~14) · [07_constraints_integrity.md](./07_constraints_integrity.md)(FK ON DELETE 정책) · [../../reference/db_migration](../../reference/db_migration)(관계 표기 승계)
+> **개정일**: 2026-07-26 — 결정0726 반영. task_comments·task_attachments를 블록 ①에 추가하고 관계·번호 표를 22테이블로 갱신
+> **개정일**: 2026-07-26 — 동시 진행 전환에 따라 app_settings.max_entries_per_slot 기본값을 6으로 갱신(D-17)
 
 DayLog 전체 스키마의 개체·관계를 한 장으로 담은 정본 ERD다. 개별 테이블의 컬럼 전체 명세는 도메인 파일(01~06·11~14)에 있고, 본 문서는 **전역 조감도와 관계 요약**을 고정한다 — 각 테이블의 상세 컬럼은 도메인 파일의 부분 ERD가 소유하므로 여기서는 관계와 핵심 컬럼만 싣는다.
 
@@ -33,13 +35,13 @@ erDiagram
 - 한 쌍 사이에 선이 둘 이상이면 참조 컬럼이 둘 이상이라는 뜻이다(예: auth.users → tasks는 담당자 user_id·생성자 created_by 2선).
 - 관계선이 없는 독립 엔티티(categories · holidays · app_settings)는 소유자 FK가 없는 전역 자원이다. categories만 created_by를 감사 컬럼으로 갖는다.
 - **복합 PK** 테이블은 team_members(team_id, user_id)·daily_work_schedules(user_id, work_date) 둘이며, 두 컬럼 모두 PK로 표기한다. daily_work_schedules의 두 번째 PK 컬럼(work_date)만 FK가 아니다.
-- 테이블이 20개라 한 블록에 담으면 읽히지 않으므로 **전역 ERD를 두 블록으로 나눈다** — ① 개인 업무 축 12테이블, ② 조직·정책 축 8테이블. 블록 간을 잇는 관계는 상대 테이블을 축약 엔티티로 표기해 표현한다.
+- 테이블이 22개라 한 블록에 담으면 읽히지 않으므로 **전역 ERD를 두 블록으로 나눈다** — ① 개인 업무 축 14테이블, ② 조직·정책 축 8테이블. 블록 간을 잇는 관계는 상대 테이블을 축약 엔티티로 표기해 표현한다.
 
 ---
 
-## 전역 ERD ① — 개인 업무 축 (12테이블 + auth.users)
+## 전역 ERD ① — 개인 업무 축 (14테이블 + auth.users)
 
-profiles · notification_settings · mail_settings · categories · work_logs · work_log_entries · tasks · task_issues · task_activities · ai_summaries · ai_usage_logs · mail_logs.
+profiles · notification_settings · mail_settings · categories · work_logs · work_log_entries · tasks · task_issues · task_activities · **task_comments · task_attachments** · ai_summaries · ai_usage_logs · mail_logs.
 
 ```mermaid
 erDiagram
@@ -52,6 +54,8 @@ erDiagram
     auth_users ||--o{ task_issues : "reports (reporter_id)"
     auth_users |o..o{ task_issues : "resolved (resolved_by, SET NULL)"
     auth_users |o..o{ task_activities : "acted (actor_id, SET NULL)"
+    auth_users |o..o{ task_comments : "authored (author_id, SET NULL)"
+    auth_users |o..o{ task_attachments : "uploaded (uploader_id, SET NULL)"
     auth_users ||--o{ ai_summaries : owns
     auth_users ||--o{ ai_usage_logs : owns
     auth_users ||--o{ mail_logs : owns
@@ -61,6 +65,9 @@ erDiagram
     tasks |o..o{ work_log_entries : "linked (복합 FK, SET NULL)"
     tasks ||--o{ task_issues : "reported on (복합 FK, CASCADE)"
     tasks ||--o{ task_activities : "logged on"
+    tasks ||--o{ task_comments : "commented on (task_id, CASCADE)"
+    task_issues ||--o{ task_comments : "discussed (복합 FK, CASCADE)"
+    tasks ||--o{ task_attachments : "attached to (task_id, CASCADE)"
     tasks |o..o{ tasks : "WBS parent_id (SET NULL)"
     tasks |o..o{ task_issues : "promoted (promoted_task_id, SET NULL)"
     auth_users {
@@ -125,8 +132,8 @@ erDiagram
         task_status status "BACKLOG/TODO/IN_PROGRESS/DONE"
         task_priority priority "LOW/MEDIUM/HIGH"
         smallint difficulty "1-5, DEFAULT 3, 컬럼 가드"
-        date start_date "간트 시작"
-        date due_date "간트 끝, 납기 준수율 입력"
+        date start_date "간트 시작, 컬럼 가드"
+        date due_date "간트 끝, 계획 이행률·납기 준수율 입력, 컬럼 가드"
         integer estimated_minutes "제한 시간, >0, 컬럼 가드"
         numeric sort_key "fractional, 1행 갱신"
         uuid parent_id FK "WBS 자기참조, SET NULL"
@@ -141,6 +148,7 @@ erDiagram
         issue_status status "OPEN/RESOLVED, DEFAULT OPEN"
         uuid resolved_by FK "auth.users, SET NULL, 해결 처리자(트리거 강제)"
         timestamptz resolved_at
+        text resolution "처리 내용 1-1000자, 1회 기록 후 불변"
         uuid promoted_task_id FK "tasks, SET NULL, 승격 결과"
     }
     task_activities {
@@ -150,6 +158,23 @@ erDiagram
         task_activity_kind kind "9값"
         text from_value "변경 전"
         text to_value "변경 후"
+    }
+    task_comments {
+        uuid id PK "UPDATE·DELETE 정책 없음"
+        uuid task_id FK "tasks, CASCADE, 단일 컬럼"
+        uuid issue_id FK "복합 (task_id, issue_id), CASCADE, NULL=진행 코멘트"
+        uuid author_id FK "auth.users, SET NULL"
+        text content "1-1000자, 불변"
+        timestamptz created_at "시간순 정렬 축"
+    }
+    task_attachments {
+        uuid id PK "UPDATE 정책 없음"
+        uuid task_id FK "tasks, CASCADE"
+        uuid uploader_id FK "auth.users, SET NULL"
+        text storage_path UK "task-files 버킷 경로"
+        text file_name "1-255자"
+        integer file_size "0 초과 10MB 이하"
+        text mime_type "1-255자"
     }
     ai_summaries {
         uuid id PK
@@ -262,7 +287,7 @@ erDiagram
         numeric grade_a_min "DEFAULT 85"
         numeric grade_b_min "DEFAULT 70"
         numeric grade_c_min "DEFAULT 55"
-        smallint max_entries_per_slot "DEFAULT 4"
+        smallint max_entries_per_slot "DEFAULT 6"
         timestamptz updated_at "set_updated_at"
     }
 ```
@@ -304,6 +329,8 @@ work_log_entries는 auth.users를 **직접 참조하지 않는다**. user_id 컬
 | auth.users → tasks (created_by) | 1 : N | **SET NULL** | 할당한 리더 계정과 태스크 존속을 분리(존폐는 user_id CASCADE) |
 | auth.users → categories (created_by) | 1 : N | **SET NULL** | 전사 공용 분류는 생성 admin과 무관하게 존속한다 |
 | auth.users → task_activities (actor_id) | 1 : N | **SET NULL** | 행위자 탈퇴 후에도 이력은 남는다 |
+| auth.users → task_comments (author_id) | 0..1 : N | **SET NULL** | 작성자 탈퇴 후에도 논의 맥락은 남는다. 표시명 자리는 "탈퇴한 사용자"로 대체한다 |
+| auth.users → task_attachments (uploader_id) | 0..1 : N | **SET NULL** | 업로더 탈퇴 후에도 첨부는 남는다 |
 | teams → tasks (team_id) | 0..1 : N | **SET NULL** | 팀 삭제 시 team_id를 비워 태스크를 개인 태스크로 존속시킨다 |
 | teams → team_access_logs (team_id) | 0..1 : N | **SET NULL** | 감사 맥락 표시. 팀이 사라져도 열람 사실은 남는다 |
 | auth.users → timesheets (created_by) | 0..1 : N | **SET NULL** | 확정 admin. 확정자만 지워지면 정산 기록은 남고 귀속만 소실된다(존폐는 target_user_id CASCADE가 정한다) |
@@ -321,6 +348,9 @@ work_log_entries는 auth.users를 **직접 참조하지 않는다**. user_id 컬
 | tasks → work_log_entries | 0..1 : N | **SET NULL** | 복합 FK (user_id, task_id) → tasks(user_id, id). 컬럼 지정 SET NULL이라 user_id는 NULL이 되지 않는다 |
 | tasks → task_issues | 1 : N | **CASCADE** | 복합 FK (user_id, task_id). 태스크 삭제 시 이슈 동반 삭제 |
 | tasks → task_activities | 1 : N | **CASCADE** | 태스크 삭제 시 이력 동반 삭제 |
+| tasks → task_comments | 1 : N | **CASCADE** | 단일 컬럼 FK(task_id). 태스크 삭제 시 댓글 동반 삭제 |
+| task_issues → task_comments | 0..1 : N | **CASCADE** | 복합 FK (task_id, issue_id) → task_issues(task_id, id). 이슈 삭제 시 그 논의 댓글 동반 삭제. issue_id NULL이면 MATCH SIMPLE로 검사를 건너뛴다 |
+| tasks → task_attachments | 1 : N | **CASCADE** | 태스크 삭제 시 첨부 **메타 행**이 사라진다. task-files 버킷의 실물 객체는 FK 대상이 아니라 남으며, 고아 객체 정리는 한계로 등재한다 |
 | teams → team_members | 1 : N | **CASCADE** | 팀 삭제 시 소속 동반 삭제. 같은 팀의 tasks.team_id는 SET NULL로 개인 태스크가 된다 |
 | holidays | — | — | FK 없음 — 전 사용자 공통 달력. RLS는 authenticated SELECT만 |
 | app_settings | — | — | FK 없음 — 단일 행 전역 정책. 전원 읽기·admin 쓰기, INSERT·DELETE 정책 없음 |
@@ -336,7 +366,7 @@ work_log_entries는 auth.users를 **직접 참조하지 않는다**. user_id 컬
 | [01_profiles_settings.md](./01_profiles_settings.md) | profiles · notification_settings · mail_settings | 1·2·3 |
 | [02_categories.md](./02_categories.md) | categories | 4 |
 | [03_work_logs.md](./03_work_logs.md) | work_logs · work_log_entries | 5·6 |
-| [04_tasks.md](./04_tasks.md) | tasks · task_issues · task_activities | 7·8·9 |
+| [04_tasks.md](./04_tasks.md) | tasks · task_issues · task_activities · **task_comments · task_attachments** | 7·8·9·**21·22** |
 | [05_ai.md](./05_ai.md) | ai_summaries · ai_usage_logs | 10·11 |
 | [06_mail.md](./06_mail.md) | mail_logs | 12 |
 | [11_calendar.md](./11_calendar.md) | holidays · leaves | 13·14 |
@@ -344,7 +374,7 @@ work_log_entries는 auth.users를 **직접 참조하지 않는다**. user_id 컬
 | [13_timesheets.md](./13_timesheets.md) | timesheets | 18 |
 | [14_work_schedules_policy.md](./14_work_schedules_policy.md) | daily_work_schedules · app_settings | 19·20 |
 
-> 테이블 번호는 도메인 파일 순서(01~06 → 11~14)를 따라 1~20으로 연속 부여한다. 번호는 본 표가 정본이며 각 도메인 파일의 테이블 목록이 같은 값을 인용한다.
+> 테이블 번호는 도메인 파일 순서(01~06 → 11~14)를 따라 1~20으로 연속 부여하고, **이후 신설 테이블은 기존 번호를 밀지 않도록 21부터 이어 붙인다**(task_comments 21 · task_attachments 22). 도메인 파일 중간에 끼워 넣으면 05_ai 이후 전 도메인 파일의 번호가 한 칸씩 밀리는데, 번호는 식별 표기이지 순서 계약이 아니라 그 대가를 치를 이유가 없다. 번호는 본 표가 정본이며 각 도메인 파일의 테이블 목록이 같은 값을 인용한다. **총 22개다.**
 
 ## 관련 문서
 
@@ -353,4 +383,3 @@ work_log_entries는 auth.users를 **직접 참조하지 않는다**. user_id 컬
 - RLS 정책 정본 → [08_rls_policies.md](./08_rls_policies.md)
 - 함수·트리거·RPC 정본 → [09_functions_triggers.md](./09_functions_triggers.md)
 - 마이그레이션 실행 순서 → [10_migrations_seed.md](./10_migrations_seed.md)
-</content>

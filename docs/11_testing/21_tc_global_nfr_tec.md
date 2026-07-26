@@ -2,6 +2,7 @@
 
 > **대상**: DayLog 횡단 요구사항 — REQ-GLB 20개 · REQ-NFR 7개 · REQ-TEC 8개(총 35개)의 전수 케이스
 > **작성일**: 2026-07-25
+> **개정일**: 2026-07-26 — 배분 분 폐기(동시 진행 전환)에 따라 REQ-GLB-06 절을 **동시 진행 시간 축 검증**으로, REQ-GLB-18 절을 **두 시간 축의 integer 검증**으로 재작성하고 member_task_entries 반환 컬럼을 engaged_minutes로 바꿨다(D-17)
 > **원천**: [../03_requirements/01_global_rules.md](../03_requirements/01_global_rules.md) · [../03_requirements/13_nonfunctional.md](../03_requirements/13_nonfunctional.md) · [../README.md](../README.md)(전역 불변식) · [../05_database/07_constraints_integrity.md](../05_database/07_constraints_integrity.md) · [../05_database/08_rls_policies.md](../05_database/08_rls_policies.md) · [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md) · [../05_database/10_migrations_seed.md](../05_database/10_migrations_seed.md) · [../10_security](../10_security/README.md) · [../04_architecture/08_deployment_topology.md](../04_architecture/08_deployment_topology.md) · [01_test_strategy.md](./01_test_strategy.md)
 
 기능ID가 없는 횡단 요구사항이므로 **H2가 REQ 단위**이고 TC ID는 기능번호 자리에 REQ 번호를 쓴다(예 TC-GLB-07-S1). 이 파일은 **DB·형상 계층 검증의 본진**이다 — 판정 대상이 화면이 아니라 카탈로그 조회 결과·정책 정의 문자열·권한 부여 상태·빌드 산출물·마이그레이션 실행 결과다. 여기서 통과하지 못하면 도메인 파일의 케이스가 전부 성립하지 않는다. 상위 게이트 **G-1**(스키마 계약 실증)과 **G-2**(기록 비확장 강제 지점 5개)의 형상 축이 이 파일에 있다.
@@ -20,7 +21,7 @@
 | Storage | avatars 버킷 생성·정책 적용 상태 |
 | 크론 | 크론 3종 등록 · 시크릿 env |
 
-> 구현 착수 전이므로 전 케이스의 공통 전제는 마이그레이션 26개 적용 + 애플리케이션 구동이다. **형상 케이스는 마이그레이션 적용 직후 상태에서 실행**하며, 적용 전에는 카탈로그 조회로 "부재"를 확인해 구현 갭을 표면화한다.
+> 구현 착수 전이므로 전 케이스의 공통 전제는 마이그레이션 27개 적용 + 애플리케이션 구동이다. **형상 케이스는 마이그레이션 적용 직후 상태에서 실행**하며, 적용 전에는 카탈로그 조회로 "부재"를 확인해 구현 갭을 표면화한다.
 
 ---
 
@@ -35,7 +36,7 @@
 | TC-GLB-01-N1 | 정상 | P0 | 마이그레이션 적용 | enum 목록 조회 | — | **10종 존재** — user_role · task_status · task_priority · issue_status · task_activity_kind · leave_type · mail_kind · holiday_source · access_scope · efficiency_grade | REQ-GLB-01 |
 | TC-GLB-01-X1 | 엣지 | P0 | — | user_role 값 확인 | — | **LEADER · MEMBER 둘뿐이며 ADMIN 값이 없다** | REQ-GLB-01·REQ-GLB-08 |
 | TC-GLB-01-E1 | 오류 | P0 | — | enum에 없는 값으로 INSERT | 오류 통지 | 거부 — 애플리케이션 상수가 아니라 DB 타입이 강제한다 | REQ-GLB-01 |
-| TC-GLB-01-N2 | 정상 | P0 | — | 테이블·컬럼 수 확인 | — | **테이블 20 + auth.users · 컬럼 158** | REQ-GLB-01 |
+| TC-GLB-01-N2 | 정상 | P0 | — | 테이블·컬럼 수 확인 | — | **테이블 22 + auth.users · 컬럼 173** | REQ-GLB-01 |
 | TC-GLB-01-B1 | 경계 | P0 | — | CHECK 제약 전수 확인 | — | 표시명 1~30 · 메모 ≤500 · 제목 1~100 · 카테고리명 1~20 · 이슈 본문 1~1000 · difficulty 1~5 · estimated_minutes > 0 · snooze 1~30 · interval in (30,60) · productivity_weight 0~1 · work_end > work_start · app_settings id = 1 | REQ-GLB-01 |
 
 ## REQ-GLB-02 RLS 소유자 격리·확장 예외  P0
@@ -44,9 +45,9 @@
 
 | TC ID | 유형 | 우선순위 | 선행조건 | 절차 | 기대 UI | 기대 DB / 검증 | 근거 |
 |-------|------|:---:|----------|------|---------|----------------|------|
-| TC-GLB-02-S1 | 보안 | P0 | 마이그레이션 적용 | 전 테이블 rowsecurity 확인 | — | **20개 전량 true · 테이블별 정책 ≥1 · 정책 총수 57**(G-1) | REQ-GLB-02 |
+| TC-GLB-02-S1 | 보안 | P0 | 마이그레이션 적용 | 전 테이블 rowsecurity 확인 | — | **22개 전량 true · 테이블별 정책 ≥1 · 정책 총수 62**(G-1) | REQ-GLB-02 |
 | TC-GLB-02-S2 | 보안 | P0 | M2 세션 | **교차 계정 10항 전수 실행** | 전부 차단 | 1~2항 0행 · 3~4항 거부(WITH CHECK·복합 FK) · 5항 404 · 6항 0행 · 7~9항 정책 부재 거부 · 10항 미인증 0행(G-5) | REQ-GLB-02·REQ-AUTH-06 |
-| TC-GLB-02-S3 | 보안 | P0 | L1·L2·A1 세션 | **교차 팀 T-1~T-33 · T-5b(34항) 전수 실행** | 정의대로 | 2팀 4역할 + 팀 미소속 관리자 픽스처가 요건이다(G-6) | REQ-GLB-02·REQ-TEAM-02 |
+| TC-GLB-02-S3 | 보안 | P0 | L1·L2·A1 세션 | **교차 팀 T-1~T-33 · 파생 8항(T-5b·T-13b·T-19b·T-19c·T-20b·T-20c·T-20d·T-20e) 포함 41항 전수 실행** | 정의대로 | 2팀 4역할 + 팀 미소속 관리자 픽스처가 요건이다(G-6) | REQ-GLB-02·REQ-TEAM-02 |
 | TC-GLB-02-X1 | 엣지 | P0 | — | 확장 정책 목록 확인 | — | 읽기 확장은 **tasks · leaves · notification_settings · daily_work_schedules 4종뿐**이다 | REQ-GLB-02 |
 | TC-GLB-02-S4 | 보안 | P0 | 미인증 세션 | 전 테이블 SELECT | 결과 없음 | **0행 fail-closed** | REQ-GLB-02 |
 
@@ -84,16 +85,17 @@
 | TC-GLB-05-S2 | 보안 | P0 | M1 세션 | task_id를 M2 태스크로 지정 | 선택지에 없다 | 거부 — 복합 FK (user_id, task_id) | REQ-GLB-05 |
 | TC-GLB-05-X2 | 엣지 | P0 | — | 조인 테이블 존재 확인 | — | **N:M 조인 테이블이 없다** — 1:N 관계 2개로 분해했다 | REQ-GLB-05 |
 
-## REQ-GLB-06 배분 분 규약  P0
+## REQ-GLB-06 동시 진행 시간 축 규약  P0
 
-**근거**: 30 ÷ 항목 수 · 저장하지 않는 numeric 파생값 · 합이 항상 30분.
+**근거**: 한 슬롯의 항목이 여럿인 것은 그 30분 동안 여러 업무를 동시에 진행했다는 뜻이며 30분을 쪼개 나누지 않는다 · 시간은 **투입 분**(항목이 놓인 슬롯당 30)과 **점유 분**(기록 슬롯 수 × 30) 두 축이고 병행 정도는 **동시 진행 밀도**(Σ항목 수 ÷ 기록 슬롯 수)로 따로 낸다 · 셋 다 저장하지 않는 파생값 · 투입 분 합을 근로 시간으로 읽는 표면을 만들지 않는다.
 
 | TC ID | 유형 | 우선순위 | 선행조건 | 절차 | 기대 UI | 기대 DB / 검증 | 근거 |
 |-------|------|:---:|----------|------|---------|----------------|------|
-| TC-GLB-06-B1 | 경계 | P0 | 항목 1·2·3·4개 슬롯 | 각각 배분 분 확인 | 30 · 15 · 10 · 7.5 | **정수로 반올림하지 않는다** — 7.5를 8로 올리면 합이 32분이 된다 | REQ-GLB-06 |
-| TC-GLB-06-C1 | 동시성·정합 | P0 | 항목 수가 다른 슬롯 여럿 | 슬롯별 합 확인 | 각 슬롯 합이 정확히 30.0 | 집계 경로 전체를 numeric으로 운반한다 | REQ-GLB-06 |
-| TC-GLB-06-X1 | 엣지 | P0 | — | work_log_entries 스키마 확인 | — | **배분 분 컬럼이 없다** — 저장하면 항목 추가·삭제마다 형제 행을 전부 갱신해야 하고 갱신 누락이 곧 합계 오류가 된다 | REQ-GLB-06 |
-| TC-GLB-06-C2 | 동시성·정합 | P0 | 항목 2개 슬롯 | 카테고리 분포·태스크 투입·업무 집중 비중·타임시트 스냅샷·AI 입력 대조 | **다섯** 소비처가 같은 값 | 하나가 슬롯 30분을 쓰면 하루 합계가 실근무를 넘는다 | REQ-GLB-06 |
+| TC-GLB-06-B1 | 경계 | P0 | 항목 1·2·3·6개 슬롯 | 각 항목의 투입 분과 그 슬롯의 점유 분 확인 | 항목당 투입 분은 **전부 30** · 슬롯 점유 분은 항상 **30** | 항목 수로 나누지 않는다 — 30 ÷ 항목 수로 계산하면 병행한 업무의 소요가 실제보다 짧게 잡히고 공수 정확도가 조기 완료로 위장된다 | REQ-GLB-06 |
+| TC-GLB-06-C1 | 동시성·정합 | P0 | 항목 수가 다른 슬롯 여럿 | 하루치 Σ투입 분 · 점유 분 · 동시 진행 밀도 대조 | Σ투입 분 ≥ 점유 분 · 밀도 = Σ항목 수 ÷ 기록 슬롯 수 | 항목이 하나뿐인 날만 두 값이 같고 병행이 있으면 **투입 합이 점유를 넘는 것이 정상**이다. 두 값을 억지로 맞추려 항목 수로 나누면 규약 위반이다 | REQ-GLB-06 |
+| TC-GLB-06-X1 | 엣지 | P0 | — | work_log_entries · work_logs 스키마 확인 | — | **투입 분·점유 분·동시 진행 밀도 컬럼이 하나도 없다** — 셋 다 조회 시점에 산출한다. 저장하면 항목 추가·삭제마다 형제 행을 갱신해야 하고 갱신 누락이 곧 합계 오류가 된다 | REQ-GLB-06 |
+| TC-GLB-06-C2 | 동시성·정합 | P0 | 항목 2개 슬롯 | 카테고리별 시간·태스크 실투입 시간·타임시트 스냅샷·AI 요약 입력 대조 | **투입 분 소비처 넷**이 같은 값(각 항목 30분) | 넷을 세어 맞춘다. **업무 집중 비중은 여기 들지 않는다** — 시간 가중이 아니라 슬롯 균등 평균이라 축이 다르다 | REQ-GLB-06·REQ-EFF-01 |
+| TC-GLB-06-X2 | 엣지 | P0 | 병행 기록이 있는 날 | 투입 분 합을 근로 시간·정산 근거로 쓰는 표면 검색 | 두 값이 라벨로 구분된다 | **0건** — 정산 근거·총 기록 시간·기록률·공수 소화율 분모는 전부 점유 분을 쓴다. 카테고리 도넛처럼 둘을 함께 보이는 화면은 무엇이 투입이고 무엇이 점유인지 라벨로 밝힌다 | REQ-GLB-06 |
 
 ## REQ-GLB-07 팀 열람 definer 집계 전용  P0
 
@@ -105,7 +107,7 @@
 | TC-GLB-07-S2 | 보안 | P0 | L1·A1 세션 | 두 테이블 직접 SELECT | 결과 없음 | **0행**(T-1~T-4) — 에러가 아니라 빈 결과다 | REQ-GLB-07 |
 | TC-GLB-07-S3 | 보안 | P0 | L1 세션 | team_overview·member_summary·member_task_entries 반환 확인 | — | **넷 모두 memo 컬럼·키가 없다**(G-2 ② — my_access_history 포함 4종) | REQ-GLB-07 |
 | TC-GLB-07-S4 | 보안 | P0 | A1 세션 | timesheets.data 키 확인 | — | **memo 키가 없다**(G-2 ③) | REQ-GLB-07 |
-| TC-GLB-07-S5 | 보안 | P0 | L1 세션 | 타인 태스크의 member_task_entries 반환과 본인 경로 반환 대조 | — | **memo 하나만 다르다**(G-2 ⑤) — 6컬럼(day · logged_at · category_id · category_name · color · allocated_minutes) | REQ-GLB-07 |
+| TC-GLB-07-S5 | 보안 | P0 | L1 세션 | 타인 태스크의 member_task_entries 반환과 본인 경로 반환 대조 | — | **memo 하나만 다르다**(G-2 ⑤) — 6컬럼(day · logged_at · category_id · category_name · color · engaged_minutes) | REQ-GLB-07 |
 | TC-GLB-07-C1 | 동시성·정합 | P0 | L1 세션 | 팀 집계 호출 전후 team_access_logs 대조 | — | 규정 수만큼 증가(열람자 = 대상이면 미기록) | REQ-GLB-07·REQ-TEAM-09 |
 
 ## REQ-GLB-08 하이브리드 admin 전역 판정  P0
@@ -212,18 +214,18 @@
 | TC-GLB-17-S1 | 보안 | P0 | M2 세션 | M1 자원에 UPDATE·DELETE | 오류 안내 | **common.not_found(404)** — 403을 주면 자원 존재가 노출된다 | REQ-GLB-17 |
 | TC-GLB-17-E1 | 오류 | P0 | 미인증 | 보호 자원 요청 | 오류 응답 | **401**(인증되지 않음) | REQ-GLB-17 |
 | TC-GLB-17-E2 | 오류 | P0 | 인증됐으나 권한 없음 | 관리 자원 요청 | 오류 응답 | **403** — 401과 구분된다 | REQ-GLB-17 |
-| TC-GLB-17-X1 | 엣지 | P0 | — | 에러 코드 형식 전수 확인 | — | **64종 · 13 네임스페이스**가 {domain}.{snake_case} 형식을 따른다 | REQ-GLB-17 |
+| TC-GLB-17-X1 | 엣지 | P0 | — | 에러 코드 형식 전수 확인 | — | **72종 · 13 네임스페이스**가 {domain}.{snake_case} 형식을 따른다 | REQ-GLB-17 |
 | TC-GLB-17-S2 | 보안 | P0 | 임의 오류 | 화면 문안 확인 | 코드가 노출되지 않는다 | 코드는 로그에만 남는다 | REQ-GLB-17·REQ-CMN-09 |
 
 ## REQ-GLB-18 단위 규약  P0
 
-**근거**: 저장 기간값은 integer 분 · 예외는 배분 분(numeric 파생값) 하나.
+**근거**: 저장 기간값은 integer 분 · **기간값에 numeric 예외를 두지 않는다** · 파생 시간값인 투입 분·점유 분도 30의 배수라 정수 분이며 numeric인 것은 비율·계수뿐이다.
 
 | TC ID | 유형 | 우선순위 | 선행조건 | 절차 | 기대 UI | 기대 DB / 검증 | 근거 |
 |-------|------|:---:|----------|------|---------|----------------|------|
 | TC-GLB-18-X1 | 엣지 | P0 | — | 기간값 컬럼 타입 확인 | — | estimated_minutes · base_work_minutes · break_minutes 등이 **integer 분** | REQ-GLB-18 |
-| TC-GLB-18-B1 | 경계 | P0 | 항목 4개 슬롯 | 배분 분 확인 | 7.5 | **numeric 예외**이며 어디에도 저장하지 않는다 | REQ-GLB-18·REQ-GLB-06 |
-| TC-GLB-18-C1 | 동시성·정합 | P0 | 임의 슬롯 | 배분 분 합 확인 | 정확히 30.0 | 정수 저장 규약과 충돌하지 않는다(파생값) | REQ-GLB-18 |
+| TC-GLB-18-B1 | 경계 | P0 | 항목 6개 슬롯(상한) | 투입 분·점유 분의 값과 타입 확인 | 항목당 30 · 점유 30 | **둘 다 integer이며 numeric 예외가 없다** — 항목 수와 무관하게 30의 배수라 소수점이 생길 자리가 없다 | REQ-GLB-18·REQ-GLB-06 |
+| TC-GLB-18-C1 | 동시성·정합 | P0 | 임의 슬롯 | 집계 경로 전수의 시간값 반환 타입 확인 | — | stats_category_minutes의 total_minutes·occupied_minutes · stats_task_minutes의 total_minutes · member_task_entries의 engaged_minutes · week_grid entries의 engaged_minutes가 **전부 integer**다. numeric으로 선언된 것은 비율·계수뿐이며 — 동시 진행 밀도 · 효율 성분 · 생산성 가중치 · 효율 점수 — 이들은 기간값이 아니다 | REQ-GLB-18·REQ-GLB-06 |
 
 ## REQ-GLB-19 판정 강제 위치  P0
 
@@ -250,7 +252,7 @@
 |-------|------|:---:|----------|------|---------|----------------|------|
 | TC-GLB-20-N1 | 정상 | P0 | — | 마이그레이션 형상 확인 | — | **26개** · NNNN_{name}.sql 4자리 번호 | REQ-GLB-20·REQ-TEC-01 |
 | TC-GLB-20-S1 | 보안 | P0 | 빌드 산출물 | 시크릿 문자열 검사 | — | service role·LLM·SMTP **0건**(AC-10 · G-10) | REQ-GLB-20 |
-| TC-GLB-20-X1 | 엣지 | P0 | — | Storage 버킷 확인 | — | **avatars 1종**이며 경로 규약 {user_id}/{filename} | REQ-GLB-20·REQ-TEC-07 |
+| TC-GLB-20-X1 | 엣지 | P0 | — | Storage 버킷 확인 | — | **avatars · task-files 2종**이며 경로 규약은 각각 {user_id}/{filename} · {task_id}/{uuid}_{file_name}. task-files는 비공개다 | REQ-GLB-20·REQ-TEC-07 |
 
 ---
 
@@ -329,7 +331,7 @@
 |-------|------|:---:|----------|------|---------|----------------|------|
 | TC-TEC-01-N1 | 정상 | P0 | 클린 DB | **26개 순차 적용** | — | **무오류 완료**(AC-11) | REQ-TEC-01 |
 | TC-TEC-01-X1 | 엣지 | P0 | — | 파일명 규약 확인 | — | NNNN_{name}.sql **4자리 번호** · 결번 없음 | REQ-TEC-01 |
-| TC-TEC-01-N2 | 정상 | P0 | 적용 후 | 형상 확인 | — | 테이블 20 + auth.users · enum 10 · 정책 57 · 트리거 함수 12 · definer 16 | REQ-TEC-01 |
+| TC-TEC-01-N2 | 정상 | P0 | 적용 후 | 형상 확인 | — | 테이블 22 + auth.users · enum 10 · 정책 62 · 트리거 함수 12 · definer 16 | REQ-TEC-01 |
 | TC-TEC-01-C1 | 동시성·정합 | P0 | 마이그레이션 적용 후 상태 | 재적용 | 무오류 | 멱등하거나 이미 적용됨으로 처리된다 | REQ-TEC-01 |
 
 ## REQ-TEC-02 Vercel 배포 파이프라인  P0
@@ -384,7 +386,7 @@
 
 | TC ID | 유형 | 우선순위 | 선행조건 | 절차 | 기대 UI | 기대 DB / 검증 | 근거 |
 |-------|------|:---:|----------|------|---------|----------------|------|
-| TC-TEC-07-N1 | 정상 | P1 | — | 버킷 목록 확인 | — | **avatars 1종** | REQ-TEC-07 |
+| TC-TEC-07-N1 | 정상 | P1 | — | 버킷 목록 확인 | — | **avatars · task-files 2종**. task-files는 public = false이며 file_size_limit 10MB · allowed_mime_types가 설정돼 있다 | REQ-TEC-07 |
 | TC-TEC-07-S1 | 보안 | P0 | — | 버킷 정책 확인 | — | 읽기는 인증 사용자 전원 · 쓰기·삭제는 **경로 첫 세그먼트가 auth.uid()와 일치하는 본인 또는 관리자** | REQ-TEC-07·REQ-SET-02 |
 | TC-TEC-07-S2 | 보안 | P0 | — | 정책 없는 공개 버킷 검색 | — | **0건** — 정책 없이 만든 버킷은 곧 노출이다 | REQ-TEC-07 |
 | TC-TEC-07-X1 | 엣지 | P1 | — | 버킷 생성 절차 확인 | — | 수동 생성이 아니라 형상 관리로 재현 가능하다 | REQ-TEC-07 |
@@ -410,7 +412,7 @@
 | REQ-GLB-03 | 시각 UTC 저장·불변 | P0 | TC-GLB-03-Z1~Z3(4) | Z·B |
 | REQ-GLB-04 | 30분 슬롯 불변식 | P0 | TC-GLB-04-B1~S1(4) | B·C·S |
 | REQ-GLB-05 | 슬롯 다중 기록 구조 | P0 | TC-GLB-05-N1~X2(5) | N·X·S |
-| REQ-GLB-06 | 배분 분 규약 | P0 | TC-GLB-06-B1~C2(4) | B·C·X |
+| REQ-GLB-06 | 동시 진행 시간 축 규약 | P0 | TC-GLB-06-B1~X2(5) | B·C·X |
 | REQ-GLB-07 | 팀 열람 definer 집계 전용 | P0 | TC-GLB-07-S1~C1(6) | S·C |
 | REQ-GLB-08 | 하이브리드 admin 전역 판정 | P0 | TC-GLB-08-S1~X3(6) | S·N·X |
 | REQ-GLB-09 | LLM 서버 경유·키 비노출 | P0 | TC-GLB-09-S1~S3(3) | S |
@@ -442,17 +444,17 @@
 | REQ-TEC-08 | 초기 시드 | P1 | TC-TEC-08-N1~X2(4) | N·C·X |
 
 - **REQ 35/35 매핑 · 누락 0** — REQ-GLB-01~20 · REQ-NFR-01~07 · REQ-TEC-01~08 전수가 H2로 등장한다.
-- TC 정의 수 **150**.
-- **상위 게이트 전개**: **G-1**(TC-GLB-02-S1 · TC-GLB-19-S3·S4·S5 — RLS 미활성 0 · 정책 57 · definer 16 · private anon 권한 0 · 코어 execute 0 · 래퍼 인자 2개) · **G-2 ①**(TC-GLB-07-S1) · **G-2 ②③⑤**(TC-GLB-07-S3·S4·S5) · **G-2 ④**(TC-GLB-19-S4·S5) · **G-5**(TC-GLB-02-S2) · **G-6**(TC-GLB-02-S3) · **G-9**(TC-GLB-14-C1) · **G-10**(TC-GLB-09-S1 · TC-GLB-10-S1 · TC-TEC-05-S1) · **G-4**(TC-GLB-10-S3).
+- TC 정의 수 **151**.
+- **상위 게이트 전개**: **G-1**(TC-GLB-02-S1 · TC-GLB-19-S3·S4·S5 — RLS 미활성 0 · 정책 62 · definer 16 · private anon 권한 0 · 코어 execute 0 · 래퍼 인자 2개) · **G-2 ①**(TC-GLB-07-S1) · **G-2 ②③⑤**(TC-GLB-07-S3·S4·S5) · **G-2 ④**(TC-GLB-19-S4·S5) · **G-5**(TC-GLB-02-S2) · **G-6**(TC-GLB-02-S3) · **G-9**(TC-GLB-14-C1) · **G-10**(TC-GLB-09-S1 · TC-GLB-10-S1 · TC-TEC-05-S1) · **G-4**(TC-GLB-10-S3).
 - **AC 연결**: **AC-09**(TC-GLB-02-S2·S3 — 타 계정·타 팀 조회 불가 + 팀장 계정으로도 메모 도달 경로 없음) · **AC-10**(TC-TEC-05-S1) · **AC-11**(TC-TEC-01-N1 · TC-TEC-06-N1) · AC-03(TC-GLB-04-C1) · AC-04(TC-GLB-03-Z1).
 - **금지 6항 전수**: 클라이언트 LLM 키(TC-GLB-09-S1) · service role 키(TC-GLB-10-S1) · RLS 비활성 개발(TC-GLB-11-S1·S2) · JSON.parse 파싱(TC-GLB-12-S1) · 모델명 하드코딩(TC-GLB-13-S1) · 상한 없는 LLM(TC-GLB-14-C1·S1).
-- **에러 코드 형식 규약**: TC-GLB-17-X1이 64종 · 13 네임스페이스의 {domain}.{snake_case} + HTTP 상태 형식을 전수 확인하고, 개별 코드의 발생 경로는 각 도메인 파일이 담당한다. cron 3종은 TC-TEC-04-E1·E2·E3이 전수 커버한다.
+- **에러 코드 형식 규약**: TC-GLB-17-X1이 72종 · 13 네임스페이스의 {domain}.{snake_case} + HTTP 상태 형식을 전수 확인하고, 개별 코드의 발생 경로는 각 도메인 파일이 담당한다. cron 3종은 TC-TEC-04-E1·E2·E3이 전수 커버한다.
 - **잔여 위험 연결**: R-8(TC-TEC-04-X3 — 크론 시크릿 단일 공용) · R-14(TC-GLB-08-X3 — is_my_member 단일 지점).
 
 ## 관련 문서
 
-- 검증 게이트 정본(G-1~G-11) → [../10_security/06_threat_model.md](../10_security/06_threat_model.md)
-- 교차 계정 10항 · 교차 팀 T-1~T-33 · T-5b(34항) → [../10_security/02_rls_owner_isolation.md](../10_security/02_rls_owner_isolation.md)
+- 검증 게이트 정본(G-1~G-15) → [../10_security/06_threat_model.md](../10_security/06_threat_model.md)
+- 교차 계정 10항 · 교차 팀 T-1~T-33 · 파생 8항(T-5b·T-13b·T-19b·T-19c·T-20b·T-20c·T-20d·T-20e) 포함 41항 → [../10_security/02_rls_owner_isolation.md](../10_security/02_rls_owner_isolation.md)
 - 팀 열람 경계 실행 케이스 → [22_tc_team.md](./22_tc_team.md)
 - 효율 함수 3계층 실행 케이스 → [17_tc_efficiency.md](./17_tc_efficiency.md)
 - 검증 SQL(DATA-*) → [02_backend_testing.md](./02_backend_testing.md)

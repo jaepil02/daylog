@@ -3,6 +3,7 @@
 > **대상**: 휴가 등록·취소(set_leave · delete_leave), 본인·팀원 휴가 조회, 공휴일 조회, 효율 분모의 휴가·공휴일 제외 축
 > **작성일**: 2026-07-25
 > **원천**: [../02_features/03_worklog.md](../02_features/03_worklog.md)(F-LOG-14·15) · [../02_features/05_weekly.md](../02_features/05_weekly.md)(F-WEEK-04) · [../02_features/14_team.md](../02_features/14_team.md)(F-TEAM-07) · [../05_database/11_calendar.md](../05_database/11_calendar.md) · [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md)(set_leave · delete_leave · 분모 window 정본)
+> **개정일**: 2026-07-26 — 효율 산식 v4 반영. 분모 소비처 표기를 5축에서 **6축**으로 고쳤다(D-17)
 
 휴가와 공휴일은 성격이 다른 두 자원이다. **휴가(leaves)** 는 사용자 입력이며 일 단위 행 모델이고 **승인 절차가 없는 통보 방식**이다. **공휴일(holidays)** 은 소유자가 없는 전역 lookup이며 **사용자 세션 쓰기 정책 자체를 두지 않는다** — 기록 경로는 service role 크론 하나뿐이다([11_cron_jobs.md](./11_cron_jobs.md)).
 
@@ -127,7 +128,7 @@ delete_leave(p_from date, p_to date) RETURNS integer   -- 삭제된 행 수
 
 | 소비처 | 참조 문서 |
 |--------|----------|
-| 효율 5축 분모 | [08_efficiency.md](./08_efficiency.md) |
+| 효율 6축 분모 | [08_efficiency.md](./08_efficiency.md) |
 | 대시보드 기록률 | [05_dashboard_stats.md](./05_dashboard_stats.md) |
 | 주간 히트맵 표기 | [04_worklog.md](./04_worklog.md) |
 | 빠른 기록 질의 제외 | [04_worklog.md](./04_worklog.md) |

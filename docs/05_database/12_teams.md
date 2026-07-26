@@ -203,4 +203,3 @@ erDiagram
 - 제약·복합 PK·인덱스 → [07_constraints_integrity.md](./07_constraints_integrity.md)
 - 타임시트(admin 확정 산출물) → [13_timesheets.md](./13_timesheets.md)
 - 조직 시드(최초 팀·최초 admin) → [10_migrations_seed.md](./10_migrations_seed.md)
-</content>

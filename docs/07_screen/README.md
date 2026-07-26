@@ -2,7 +2,8 @@
 
 > **대상**: DayLog 22개 화면 명세 인벤토리 — 화면코드·라우트·역할별 접근·우선순위·도메인 파일 목차
 > **작성일**: 2026-07-25
-> **원천**: 설계 문서군 작업 계약(.omc/handoffs/design_contract.md) 4절 화면 인벤토리 22본 · [../02_features](../02_features/README.md)(147기능) · [../../0724_meet.md](../../0724_meet.md)(미팅 요구 13항)
+> **개정일**: 2026-07-26 — 태스크 생성·삭제 권한을 팀장·관리자로 축소, 태스크 댓글·첨부파일 화면 내 요소 신설(화면 내 요소 8종 → 10종, 기능 150개)
+> **원천**: 설계 문서군 작업 계약(.omc/handoffs/design_contract.md) 4절 화면 인벤토리 22본 · [../02_features](../02_features/README.md)(150기능) · [../../0724_meet.md](../../0724_meet.md)(미팅 요구 13항) · .omc/handoffs/rbac_task_creation_change.md(9절 화면 변경 — 태스크 생성 권한 축소 + 협업 표면 신설)
 
 DayLog는 단일 Next.js 16.2 웹 앱이다. 화면 코드는 앱 접두사 없이 {도메인}-{의미} 형식으로 적고 **22본으로 고정**한다. 화면 코드 전용 접두사로 ADMIN을 쓰며 이는 기능 접두사가 아니다. 모달·다이얼로그·드로어·오버레이 섹션은 화면 코드 없는 화면 내 요소이고 정본은 [01_standards.md](./01_standards.md) §1-5다. 메일 리포트는 SET-MAIN 내 섹션이며 별도 화면 코드를 두지 않는다.
 
@@ -19,8 +20,8 @@ DayLog는 단일 Next.js 16.2 웹 앱이다. 화면 코드는 앱 접두사 없�
 | LOG-DAY | 일간 타임테이블 | /timetable | 차단→/login | 허용 | 허용 | 허용 | P0 |
 | WEEK-HEATMAP | 주간 타임테이블 | /timetable/week | 차단→/login | 허용 | 허용 | 허용 | P0 |
 | QUICK-MODAL | 빠른 기록(전역 오버레이) | (전역 오버레이) | 차단 | 허용 | 허용 | 허용 | P0 |
-| BOARD-KANBAN | 칸반보드 | /board | 차단→/login | 허용 | 허용 | 허용 | P0 |
-| BOARD-TODO | 할 일 | /board/todo | 차단→/login | 허용 | 허용 | 허용 | P1 |
+| BOARD-KANBAN | 칸반보드 | /board | 차단→/login | 허용(읽기·상태 전이) | 허용 | 허용 | P0 |
+| BOARD-TODO | 할 일 | /board/todo | 차단→/login | 허용(읽기·상태 전이) | 허용 | 허용 | P1 |
 | BOARD-GANTT | 간트 차트 | /board/gantt | 차단→/login | 허용(읽기) | 허용(기간 편집) | 허용 | P1 |
 | BOARD-WBS | WBS 트리 | /board/wbs | 차단→/login | 허용(읽기) | 허용(인라인 편집) | 허용 | P1 |
 | TASK-DETAIL | 태스크 상세 | /board/[id] | 차단→/login | 허용(본인·가시) | 허용(리딩 팀) | 허용(전사) | P0 |
@@ -33,6 +34,7 @@ DayLog는 단일 Next.js 16.2 웹 앱이다. 화면 코드는 앱 접두사 없�
 | ADMIN-TEAMS | 팀 관리(전사) | /admin/teams | 차단→/login | 차단→403 | 차단→403 | 허용 | P0 |
 | SET-MAIN | 설정 | /settings | 차단→/login | 허용 | 허용 | 허용(+회사 정책) | P0 |
 
+- **BOARD-KANBAN·BOARD-TODO의 팀원 허용은 읽기·상태 전이로 한정된다** — 생성·삭제는 팀장·관리자 전용이다(결정0726). BOARD-GANTT·BOARD-WBS는 종전대로 팀원 읽기 전용이며 변경이 없다.
 - **비인증 허용은 4본**이다 — AUTH-LOGIN · AUTH-INVITE · AUTH-FORGOT · AUTH-RESET. 나머지 18본은 인증 전용이며 미인증 루트(/) 접근은 /login으로 보낸다. 자기 회원가입 경로는 두지 않는다.
 - **차단→/login**은 미인증이라 인증 경계가 되돌리는 경우, **차단→403**은 인증은 됐으나 역할이 부족한 경우다. 판정 규약은 [01_standards.md](./01_standards.md) §1-2다.
 - **관리자 단독 라우트는 3본**이다 — TEAM-TIMESHEET · ADMIN-USERS · ADMIN-TEAMS. 본인 타임시트 확정본 열람은 별도 화면이 아니라 SET-MAIN 내 내 타임시트 섹션이 담당한다.
@@ -62,7 +64,9 @@ DayLog는 단일 Next.js 16.2 웹 앱이다. 화면 코드는 앱 접두사 없�
 
 ## 화면 코드 없는 화면 내 요소
 
-기록 작성·수정 모달 · 휴가 등록 다이얼로그 · 근무시간 설정 다이얼로그 · 태스크 생성 모달 · 이슈 스레드 섹션 · 태스크 이력 섹션 · 상단 네비 2depth 드롭다운 · 모바일 드로어 · SET-MAIN 내 메일 리포트·내 타임시트·열람 이력 섹션.
+기록 작성·수정 모달 · 휴가 등록 다이얼로그 · 근무시간 설정 다이얼로그 · 태스크 생성 모달 · 이슈 스레드 섹션 · **태스크 댓글 섹션 · 첨부파일 섹션** · 태스크 이력 섹션 · 상단 네비 2depth 드롭다운 · 모바일 드로어 **10종**이다(정본 [01_standards.md](./01_standards.md) §1-5).
+
+SET-MAIN 내 메일 리포트·내 타임시트·열람 이력은 **화면 내 섹션이지 위 10종에 들지 않는다** — 위 목록은 여러 화면에 걸쳐 재사용되는 공통 요소이고, 이 셋은 SET-MAIN 한 화면의 구성 섹션이다. 두 축을 한 목록에 섞으면 개수가 갈린다.
 
 정본은 [01_standards.md](./01_standards.md) §1-5이고 블록 템플릿은 §2-2다. QUICK-MODAL은 전역 오버레이지만 독립 기능군(F-QUICK-01~09)을 담아 화면 코드를 갖는 예외다.
 
@@ -89,10 +93,11 @@ DayLog는 단일 Next.js 16.2 웹 앱이다. 화면 코드는 앱 접두사 없�
 | 항목 | 기준 |
 |------|------|
 | 화면 | 22본 + 메일 리포트는 SET-MAIN 내 섹션(화면 코드 없음) |
-| 기능 | 147개 — AUTH 12 · ONB 4 · DASH 6 · LOG 17 · QUICK 9 · WEEK 5 · BOARD 17 · TASK 6 · AI 11 · EFF 11 · SET 11 · MAIL 9 · CMN 11 · TEAM 18 / P0 62 · P1 67 · P2 18 (정본 [../02_features/README.md](../02_features/README.md)) |
+| 화면 내 요소 | 10종(8종 → 10종) — 태스크 댓글 섹션 · 첨부파일 섹션 신설(결정0726) |
+| 기능 | 150개 — AUTH 12 · ONB 4 · DASH 6 · LOG 17 · QUICK 9 · WEEK 5 · BOARD 17 · TASK 9 · AI 11 · EFF 11 · SET 11 · MAIL 9 · CMN 11 · TEAM 18 / P0 62 · P1 70 · P2 18 (정본 [../02_features/README.md](../02_features/README.md)) |
 | 문서 도메인 | 12개 |
 | 기능 접두사 | 14종 + 화면 코드 전용 접두사 ADMIN |
-| 테이블 | 20개 + Supabase 관리 auth.users + Storage 버킷 1종(avatars) |
+| 테이블 | 22개 + Supabase 관리 auth.users + Storage 버킷 2종(avatars · task-files) |
 | enum | 10종 |
 | 역할 | 3단계 — 관리자(ADMIN) ⊃ 팀장(LEADER) ⊃ 팀원(MEMBER) |
 | 뷰포트 | 4종 — 1920×1080 · 1440 이상 · 768 경계 · 390×844(최소 지원 375px) |

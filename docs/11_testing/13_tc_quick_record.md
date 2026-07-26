@@ -2,6 +2,7 @@
 
 > **대상**: DayLog 빠른 기록 도메인 — 기능 9개(F-QUICK-01~09) · 요구사항 12개(REQ-QUICK-01~12)의 전수 케이스
 > **작성일**: 2026-07-25
+> **개정일**: 2026-07-26 — 배분 분 폐기(동시 진행 전환). 다중 항목 저장의 기대값을 항목당 30분 투입 분으로 뒤집고 슬롯 항목 상한 기본값을 6으로 갱신했다(D-17)
 > **원천**: [../02_features/04_quick_record.md](../02_features/04_quick_record.md) · [../03_requirements/05_quick_record.md](../03_requirements/05_quick_record.md) · [../05_database/03_work_logs.md](../05_database/03_work_logs.md) · [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md) · [../06_api/04_worklog.md](../06_api/04_worklog.md) · [../07_screen/06_quick_record.md](../07_screen/06_quick_record.md) · [01_test_strategy.md](./01_test_strategy.md)
 
 30분 경계마다 전역 오버레이로 직전 슬롯을 묻는 입력 루프다. 검증의 핵심은 **"무엇이 DB에 남고 무엇이 남지 않는가"** 다 — 저장은 슬롯 + 항목 행을, 건너뛰기는 skipped 행 하나를 남기고, **스누즈는 아무것도 남기지 않는다**. 셋의 화면 결과는 "모달이 닫힌다"로 동일하므로 화면만 보면 구별되지 않는다. 또 하나의 축은 **경계 판정 방식**이다 — 장시간 setTimeout에 의존하면 비활성 탭에서 타이머가 지연·병합돼 경계를 통째로 건너뛰는데, 이것도 화면에서는 "알림이 안 왔다"로만 보인다.
@@ -21,7 +22,7 @@
 | 알림 권한 | 브라우저 알림 권한 허용 상태 1회 · 거부 상태 1회 |
 | 메모 제안 | 최근·빈출 메모가 산출되도록 과거 기록 다수 |
 
-> 구현 착수 전이므로 전 케이스의 공통 전제는 마이그레이션 26개 적용 + 애플리케이션 구동이다. 경계 케이스는 시각을 경계 직후로 이동시켜 재현한다.
+> 구현 착수 전이므로 전 케이스의 공통 전제는 마이그레이션 27개 적용 + 애플리케이션 구동이다. 경계 케이스는 시각을 경계 직후로 이동시켜 재현한다.
 
 ---
 
@@ -43,7 +44,7 @@
 
 ## F-QUICK-02 빠른 기록 모달  P0
 
-**근거 REQ**: REQ-QUICK-02(전역 오버레이로 직전 슬롯 입력창 · 어느 화면에서든 같은 오버레이 · 현재 작업 상태 유지 · **화면 코드 없는 전역 레이어이며 모달 위에 모달을 얹지 않는다**) · REQ-QUICK-03(항목 추가로 다중 항목 입력 · 상한·건너뜀 가드·배분 분 규약이 타임테이블과 동일 · **같은 upsert_work_log RPC**)
+**근거 REQ**: REQ-QUICK-02(전역 오버레이로 직전 슬롯 입력창 · 어느 화면에서든 같은 오버레이 · 현재 작업 상태 유지 · **화면 코드 없는 전역 레이어이며 모달 위에 모달을 얹지 않는다**) · REQ-QUICK-03(항목 추가로 다중 항목 입력 · 상한·건너뜀 가드·**동시 진행 시간 축 규약**이 타임테이블과 동일 · **같은 upsert_work_log RPC**)
 
 | TC ID | 유형 | 우선순위 | 선행조건 | 절차 | 기대 UI | 기대 DB / 검증 | 근거 |
 |-------|------|:---:|----------|------|---------|----------------|------|
@@ -51,8 +52,8 @@
 | TC-QUICK-02-S1 | 보안 | P0 | 모달·다이얼로그가 열린 상태 | 경계 도달 | **모달 위에 오버레이가 얹히지 않는다** | 동시 오버레이 레이어 수가 항상 1이다(미팅 요구 8) | REQ-QUICK-02·REQ-CMN-06 |
 | TC-QUICK-02-N2 | 정상 | P0 | 오버레이 표시 | 항목 2개 입력 후 저장 | 저장 완료 | work_logs 1행 + work_log_entries 2행 — **타임테이블과 같은 결과** | REQ-QUICK-03 |
 | TC-QUICK-02-C1 | 동시성·정합 | P0 | 위와 동일 | 같은 슬롯을 타임테이블에서도 저장 | 마지막 결과 표시 | 두 경로가 **같은 upsert_work_log RPC**를 쓰므로 결과가 동일하다 · work_logs 정확히 1행 | REQ-QUICK-03·REQ-LOG-11 |
-| TC-QUICK-02-B1 | 경계 | P1 | max_entries_per_slot 4 | 항목 4개 저장 / 5개 시도 | 성공 / 오류 | log.entry_limit_exceeded(422) — **work_log_entries_limit_guard 트리거**가 강제한다(화면 검증은 보조) | REQ-QUICK-03·REQ-LOG-07 |
-| TC-QUICK-02-B2 | 경계 | P0 | 항목 4개 저장 | 배분 분 확인 | 각 7.5분 | 합이 정확히 30.0 — **정수로 반올림하지 않는다** | REQ-QUICK-03·REQ-LOG-09 |
+| TC-QUICK-02-B1 | 경계 | P1 | max_entries_per_slot 6 | 항목 6개 저장 / 7개 시도 | 성공 / 오류 | log.entry_limit_exceeded(422) — **work_log_entries_limit_guard 트리거**가 강제한다(화면 검증은 보조) | REQ-QUICK-03·REQ-LOG-07 |
+| TC-QUICK-02-B2 | 경계 | P0 | 항목 6개 저장 | 투입 분·점유 분·동시 진행 밀도 확인 | **항목당 30분** · 슬롯 점유 30분 · 밀도 6.0 | 타임테이블 경로와 같은 값이 나온다 — 두 경로가 같은 RPC를 쓰므로 한쪽만 항목 수로 나누면 같은 슬롯이 화면마다 다른 시간을 보인다 | REQ-QUICK-03·REQ-LOG-09·REQ-GLB-06 |
 | TC-QUICK-02-E1 | 오류 | P1 | 보관 카테고리 | 그 카테고리로 저장 | 오류 통지 | log.category_archived(422) | REQ-QUICK-03·REQ-LOG-03 |
 | TC-QUICK-02-E2 | 오류 | P1 | 같은 태스크를 두 항목에 연결 | 저장 | 오류 통지 | log.duplicate_task_entry(409) | REQ-QUICK-03·REQ-LOG-08 |
 | TC-QUICK-02-X1 | 엣지 | P1 | — | 화면 코드 확인 | 독립 화면 코드가 없다 | QUICK-MODAL은 전역 오버레이이며 라우트를 갖지 않는다 | REQ-QUICK-02 |

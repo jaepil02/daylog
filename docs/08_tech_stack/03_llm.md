@@ -2,7 +2,7 @@
 
 > **대상**: DayLog(데이로그) — Vercel AI SDK · @ai-sdk/google · generateObject · Zod
 > **작성일**: 2026-07-25
-> **원천**: 확정 의사결정 15건([../01_overview/06_design_decisions.md](../01_overview/06_design_decisions.md)) · [../../feature-list.md](../../feature-list.md) 6장(AI 업무 요약)·13장(공통 요건) · [../02_features/07_ai_summary.md](../02_features/07_ai_summary.md)
+> **원천**: 확정 의사결정 18건([../01_overview/06_design_decisions.md](../01_overview/06_design_decisions.md)) · [../../feature-list.md](../../feature-list.md) 6장(AI 업무 요약)·13장(공통 요건) · [../02_features/07_ai_summary.md](../02_features/07_ai_summary.md)
 
 AI 업무 요약이 쓰는 LLM 계층의 구성과 금지 사항을 정한다. 파이프라인 아키텍처는 [../04_architecture](../04_architecture/README.md), 라우트 명세는 [../06_api](../06_api/README.md)가 담당한다.
 

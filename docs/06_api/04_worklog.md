@@ -3,10 +3,11 @@
 > **대상**: LOG·QUICK·WEEK 도메인 — 슬롯 조회, upsert_work_log, copy_previous_slot, 주간 week_grid 단일 조회, 미기록 슬롯 판정
 > **작성일**: 2026-07-25
 > **원천**: [../02_features/03_worklog.md](../02_features/03_worklog.md)(F-LOG-01~13) · [../02_features/04_quick_record.md](../02_features/04_quick_record.md)(F-QUICK-01~09) · [../02_features/05_weekly.md](../02_features/05_weekly.md)(F-WEEK-01~05) · [../05_database/03_work_logs.md](../05_database/03_work_logs.md) · [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md)(upsert_work_log · copy_previous_slot · week_grid) · [../../0724_meet.md](../../0724_meet.md)(1번 한 타임 다중 태스크)
+> **개정일**: 2026-07-26 — 배분 분 폐기(동시 진행 전환). 배분 분 규약을 **시간 축 규약**(투입 분·점유 분·동시 진행 밀도)으로 교체하고 entries의 allocated_minutes를 engaged_minutes(integer 상수 30)로, 슬롯 항목 상한 기본값을 4에서 **6**으로 고쳤다(D-17)
 
 업무 기록은 **work_logs(슬롯당 1행) 1:N work_log_entries N:1 tasks** 구조다. 슬롯 원장과 항목이 두 테이블로 나뉘어 있으므로 저장과 조회 양쪽에 원자성·단일 조회 계약이 걸린다.
 
-**저장은 upsert_work_log RPC 1회가 유일한 정상 경로다.** 슬롯(work_logs)과 항목(work_log_entries 전량)을 한 트랜잭션에서 교체하며, **클라이언트가 슬롯 write와 항목 write를 나눠 부르는 표면을 두지 않는다** — 나누면 각 호출이 개별 트랜잭션이라 교체 도중의 중간 상태에서 항목 상한 가드가 걸리고, 그 시점에 다른 조회가 배분 분을 잘못된 값으로 읽는다.
+**저장은 upsert_work_log RPC 1회가 유일한 정상 경로다.** 슬롯(work_logs)과 항목(work_log_entries 전량)을 한 트랜잭션에서 교체하며, **클라이언트가 슬롯 write와 항목 write를 나눠 부르는 표면을 두지 않는다** — 나누면 각 호출이 개별 트랜잭션이라 교체 도중의 중간 상태에서 항목 상한 가드가 걸리고, 그 시점에 다른 조회가 슬롯의 항목 구성을 중간 상태로 읽는다.
 
 **조회는 일간이 원본 행, 주간이 week_grid 단일 조회다.** 주간을 슬롯 목록 + 항목 재조회로 구성하면 N+1이 슬롯 수만큼(주 5일 × 16슬롯 = 80회) 발생한다.
 
@@ -16,8 +17,9 @@
 |------|------|
 | 슬롯 시각 | logged_at은 UTC 30분 그리드(분 ∈ {0, 30} · 초 0). 클라이언트는 사용자 시간대의 슬롯을 UTC로 환산해 보낸다 |
 | 날짜 경계 | 사용자 시간대 date 경계를 **먼저 UTC 절대 시각으로 환산**한 뒤 범위 술어로 조회한다. 컬럼에 시간대 변환을 씌우지 않는다(인덱스 사용·판정 결정성) |
-| **배분 분** | 한 슬롯의 항목 각각에 30 ÷ (그 슬롯의 항목 수) 분을 배분한다(30 · 15 · 10 · 7.5). 카테고리 분포·태스크 실투입 시간·업무 집중 비중·타임시트 스냅샷·AI 요약 입력 **다섯 소비처**가 전부 이 값을 쓰며 합이 항상 30분이다 |
-| 항목 상한 | app_settings.max_entries_per_slot(기본 4). 강제는 화면 검증이 아니라 BEFORE INSERT 트리거다 |
+| **시간 축** | 한 슬롯에 항목이 여럿인 것은 그 30분 동안 여러 업무를 **동시에 진행**했다는 뜻이며 각 항목이 슬롯의 30분을 온전히 갖는다. **투입 분**(engaged_minutes — 항목이 놓인 슬롯당 30 · 업무별 시간)과 **점유 분**(occupied_minutes — 기록 슬롯 수 × 30 · 사람이 소비한 시간)을 나눠 쓰고 **동시 진행 밀도**(concurrency — Σ항목 수 ÷ 기록 슬롯 수)를 함께 낸다. 셋 다 저장하지 않고 조회 시 산출하며 두 시간 축은 정수 분이다 |
+| 투입 분 소비처 | 카테고리별 시간 · 태스크 실투입 시간 · 타임시트 스냅샷 · AI 요약 입력 **넷**이다. **업무 집중 비중은 여기 들어가지 않는다** — 시간 가중이 아니라 슬롯 균등 평균이라 축이 다르다([../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md)) |
+| 항목 상한 | app_settings.max_entries_per_slot(기본 **6**). 상한의 근거는 시간 배분이 아니라 **화면 한 칸의 렌더 밀도와 현실적인 동시 진행 세션 수**다. 강제는 화면 검증이 아니라 BEFORE INSERT 트리거다 |
 | 건너뜀 | skipped = true는 셋째 상태이며 **항목을 가질 수 없다**. 효율·기록률의 **분자와 분모 양쪽에서 빠진다**(REQ-QUICK-08) — 분자에서만 빼면 건너뛸수록 기록률이 내려가 사용자가 건너뛰기를 피하고 허위 기록을 남긴다 |
 | 카테고리 | 전사 공용 단일 세트. 보관된 카테고리로는 신규 기록을 만들 수 없다(RPC가 검증한다) |
 | 메모 | 500자 이내. **팀장·관리자는 어떤 경로로도 타인 메모를 읽지 못한다**(D-04) — 이 도메인의 전 조회 표면은 본인 데이터만 반환한다 |
@@ -54,12 +56,12 @@
 | 계층 | 조회(브라우저 클라이언트 select) |
 | 쿼리 키 | ['logs', date] |
 | 조건 | logged_at >= (그날 자정의 UTC 환산) AND logged_at < (다음날 자정의 UTC 환산) |
-| 반환 | 슬롯별 { id, logged_at, skipped, entries[] } · entries[] = { id, category_id, category_name, color, task_id, task_title, **memo**, sort_order, allocated_minutes } |
+| 반환 | 슬롯별 { id, logged_at, skipped, entries[] } · entries[] = { id, category_id, category_name, color, task_id, task_title, **memo**, sort_order, engaged_minutes } |
 | 권한 | **본인만**. work_logs·work_log_entries에 팀 읽기 확장 정책이 없다(D-04) |
 | 실패 | common.validation_failed(400) — 날짜 파라미터 형식 오류 |
 
 - **일간만 memo를 반환한다.** 주간 week_grid의 entries에는 memo가 없다 — 주간 화면이 메모를 표시하지 않으므로 반환면을 넓힐 이유가 없다.
-- **allocated_minutes는 서버가 산출한다**(30 ÷ 항목 수). 클라이언트가 나누면 반올림 처리가 화면마다 갈린다.
+- **engaged_minutes는 항목마다 상수 30이며 정수다.** 항목 수로 나누지 않는다 — 같은 슬롯에 항목이 여럿인 것은 동시 진행이라 각 항목이 슬롯의 30분을 온전히 갖는다. 서버가 실어 보내 클라이언트가 시간 축을 자체 산출하지 않게 한다.
 - 이 표면을 팀원 대상으로 호출할 경로를 두지 않는다. 팀원의 기록은 member_summary가 집계로만 반환한다([12_team.md](./12_team.md)).
 
 ### 2. week_grid — 주간 단일 조회 (RPC · F-WEEK-01·02·05)
@@ -81,7 +83,7 @@ RETURNS TABLE (
 | 계층 | 원자·복합 연산(집계 함수 · security invoker · STABLE) |
 | 쿼리 키 | ['logs-week', weekStart] |
 | 권한 | 본인 고정 — 대상 지정 인자가 없다 |
-| entries 항목 | id · category_id · category_name · color · task_id · task_title · **allocated_minutes**. **memo는 담지 않는다** |
+| entries 항목 | id · category_id · category_name · color · task_id · task_title · **engaged_minutes**(integer · 상수 30). **memo는 담지 않는다** |
 | 기간 상한 | 주간 화면은 7일을 넘겨 호출하지 않는다. 상한 초과는 common.validation_failed(400) |
 | 실패 | efficiency.invalid_period(422)는 쓰지 않는다 — 기간 검증 실패는 common.validation_failed(400)다 |
 
@@ -124,7 +126,7 @@ upsert_work_log(
 }
 ```
 
-- **항목 2개이므로 각 항목의 배분 분은 15분이다.** 클라이언트가 배분 분을 보내지 않는다 — 서버가 항목 수로 산출한다.
+- **항목 2개는 그 30분에 두 업무를 동시에 진행했다는 뜻이며 각 항목의 투입 분은 30분이다.** 슬롯의 점유 분은 그대로 30이고 동시 진행 밀도가 2.0이다. 클라이언트가 시간 값을 보내지 않는다 — 서버가 상수 30으로 산출한다.
 - **삭제를 먼저 하는 이유**: 상한 가드가 교체 **후** 개수만 보게 하기 위해서다. 개별 INSERT·DELETE로 처리하면 교체 도중의 일시적 초과에 가드가 걸린다.
 - **보관 카테고리 검증이 이 함수에만 있다** — 보관은 행 삭제가 아니라 archived_at UPDATE라 FK로 표현할 수 없다. 직접 INSERT 경로로는 통과하며, 이는 스키마가 등재한 한계다.
 - **동시 저장 충돌은 ON CONFLICT가 흡수한다**(F-LOG-06). (user_id, logged_at) UNIQUE가 완료기준의 DB 강제이자 upsert의 충돌 대상이다.
@@ -220,7 +222,7 @@ copy_previous_slot(p_logged_at timestamptz) RETURNS uuid
 |------|:----:|------|
 | log.invalid_slot | 422 | 30분 경계가 아닌 시각으로 저장 시도 |
 | log.category_archived | 422 | 보관된 카테고리로 신규 기록 시도 |
-| log.entry_limit_exceeded | 422 | 슬롯 항목 수가 회사 정책 상한(기본 4)을 초과 |
+| log.entry_limit_exceeded | 422 | 슬롯 항목 수가 회사 정책 상한(기본 6)을 초과 |
 | log.entry_on_skipped_slot | 409 | 건너뜀 슬롯에 항목 추가 시도 |
 | log.duplicate_task_entry | 409 | 같은 슬롯에 같은 태스크를 중복 연결 |
 | quick.slot_not_due | 409 | 아직 도래하지 않은 슬롯의 질의·저장 요청 |

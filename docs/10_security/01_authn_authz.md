@@ -2,7 +2,8 @@
 
 > **대상**: DayLog — 쿠키 세션 · 초대 발급 · 최초 로그인 절차 · 비활성화 · 보호 라우트 · 역할 기반 인가 · /api/admin 가드 · 인증 에러
 > **작성일**: 2026-07-25
-> **원천**: .omc/handoffs/design_contract.md(D-02 · D-03 · 4절 화면 인벤토리) · [../04_architecture/02_authn_session.md](../04_architecture/02_authn_session.md) · [../04_architecture/09_decision_records.md](../04_architecture/09_decision_records.md)(ADR-12·20·21) · [../05_database/01_profiles_settings.md](../05_database/01_profiles_settings.md) · [../../reference/docs/10_security/01_authn_authz.md](../../reference/docs/10_security/01_authn_authz.md)(형식 정본)
+> **개정일**: 2026-07-26 — 쓰기 권한 예외 목록에 tasks 생성·삭제 축 변경과 task_comments·task_attachments 등재(ADR-27) · 에러 코드 전수 71종
+> **원천**: .omc/handoffs/design_contract.md(D-02 · D-03 · 4절 화면 인벤토리) · .omc/handoffs/rbac_task_creation_change.md(11절 보안 문서 반영) · [../04_architecture/02_authn_session.md](../04_architecture/02_authn_session.md) · [../04_architecture/09_decision_records.md](../04_architecture/09_decision_records.md)(ADR-12·20·21·27) · [../05_database/01_profiles_settings.md](../05_database/01_profiles_settings.md) · [../../reference/docs/10_security/01_authn_authz.md](../../reference/docs/10_security/01_authn_authz.md)(형식 정본)
 
 인증은 **@supabase/ssr 쿠키 세션**이고, 계정은 **관리자 초대로만** 생긴다. 인가는 세 겹이다 — 프록시가 라우트를 차단하고, 화면이 요소를 감추며, **DB가 판정한다**. 앞의 둘은 사용성 장치이고 마지막이 통제다.
 
@@ -141,6 +142,23 @@
 - user_role enum에 ADMIN 값을 두지 않는다 — 판정 축이 둘로 **보이는** 상태를 만들지 않기 위해서다. 값이 없으면 봉인 가드도 필요 없다.
 - **다만 관리자도 팀원 업무 기록의 메모는 보지 못한다**(ADR-14). 전사 권한이 미치지 않는 유일한 데이터다.
 
+### 쓰기 권한 예외 — 본인 밖으로 열리는 표면
+
+쓰기는 원칙적으로 **본인 소유 행만**이며, 예외는 아래로 한정한다. 목록에 없는 테이블에 타인 쓰기 경로를 만들지 않는다.
+
+| 테이블 | 열리는 쓰기 | 판정 축 |
+|--------|------------|---------|
+| **tasks** | **팀장·관리자의 생성·할당·수정·삭제** | **private.is_my_member(tasks.user_id)** — 생성과 삭제가 같은 축이다. **팀원에게는 생성도 삭제도 열리지 않는다**(board.create_forbidden · board.delete_forbidden 403). 팀원이 쓰는 것은 할당받은 태스크의 상태·자유 컬럼뿐이며 리더 전용 **6컬럼**(난이도·제한 시간·담당자·팀·**시작일·마감일**)은 가드가 잠근다. 기간을 잠그는 근거는 마감일이 계획 이행률(가중 22)과 납기 준수율(가중 18)의 입력이라 담당자가 미루면 가중 40/100을 자기 채점하기 때문이다(D-18) |
+| task_issues | 보고자 본인의 보고 · 보고자 또는 팀장·관리자의 해결 처리(**처리 내용 기록 포함**) | 대상 태스크의 담당·관할. content와 resolution은 기록 후 불변이다 |
+| **task_comments** | 대상 태스크가 보이는 사용자의 **작성** | 가시성 상속 + author_id = auth.uid(). **UPDATE·DELETE 정책을 두지 않아** 작성자 본인도 고치거나 지우지 못한다 |
+| **task_attachments** | 팀장·관리자의 **등록** · 업로더 본인 또는 팀장·관리자의 **삭제** | 등록·삭제는 is_my_member(t.user_id), 읽기는 가시성 상속이다 — **읽기와 쓰기의 축이 다르다**. UPDATE 정책을 두지 않아 교체는 삭제 후 재업로드다 |
+| team_members · teams · categories · app_settings · timesheets | 관리자 | is_admin() |
+| profiles | 본인 또는 관리자 | is_admin 컬럼은 관리자만 — 가드 2종이 승격·강등을 잠근다 |
+
+- **tasks가 유일하게 "타인 소유 행"을 바꾸는 예외다.** task_comments·task_attachments의 쓰기는 작성자·업로더가 자기 행을 만드는 것이며, 타인 소유 행을 고치는 경로가 아니다.
+- **첨부의 읽기·쓰기 축이 다른 것이 설계 의도다** — 팀장·관리자가 배포하고 담당자가 받는다. 축을 하나로 맞추면 담당자가 못 받거나 팀원이 올릴 수 있게 된다.
+- **work_logs·work_log_entries에는 어떤 쓰기 예외도 없다** — 읽기 확장조차 없다(ADR-14).
+
 ---
 
 ## 인증·인가 에러 코드
@@ -154,11 +172,15 @@
 | team.last_admin_protected | 409 | 마지막 관리자의 권한 해제·제명 시도 | profiles_last_admin_guard |
 | team.not_leader | 403 | 팀장 전용 행위·팀 집계 초입 검증 실패 | team_overview · member_summary · member_task_entries |
 | team.not_member | 403 | 담당자가 대상 팀 소속이 아님 | tasks_column_guard · reassign_task |
+| board.create_forbidden | 403 | 팀원의 태스크 생성 시도(**개인 태스크 포함**) | tasks_insert 단일 분기 — 팀원은 is_my_member가 자기 자신에 대해서도 거짓이다 |
+| board.delete_forbidden | 403 | 팀원의 태스크 삭제 시도 | tasks_delete — 담당자 본인이라는 이유로 통과하지 않는다 |
+| task.comment_forbidden | 403 | 가시 범위 밖 태스크·이슈에 대한 댓글 작성 시도 | task_comments_insert의 가시성 상속 |
+| task.attachment_forbidden | 403 | 업로드 권한 없는 사용자의 첨부 등록 또는 권한 없는 삭제 | task_attachments_insert·delete의 is_my_member |
 | common.not_found | 404 | 존재하지 않거나 **비소유·비가시** 자원 | 존재 비노출을 위해 403과 구분해 404로 통일한다 |
 
 - 만료·사용된 초대 링크와 재설정 링크의 거부는 auth 도메인 코드로 다루며 **사유를 구분해 노출하지 않는다**. 코드 채번은 09_glossary가 담당한다.
-- **404와 403의 구분 기준**: 자원의 존재를 알려도 되는가다. 타인 소유·비가시 자원은 **404**(존재 비노출), 자원은 보이지만 역할이 부족한 경우는 **403**이다.
-- 에러 코드 전수는 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md)가 정본이다(**64종 · 13도메인**).
+- **404와 403의 구분 기준**: 자원의 존재를 알려도 되는가다. 타인 소유·비가시 자원은 **404**(존재 비노출), 자원은 보이지만 역할이 부족한 경우는 **403**이다. 위 board·task의 권한 코드가 403인 근거가 이것이다 — 팀원의 화면에 그 태스크가 **이미 보이고 있으므로** 존재를 감출 대상이 아니다. 가시 범위 자체가 없는 태스크에 대한 같은 요청은 종전대로 common.not_found(404)다.
+- 에러 코드 전수는 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md)가 정본이다(**72종 · 13도메인**).
 
 ---
 
@@ -170,4 +192,3 @@
 - 위협모델·잔여 위험 → [06_threat_model.md](./06_threat_model.md)
 - 시크릿·service role → [03_secrets_keys.md](./03_secrets_keys.md)
 - profiles·is_admin·가드 2종 → [../05_database/01_profiles_settings.md](../05_database/01_profiles_settings.md)
-</content>

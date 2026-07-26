@@ -3,6 +3,7 @@
 > **대상**: AI 도메인 — POST /api/summary 요약 생성, 요약 편집 저장, 요약 목록·캐시 조회, claim_ai_usage 상한 원자 소모
 > **작성일**: 2026-07-25
 > **원천**: [../02_features/07_ai_summary.md](../02_features/07_ai_summary.md)(F-AI-01~11) · [../05_database/05_ai.md](../05_database/05_ai.md)(ai_summaries · ai_usage_logs) · [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md)(claim_ai_usage) · .omc/handoffs/design_contract.md(12절 금지 6항)
+> **개정일**: 2026-07-26 — 배분 분 폐기(동시 진행 전환). AI 입력에 싣는 시간 값이 **투입 분**임을 명시했다(D-17)
 
 AI 요약은 **서버 경유만** 한다(F-AI-02). LLM 호출은 Route Handler(Node.js 런타임)에서만 일어나고 API 키는 서버 환경변수 전용이며 클라이언트 번들에 포함하지 않는다. 모델명은 코드에 하드코딩하지 않고 환경변수가 정본이라 프로바이더 교체가 코드 변경 없이 가능하다(F-AI-09).
 
@@ -20,6 +21,7 @@ AI 요약은 **서버 경유만** 한다(F-AI-02). LLM 호출은 Route Handler(N
 | 캐시 키 | (user_id, period_start, period_end) UNIQUE. 같은 기간의 재요청은 저장본을 반환한다 |
 | 근거 | 요약 항목마다 근거가 된 기록 원문을 함께 반환하고(F-AI-04), 근거 대조에서 통과하지 못한 항목은 폐기한다(F-AI-05) |
 | 인젝션 방어 | 기록 원문은 **데이터로만** 전달하고 지시문과 분리한다. 기록에 담긴 명령형 문장을 지시로 해석하지 않는다(F-AI-08) |
+| **입력 시간 값** | LLM에 싣는 시간은 **투입 분**이다 — 항목이 놓인 슬롯당 30이며 항목 수로 나누지 않는다. **투입 분 소비처 넷 중 하나**다([04_worklog.md](./04_worklog.md)). 한 슬롯에 항목이 여럿이면 동시 진행이라 카테고리별 분(categories[].minutes) 합계가 그 기간의 점유 분을 넘을 수 있다 |
 | 권한 | 전 표면이 본인 고정이다. 팀장·관리자도 타인 요약을 조회하지 못한다 |
 | 낙관적 갱신 | **적용하지 않는다** — 상한 소모와 외부 호출은 되돌릴 수 없다. 서버 확정 응답 후에만 화면을 갱신한다 |
 
@@ -163,7 +165,7 @@ claim_ai_usage(p_kind text, p_tokens integer DEFAULT NULL) RETURNS integer   -- 
 |--------|------|
 | **ai_summaries** | 요약 캐시·편집본. (user_id, period_start, period_end) UNIQUE가 캐시 키 |
 | **ai_usage_logs** | 1일 상한 판정 원장(append-only) |
-| **work_logs** · **work_log_entries** | 요약 입력 — 기간 내 본인 기록 원문과 배분 분 |
+| **work_logs** · **work_log_entries** | 요약 입력 — 기간 내 본인 기록 원문과 **투입 분**(항목이 놓인 슬롯당 30) |
 | **categories** | 카테고리 이름·색(요약 내 분포 표기) |
 | **tasks** | 기간 내 완료 태스크(요약 내 성과 항목) |
 | **profiles** | timezone — 기간 경계·used_on 산출 |

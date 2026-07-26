@@ -2,7 +2,8 @@
 
 > **대상**: DayLog 전체 구조·컴포넌트·계층 책임·횡단 관심사
 > **작성일**: 2026-07-25
-> **원천**: .omc/handoffs/design_contract.md(10절 기술 스택 · 7절 접근 모델) · [09_decision_records.md](./09_decision_records.md)(ADR-01·02·11·13·14) · [../05_database/README.md](../05_database/README.md) · [../../reference/docs/04_architecture/01_system_architecture.md](../../reference/docs/04_architecture/01_system_architecture.md)(형식 정본)
+> **개정일**: 2026-07-26 — 테이블 22 · RLS 정책 62 · 에러 71종 · Storage 버킷 2종 반영(ADR-27)
+> **원천**: .omc/handoffs/design_contract.md(10절 기술 스택 · 7절 접근 모델) · .omc/handoffs/rbac_task_creation_change.md(결정0726) · [09_decision_records.md](./09_decision_records.md)(ADR-01·02·11·13·14·27) · [../05_database/README.md](../05_database/README.md) · [../../reference/docs/04_architecture/01_system_architecture.md](../../reference/docs/04_architecture/01_system_architecture.md)(형식 정본)
 
 DayLog는 **Next.js 16.2**(App Router) 단일 애플리케이션이 Vercel에서 실행되고, **Supabase**(PostgreSQL 17 · Auth · RLS · Realtime · Storage)가 데이터·인증·실시간·파일을 담당하는 구조다. 별도 백엔드 서버를 두지 않으며 **격리·무결성·집계의 최종 판정은 전부 DB 계층**에서 이뤄진다. 외부 의존은 LLM 프로바이더 · 네이버 SMTP · 공공 특일 정보 셋이며 전부 서버 경유다.
 
@@ -17,9 +18,9 @@ DayLog는 **Next.js 16.2**(App Router) 단일 애플리케이션이 Vercel에서
 | 클라이언트 | React 19 컴포넌트 · TanStack Query · dnd-kit · Recharts · date-fns/date-fns-tz · Material Symbols | 화면 렌더·조회 캐시·낙관적 반영·드래그 상호작용·차트·시간대 변환 표시 |
 | 애플리케이션(Vercel) | Next.js 16.2 App Router · 프록시(보호 라우트 가드) · Route Handler(Node.js 런타임) | 라우팅·서버 컴포넌트 렌더·보호 라우트 차단·서버 시크릿 파이프라인 |
 | 데이터 접근 | Supabase 브라우저 클라이언트 · 서버 쿠키 클라이언트 · service role 클라이언트 | select·write·RPC 호출. 세 클라이언트를 모듈로 분리하고 service role은 서버 파일에 가둔다 |
-| 데이터(Supabase) | PostgreSQL 17(20테이블 · enum 10종) · RLS 정책 57개 · private 헬퍼 5종 · 트리거 함수 12종 · 집계 함수 6종 · 산출 코어 1종 · 팀 집계 4종 · 앱 RPC 14종 | 저장·격리·무결성·집계·감사 |
+| 데이터(Supabase) | PostgreSQL 17(22테이블 · enum 10종) · RLS 정책 62개 · private 헬퍼 5종 · 트리거 함수 12종 · 집계 함수 6종 · 산출 코어 1종 · 팀 집계 4종 · 앱 RPC 14종 | 저장·격리·무결성·집계·감사 |
 | 인증(Supabase Auth) | 이메일·비밀번호 · 초대 발급(inviteUserByEmail) · 비밀번호 재설정 · 비활성화(ban) | 자격증명·세션 토큰·계정 상태 |
-| 실시간·저장소 | Realtime(팀 동기화 한정) · Storage(avatars 버킷 1종) | tasks 변경 구독 · 프로필 사진 |
+| 실시간·저장소 | Realtime(팀 동기화 한정) · Storage(**버킷 2종** — avatars 공개 읽기 · task-files 비공개) | tasks 변경 구독 · 프로필 사진 · 태스크 첨부 |
 | 외부 | LLM 프로바이더(Vercel AI SDK) · 네이버 SMTP(Nodemailer) · 공공 특일 정보 | 요약 생성 · 메일 발송 · 공휴일 수집 |
 
 ---
@@ -45,9 +46,9 @@ flowchart TB
 
     subgraph Supabase["Supabase"]
         AUTH["Auth — 세션·초대·ban"]
-        DB[("PostgreSQL 17<br/>20테이블 · RLS 57정책")]
+        DB[("PostgreSQL 17<br/>22테이블 · RLS 62정책")]
         FN["함수 계층<br/>헬퍼 5 · 집계 6 · 코어 1 · 팀 집계 4 · RPC 14"]
-        STG["Storage — avatars"]
+        STG["Storage<br/>avatars · task-files"]
         RTS["Realtime 서버"]
     end
 
@@ -113,10 +114,10 @@ flowchart TB
 | 열람 감사 | 팀 집계 definer 4종 | 감사 행을 만들 수 있는 경로가 그 함수뿐이라 열람과 기록이 같은 트랜잭션에 묶인다. RLS 읽기 확장 4종의 원시 SELECT는 감사에 잡히지 않는다(한계) |
 | 시간대 | profiles.timezone 단일 기준 | 저장은 UTC, 표시·경계 판정만 변환. 날짜 경계는 UTC 절대 시각 환산 후 범위 술어로 비교한다 |
 | 기록 의무 범위 | 효율 분모 단일 정본 | 여섯 소비처가 참조만 하고 재정의하지 않는다 |
-| 에러 | {domain}.{snake_case} + HTTP 상태 **64종 · 13도메인** | 비소유·존재하지 않는 자원은 404로 통일해 존재를 노출하지 않고, 역할 부족은 403으로 구분한다 |
+| 에러 | {domain}.{snake_case} + HTTP 상태 **72종 · 13도메인** | 비소유·존재하지 않는 자원은 404로 통일해 존재를 노출하지 않고, **자원은 보이는데 역할이 모자란 경우**는 403으로 구분한다 |
 | 캐시 무효화 | TanStack Query 키 · 변이 성공 후 재검증 | 보드·타임테이블·효율이 같은 데이터를 보므로 교차 무효화 대상을 변이별로 명시한다 |
 | 실시간 | Realtime 구독(tasks) | 별도 권한 체계를 만들지 않고 RLS를 그대로 적용받는다. 편집 중 폼은 이벤트로 덮지 않는다 |
-| 파일 | Storage avatars 버킷 | 경로만 저장하고 URL은 조회 시점에 만든다. 쓰기 권한은 경로 첫 세그먼트와 auth.uid() 대조 |
+| 파일 | Storage 버킷 2종(avatars · task-files) | 경로만 저장하고 URL은 조회 시점에 만든다. 판정 축은 **경로 첫 세그먼트**로 같되 대조 대상이 다르다 — avatars는 auth.uid(), task-files는 그 태스크의 가시성·is_my_member다. 비공개 버킷인 task-files의 다운로드는 **수명 60초 서명 URL**이다 |
 | 정기 작업 | Vercel 크론 3종(분리 등록) | UTC 고정·시 단위 실행 창·CRON_SECRET 검증·멱등 재개 |
 
 ---
@@ -127,8 +128,8 @@ flowchart TB
 
 - 메시지 브로커·작업 큐·별도 WebSocket 서버를 두지 않는다. 비동기 처리는 크론 3종과 브라우저 루프 2종이 전부다.
 - 검색 엔진·캐시 서버(Redis 등)를 두지 않는다. 조회 캐시는 TanStack Query, 집계 캐시는 ai_summaries의 기간 UNIQUE 하나다.
-- 첨부 파일 저장소를 두지 않는다 — Storage는 avatars 1종뿐이다.
-- 인앱 알림 저장소·푸시 채널을 두지 않는다. Realtime은 팀 동기화 용도로만 쓴다.
+- 세 번째 Storage 버킷을 두지 않는다 — 파일 표면은 프로필 사진(avatars)과 태스크 첨부(task-files) 둘이며, 채팅 첨부·게시판 파일 같은 다른 파일 도메인은 자리를 두지 않는다. 첨부의 미리보기·인라인 렌더도 두지 않고 다운로드만 제공한다.
+- 인앱 알림 저장소·푸시 채널을 두지 않는다. Realtime은 팀 동기화 용도로만 쓰며 **댓글 실시간 구독도 만들지 않는다** — publication 대상은 tasks 하나다.
 
 ---
 
@@ -142,4 +143,3 @@ flowchart TB
 - 배포 토폴로지·환경변수 → [08_deployment_topology.md](./08_deployment_topology.md)
 - 스키마·함수 정본 → [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md)
 - 기술 스택 선정 사유 → [../08_tech_stack/README.md](../08_tech_stack/README.md)
-</content>

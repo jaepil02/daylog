@@ -16,7 +16,7 @@
 | profiles 관리자 축 | 관리자는 profiles를 읽고 쓸 수 있다(계정 관리). 단 **is_admin 컬럼은 가드가 따로 잠근다** — 본인 UPDATE에서의 변경은 거부되고 마지막 관리자의 강등도 거부된다 |
 | 전사 설정 쓰기 | categories · app_settings는 관리자만 쓴다(settings.admin_only 403). 화면 비활성화는 사용성이고 판정은 RLS다 |
 | 보관 = soft delete | 카테고리 정리는 archived_at UPDATE다. **DELETE 정책이 없다** — 물리 삭제는 기록이 참조하는 한 FK가 막고, 참조되지 않은 카테고리까지 지울 수 있게 열면 분류 체계가 조용히 사라진다 |
-| Storage | 아바타는 avatars 버킷 1종. 경로 규약 {user_id}/{filename}이며 읽기는 인증 사용자 전원, 쓰기·삭제는 경로 첫 세그먼트가 본인이거나 관리자다 |
+| Storage | 아바타는 avatars 버킷을 쓴다. 경로 규약 {user_id}/{filename}이며 읽기는 인증 사용자 전원, 쓰기·삭제는 경로 첫 세그먼트가 본인이거나 관리자다. 태스크 첨부용 task-files 버킷은 이 설정 표면과 무관하다(정본 [../04_architecture/10_realtime_storage.md](../04_architecture/10_realtime_storage.md)) |
 | 알림 설정 값 | interval_minutes ∈ {30, 60} · snooze_minutes 1~30 · exclusions는 jsonb 배열. 위반은 settings.invalid_notification_config(422) |
 | 낙관적 갱신 | 토글 계열(알림 켬·끔, 주말 제외)에만 적용한다. 카테고리 생성·보관·순서 변경은 서버 확정 후 갱신한다 |
 | 무효화 | 알림 설정·근무시간 변경 후 ['dashboard-today'] · ['efficiency', …] · ['logs-week', …]을 함께 무효화한다 — 분모 입력이 바뀌면 기록률이 바뀐다 |
@@ -65,7 +65,7 @@
 | 항목 | 내용 |
 |------|------|
 | 계층 | 변이(Supabase Storage) |
-| 버킷 | **avatars** 1종 |
+| 버킷 | **avatars**(공개 읽기). 태스크 첨부용 task-files는 이 표면과 무관하다 |
 | 경로 | {user_id}/{filename} — 첫 세그먼트가 소유 판정 축이다 |
 | 권한 | 읽기는 인증 사용자 전원(팀 화면의 아바타 표시), 쓰기·삭제는 경로 첫 세그먼트가 본인이거나 관리자 |
 | 검증 | 용량·MIME를 앱에서 선검증하고 Storage 정책이 이중으로 막는다. 초과는 settings.avatar_too_large(413), 허용 목록 밖 형식은 settings.avatar_type_blocked(415) |

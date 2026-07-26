@@ -2,7 +2,10 @@
 
 > **대상**: DayLog 팀 도메인 — 기능 18개(F-TEAM-01~18) · 요구사항 24개(REQ-TEAM-01~24)의 전수 케이스
 > **작성일**: 2026-07-25
-> **원천**: [../02_features/14_team.md](../02_features/14_team.md) · [../03_requirements/17_team.md](../03_requirements/17_team.md) · [../05_database/08_rls_policies.md](../05_database/08_rls_policies.md) · [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md) · [../05_database/12_teams.md](../05_database/12_teams.md) · [../05_database/13_timesheets.md](../05_database/13_timesheets.md) · [../06_api/12_team.md](../06_api/12_team.md) · [../07_screen/12_team.md](../07_screen/12_team.md) · [../10_security/02_rls_owner_isolation.md](../10_security/02_rls_owner_isolation.md)(T-1~T-33 · T-5b(34항)) · [../10_security/06_threat_model.md](../10_security/06_threat_model.md)(G-1~G-11) · [../../0724_meet.md](../../0724_meet.md) 요구 11 · [01_test_strategy.md](./01_test_strategy.md)
+> **개정일**: 2026-07-26 — 배분 분 폐기(동시 진행 전환). 타임시트 스냅샷을 **투입 분 + 일자별 점유 분·동시 진행 밀도** 네 항목으로, 달력 셀을 점유 분 기준으로 고쳤다(D-17)
+> **개정일**: 2026-07-26 — 지표 입력 자기 조작 차단(D-18). 컬럼 가드 잠금을 **4 → 6컬럼**(+ start_date · due_date)으로 넓혀 **TC-TEAM-11-N2를 반전**(기간 편집을 정상 통과에서 거부로)하고 TC-TEAM-11-S4·S5·N4 · TC-TEAM-09-E3을 신설했다. 도메인 에러 코드 11 → **12종**
+> **개정일**: 2026-07-26 — TC ID 채번 정정. 결정0726 웨이브가 남긴 **TC-TEAM-02-N1 중복**을 해소해 DELETE 허용 케이스를 **TC-TEAM-02-N4**로 분리하고, 규약 밖 채번 **TC-TEAM-02-S10b를 TC-TEAM-02-S13**으로 재채번했다. 도메인 TC 표기 161 → **167**(D-18 신설 4 + 채번 정정 2)이며 **행 수 = 유일 ID 수**가 됐다
+> **원천**: [../02_features/14_team.md](../02_features/14_team.md) · [../03_requirements/17_team.md](../03_requirements/17_team.md) · [../05_database/08_rls_policies.md](../05_database/08_rls_policies.md) · [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md) · [../05_database/12_teams.md](../05_database/12_teams.md) · [../05_database/13_timesheets.md](../05_database/13_timesheets.md) · [../06_api/12_team.md](../06_api/12_team.md) · [../07_screen/12_team.md](../07_screen/12_team.md) · [../10_security/02_rls_owner_isolation.md](../10_security/02_rls_owner_isolation.md)(T-1~T-33 · 파생 8항 포함 41항) · [../10_security/06_threat_model.md](../10_security/06_threat_model.md)(G-1~G-15) · [../../0724_meet.md](../../0724_meet.md) 요구 11 · [01_test_strategy.md](./01_test_strategy.md)
 
 이 도메인이 **이 문서군에서 DB 대조가 가장 많이 필요한 곳**이다. 팀 기능의 실패는 화면에 나타나지 않는다 — 팀장이 팀원 기록을 조회했을 때 에러가 나면 즉시 알지만, 확장 정책이 없어 **0행**이 오면 화면은 그것을 "기록을 안 한 팀원"으로 그린다. 메모가 반환에 섞여도 화면은 평소처럼 렌더링된다. 확정자 계정 삭제가 롤백돼도 평소 조작에는 아무 이상이 없다. 그래서 전 케이스가 **정책 존재 여부·함수 반환 타입·감사 행 수·트리거 발화 조건**을 판정 기준으로 둔다.
 
@@ -19,13 +22,13 @@
 | 미배정 | U0(팀원 · 팀 미소속) · A2(관리자 2 — **마지막 관리자 보호 경계 전용**) |
 | 멀티팀 | M1을 T2에도 MEMBER로 추가한 상태 1회(팀별 역할 분리 검증용) |
 | 기록 | M1의 work_logs·work_log_entries(메모 포함) 다수 — 팀 열람 경계 대상 |
-| 태스크 | T1 팀 태스크 3건(difficulty·estimated_minutes·due_date 보유) · **M1의 개인 태스크(team_id NULL) 1건** · M2 담당 태스크 1건 |
+| 태스크 | T1 팀 태스크 3건(difficulty·estimated_minutes·**start_date·due_date** 보유) · **M1의 개인 태스크(team_id NULL) 1건 — 앱 경로로는 만들 수 없어 마이그레이션·서비스 롤로 시드한다**(팀원에게 생성 경로가 없고 리더도 타인 배정 개인 태스크를 만들 수 없다 · D-18) · M2 담당 태스크 1건 |
 | 이슈 | M1 태스크에 OPEN 이슈 2건 · RESOLVED 1건 |
 | 휴가·근무시간 | M1의 leaves 3일 · daily_work_schedules 2일 |
 | 타임시트 | A1이 확정한 M1 대상 확정본 1건(현행) · 대체된 확정본 1건 · **확정자 계정 삭제 검증용 별도 관리자 A3**(확정 후 삭제할 계정) |
 | 감사 | team_access_logs의 시작 행 수를 케이스마다 기록해 증분으로 판정한다 |
 
-> 구현 착수 전이므로 전 케이스의 공통 전제는 마이그레이션 26개 적용 + 애플리케이션 구동이다. 감사 케이스는 **호출 전·후 행 수 차이**로 판정하므로 시작값 기록이 선행 조건이다.
+> 구현 착수 전이므로 전 케이스의 공통 전제는 마이그레이션 27개 적용 + 애플리케이션 구동이다. 감사 케이스는 **호출 전·후 행 수 차이**로 판정하므로 시작값 기록이 선행 조건이다.
 
 ---
 
@@ -65,7 +68,9 @@
 | TC-TEAM-02-S7 | 보안 | P0 | **M1b 세션**(같은 팀 팀원) | M1의 tasks SELECT | 0행 | 읽기 확장은 **팀장·관리자만**이다(T-9). 팀원끼리는 열리지 않는다 | REQ-TEAM-02 |
 | TC-TEAM-02-S8 | 보안 | P0 | L1 세션 | M1의 notification_settings·daily_work_schedules UPDATE 시도 | 해당 경로가 화면에 없다 | 거부 — 쓰기는 본인만이다(T-11). 팀장이 팀원 근무시간·제외 시간대를 바꾸면 **분모를 조작**할 수 있다 | REQ-TEAM-02 |
 | TC-TEAM-02-S9 | 보안 | P0 | L1 세션 | M1의 leaves INSERT·DELETE 시도 | 해당 경로가 화면에 없다 | 거부(T-12) — 대리 등록을 열면 승인 절차 없는 강제 등록이 된다 | REQ-TEAM-02·REQ-TEAM-10 |
-| TC-TEAM-02-S10 | 보안 | P0 | L1 세션 | M1의 tasks DELETE 시도 | 삭제 버튼 미노출 | 거부(T-13) — DELETE는 담당자 본인 전용(tasks_delete USING user_id = uid) | REQ-TEAM-02 |
+| TC-TEAM-02-N4 | 정상 | P0 | L1 세션 | M1의 tasks DELETE | 카드 메뉴 삭제 | **허용**(T-13) — DELETE 축이 is_my_member(tasks.user_id)로 옮겨졌다(결정0726). 연결 기록 항목의 task_id만 NULL로 풀리고 기록은 남는다 | REQ-TEAM-02·REQ-BOARD-04 |
+| TC-TEAM-02-S10 | 보안 | P0 | **M1 세션** | **자기 담당** tasks DELETE 시도 | 삭제 액션 미노출 | **거부**(T-13b) — board.delete_forbidden(403). 담당자 본인이어도 지우지 못한다. 생성 경로가 없는 팀원에게 삭제 경로만 남기지 않는다 | REQ-TEAM-02·REQ-BOARD-04 |
+| TC-TEAM-02-S13 | 보안 | P0 | **L2 세션**(비소속 팀장) | M1의 tasks DELETE 시도 | 해당 태스크가 보이지 않는다 | 거부 — is_my_member 거짓이라 USING이 0행으로 만든다. common.not_found(404)로 존재를 감춘다 | REQ-TEAM-02 |
 | TC-TEAM-02-S11 | 보안 | P0 | L1 세션 | M1의 ai_summaries SELECT | 0행 | 요약을 통한 memo 우회 유출 경로 차단(T-6) | REQ-TEAM-03 |
 | TC-TEAM-02-S12 | 보안 | P0 | — | 전 정책 표현식에서 team_members 직접 서브쿼리 검색 | — | **0건** — 역할·멤버십 판정은 private 헬퍼 5종으로만 수행한다. 직접 서브쿼리는 정책 평가를 재귀시킨다(G-2 ①) | REQ-TEAM-03 |
 | TC-TEAM-02-X1 | 엣지 | P1 | 읽기 확장 4종 목록 | 고지 문안과 대조 | 4종이 모두 고지에 등장 | **고지 없이 확장을 배포하지 않는다** — 목록이 늘면 온보딩 고지·설정 상시 고지를 같은 변경 단위에서 갱신한다 | REQ-TEAM-02·REQ-ONB-06 |
@@ -188,8 +193,9 @@
 | TC-TEAM-09-N2 | 정상 | P0 | L1 세션 | 담당자 필터 선택 후 탭 전환 | 선택 상태 유지 | 업무 허브 4탭이 필터 상태를 공유한다 | REQ-TEAM-13·REQ-BOARD-12 |
 | TC-TEAM-09-S2 | 보안 | P0 | M1(팀원) 세션 | 담당자 필터 선택지 확인 | 본인만 | 선택지 자체가 가시 범위를 넘지 않는다 | REQ-TEAM-13 |
 | TC-TEAM-09-S3 | 보안 | P0 | M1 세션 | 필터에 **임의 사용자 식별자를 직접 넣어** 조회 | 결과 없음 | **0행** — 선택지 제한은 편의이고 RLS가 최종 강제다 | REQ-TEAM-13·REQ-GLB-19 |
-| TC-TEAM-09-X1 | 엣지 | P1 | L1 세션 | 본인 개인 태스크(team_id NULL) 생성 | 성공 | 개인 태스크에는 팀 검증이 걸리지 않는다 | REQ-TEAM-12 |
-| TC-TEAM-09-S4 | 보안 | P0 | M1 세션 | team_id를 소속 아닌 팀으로 태스크 INSERT | 오류 통지 | 거부(T-20) — tasks_insert 본인 분기의 소속 검증 | REQ-TEAM-12 |
+| TC-TEAM-09-E3 | 오류 | P0 | **L1 세션** | **team_id를 비운 채 M1을 담당자로 지정해 태스크 INSERT** | 오류 통지(모달 안 인라인 표시) | **거부 — team.assignment_requires_team(422)**. tasks_insert의 네 번째 조건(user_id = auth.uid() **또는** team_id IS NOT NULL)이 막는다. 열어 두면 리더가 팀원에게 team_id NULL 태스크를 배정할 수 있고, 컬럼 가드는 개인 태스크에 발화하지 않으므로 담당자가 difficulty·estimated_minutes·기간을 자유 편집하게 된다(D-18 결함 B). 권한이 아니라 **입력이 불완전한 것**이라 403이 아니라 422다 | REQ-TEAM-12·REQ-BOARD-03 |
+| TC-TEAM-09-X1 | 엣지 | P1 | L1 세션 | **본인을 담당자로 한** 개인 태스크(team_id NULL) 생성 | 성공 | 통과 — 네 번째 조건의 user_id = auth.uid() 분기다. **개인 태스크는 본인 담당인 것만 존재한다**는 것이 D-18이 세운 불변식이며, 이 케이스가 E3의 조건이 자기 태스크 생성까지 막지 않음을 고정한다. 소유자 = 생성자가 되므로 컬럼 가드 1항("개인 태스크는 소유자 자유 편집")의 전제가 참으로 복원된다 | REQ-TEAM-12 |
+| TC-TEAM-09-S4 | 보안 | P0 | M1(팀원) 세션 | 임의 team_id로 태스크 INSERT 시도 | 생성 진입점 미노출 + 직접 호출 거부 | **거부 — board.create_forbidden(403)**. tasks_insert가 리더·admin **단일 분기**(created_by = 본인 AND is_my_member(user_id) AND (team_id NULL 또는 팀장·관리자))로 좁혀지며, 팀원은 is_my_member(자기 자신)이 항상 거짓이라 **team_id 값과 무관하게** 거부된다 — 결정1(2026-07-26)이 헬퍼 한 곳에서 강제된다. 종전의 "본인 분기(team_id ∈ my_team_ids())"는 삭제됐다(T-20) | REQ-TEAM-12·REQ-BOARD-03 |
 
 ---
 
@@ -212,19 +218,24 @@
 
 ## F-TEAM-11 난이도 · 제한 시간 지정  P1
 
-**근거 REQ**: REQ-TEAM-15(팀 태스크의 difficulty(1~5)·estimated_minutes·user_id·team_id 변경을 **BEFORE UPDATE 컬럼 가드**가 그 팀 팀장·관리자로 제한 · 위반 team.field_locked(403) · 개인 태스크는 가드 미적용 · **담당자가 자기 점수 산출 기준을 스스로 조정하지 못하게 하는 것이 목적**)
+**근거 REQ**: REQ-TEAM-15(팀 태스크의 difficulty(1~5)·estimated_minutes·user_id·team_id·**start_date·due_date 6컬럼** 변경을 **BEFORE UPDATE 컬럼 가드**가 그 팀 팀장·관리자로 제한 · 위반 team.field_locked(403) · 개인 태스크는 가드 미적용 · **담당자가 자기 점수 산출 기준을 스스로 조정하지 못하게 하는 것이 목적**)
+
+> **잠금 컬럼이 4 → 6으로 넓어졌다(D-18).** due_date는 계획 이행률(가중 22)의 "마감 도래" 판정과 납기 준수율(가중 18)의 기준일 두 곳의 입력이라, 담당자가 마감을 미래로 밀면 그 태스크가 계획 이행률 분모에서 빠지고 납기 준수율이 항상 참이 되어 **가중 40/100이 자기 채점**된다. difficulty를 잠근 근거와 같은 논리다. start_date는 산식의 직접 입력은 아니지만 간트 기간이 한 쌍으로 조정되므로 같은 축에 둔다 — 한쪽만 잠그면 리사이즈 핸들이 한 방향으로만 동작하는 UI가 된다. 팀원이 마감 조정을 요청하는 경로는 이슈 보고(F-TASK-04)다.
 
 | TC ID | 유형 | 우선순위 | 선행조건 | 절차 | 기대 UI | 기대 DB / 검증 | 근거 |
 |-------|------|:---:|----------|------|---------|----------------|------|
 | TC-TEAM-11-N1 | 정상 | P1 | L1 세션 | T1 팀 태스크의 difficulty·estimated_minutes 변경 | 반영 | tasks_column_guard 통과(그 팀 팀장) | F-TEAM-11·REQ-TEAM-15 |
 | TC-TEAM-11-S1 | 보안 | P0 | **M1(담당자·팀원) 세션** | 자기 팀 태스크의 difficulty 변경 시도 | 오류 통지 | **team.field_locked(403)**(T-19) — 난이도·제한 시간이 공수 정확도의 입력이므로 담당자가 자기 채점 기준을 조정하면 지표가 무의미해진다 | REQ-TEAM-15·REQ-EFF-02 |
-| TC-TEAM-11-S2 | 보안 | P0 | M1 세션 | 같은 태스크의 user_id·team_id 변경 시도 | 오류 통지 | team.field_locked(403) — 가드 대상은 **4컬럼**이다 | REQ-TEAM-15 |
-| TC-TEAM-11-N2 | 정상 | P0 | M1 세션 | 같은 태스크의 title·status·start_date·due_date 변경 | 반영 | **과잉 차단 0건** — 비가드 컬럼 편집은 정상 통과해야 한다 | REQ-TEAM-15 |
-| TC-TEAM-11-N3 | 정상 | P0 | M1 세션 | **개인 태스크**(team_id NULL)의 4컬럼 변경 | 반영 | 가드 미발화 — 팀 확장이 기존 개인 사용 흐름을 조용히 막지 않음을 회귀로 고정한다 | REQ-TEAM-15 |
+| TC-TEAM-11-S2 | 보안 | P0 | M1 세션 | 같은 태스크의 user_id·team_id 변경 시도 | 오류 통지 | team.field_locked(403) — 가드 대상은 **6컬럼**(difficulty · estimated_minutes · user_id · team_id · start_date · due_date)이다 | REQ-TEAM-15 |
+| TC-TEAM-11-S4 | 보안 | P0 | **M1(담당자·팀원) 세션** | 자기 담당 **팀 태스크의 due_date를 미래로 UPDATE** 시도 | 마감일 편집 컨트롤 미노출 + 직접 호출 거부 | **거부 — team.field_locked(403)**. 마감을 밀면 그 태스크가 계획 이행률 분모의 "마감 도래 미완료"에서 빠지고 납기 준수율의 완료일 ≤ due_date가 항상 참이 되어 **가중 40/100을 담당자가 자기 채점**한다(D-18). 화면 제어가 아니라 가드가 판정한다 | REQ-TEAM-15·REQ-EFF-01 |
+| TC-TEAM-11-S5 | 보안 | P0 | M1 세션 | 자기 담당 **팀 태스크의 start_date UPDATE** 시도 | 시작일 편집 컨트롤 미노출 + 직접 호출 거부 | **거부 — team.field_locked(403)**. due_date와 한 쌍으로 잠근다 — 한쪽만 열면 간트 리사이즈 핸들이 한 방향으로만 동작하고 BOARD-GANTT의 "팀원 읽기 전용" 명세와 어긋난다 | REQ-TEAM-15·REQ-BOARD-16 |
+| TC-TEAM-11-N4 | 정상 | P0 | **L1(팀장) 세션 · M1 담당 T1 팀 태스크** | 그 태스크의 start_date·due_date UPDATE | 반영 | 통과 — 잠금은 **담당자에 대한 것이지 기간 편집 자체를 막는 것이 아니다**. 관할 팀장·관리자에게는 종전대로 열린다. 이 케이스가 없으면 S4·S5의 거부가 가드 때문인지 다른 이유인지 구별되지 않는다 | REQ-TEAM-15·REQ-BOARD-16 |
+| TC-TEAM-11-N2 | 정상 | P0 | M1 세션 | 같은 태스크의 **title·status·description·priority** 변경 | 반영 | **과잉 차단 0건** — 비가드 컬럼 편집은 정상 통과해야 한다. **start_date·due_date는 가드 대상이라 이 목록에 들지 않는다**(S4·S5) | REQ-TEAM-15 |
+| TC-TEAM-11-N3 | 정상 | P0 | M1 세션 | **개인 태스크**(team_id NULL)의 **6컬럼 변경**(difficulty 포함) | 반영 | 가드 미발화 — 소유자 자유 편집이다. **다만 팀원에게 이런 태스크가 생길 앱 경로가 없다** — 팀원은 생성 경로가 없고(결정1) 리더도 타인 배정 개인 태스크를 만들 수 없다(D-18 · TC-TEAM-09-E3). 픽스처는 마이그레이션·서비스 롤로 시드하며, 이 케이스는 가드가 개인 태스크로 번지지 않음을 고정하는 회귀 방어다 | REQ-TEAM-15 |
 | TC-TEAM-11-S3 | 보안 | P0 | L1 세션 | 팀 태스크의 **team_id 변경** 시도 | 오류 통지 | team_id 변경은 **관리자 전용**이다 | REQ-TEAM-15 |
 | TC-TEAM-11-X1 | 엣지 | P0 | L1이 T1만 리딩 · 태스크를 T1→T2로 옮기며 편집 시도 | 변경 시도 | 거부 | 판정 기준이 **변경 전 팀(OLD.team_id)** 이다 — NEW 기준이면 팀을 옮기며 권한을 만들어내는 우회가 생긴다 | REQ-TEAM-15 |
 | TC-TEAM-11-B1 | 경계 | P1 | L1 세션 | difficulty 1·5 저장 / 0·6 저장 시도 | 성공 / 오류 | CHECK 1~5 | REQ-TEAM-15 |
-| TC-TEAM-11-X2 | 엣지 | P1 | 비팀장이 팀 태스크 INSERT | 생성 | 생성되되 difficulty 3 · estimated_minutes NULL | 가드가 **거부하지 않고 강제 초기화**한다 | REQ-TEAM-15 |
+| TC-TEAM-11-X2 | 엣지 | P1 | **M1(팀원) 세션**(비팀장) | 팀 태스크 INSERT 시도 | 생성 진입점 미노출 + 직접 호출 거부 | **거부 — board.create_forbidden(403)**. tasks_insert가 리더·admin 단일 분기라 팀원의 INSERT는 정책 단계에서 거부되며 **INSERT 경로에 비리더가 아예 도달하지 않는다**. 종전 tasks_column_guard의 "비리더 INSERT 시 difficulty 3·estimated_minutes NULL 강제 초기화" 분기는 **팀원 생성을 허용하던 시절의 완화 장치였으므로 결정1(2026-07-26)로 제거됐다** | REQ-TEAM-15·REQ-BOARD-03 |
 
 ---
 
@@ -298,11 +309,11 @@
 
 ## F-TEAM-16 타임시트 달력 화면  P1
 
-**근거 REQ**: REQ-TEAM-21(TEAM-TIMESHEET(/timesheet)을 **관리자 단독 라우트**로 달력 형태 제공 · 대상자·기간 선택 시 일자별 투입 시간·휴가·공휴일 셀 표시 · 확정 전 미리보기·이력 조회·CSV·인쇄 · 팀장·팀원 403 + 네비 미노출 · 미리보기는 확정과 동일 산출 경로이며 메모 미포함 · 375px 가로 스크롤 컨테이너)
+**근거 REQ**: REQ-TEAM-21(TEAM-TIMESHEET(/timesheet)을 **관리자 단독 라우트**로 달력 형태 제공 · 대상자·기간 선택 시 일자별 **점유 분**·**동시 진행 밀도**·휴가·공휴일 셀 표시(일자 단위 합산은 중복 없는 점유 분을 쓰고 업무별 투입 분은 기간 집계에서 본다) · 확정 전 미리보기·이력 조회·CSV·인쇄 · 팀장·팀원 403 + 네비 미노출 · 미리보기는 확정과 동일 산출 경로이며 메모 미포함 · 375px 가로 스크롤 컨테이너)
 
 | TC ID | 유형 | 우선순위 | 선행조건 | 절차 | 기대 UI | 기대 DB / 검증 | 근거 |
 |-------|------|:---:|----------|------|---------|----------------|------|
-| TC-TEAM-16-N1 | 정상 | P1 | A1 세션 | /timesheet 진입 후 대상자·기간 선택 | 달력에 일자별 투입 시간 표시 | 미리보기 집계가 member_summary 산출과 동일 경로다 | F-TEAM-16·REQ-TEAM-21 |
+| TC-TEAM-16-N1 | 정상 | P1 | A1 세션 | /timesheet 진입 후 대상자·기간 선택 | 달력 셀에 **일자별 점유 분과 동시 진행 밀도** 표시 | 일자 단위 합산은 **중복 없는 점유 분**을 쓴다 — 투입 분을 일자 셀에 넣으면 병행한 날의 합계가 근무 시간을 넘어 정산 근거로 오독된다. 미리보기 집계가 member_summary 산출과 동일 경로다 | F-TEAM-16·REQ-TEAM-21·REQ-GLB-06 |
 | TC-TEAM-16-N2 | 정상 | P1 | 휴가·공휴일 포함 기간 | 달력 확인 | 휴가·공휴일 셀이 구분 표시 | 투입 0인 날이 미기록인지 정당한 휴무인지 구별된다 | REQ-TEAM-21 |
 | TC-TEAM-16-S1 | 보안 | P0 | **L1(팀장) 세션** | /timesheet 접근 | 403 · 네비 미노출 | 관리자 단독 라우트다 — 팀장에게도 열리지 않는다 | REQ-TEAM-21·REQ-CMN-04 |
 | TC-TEAM-16-S2 | 보안 | P0 | M1 세션 | /timesheet 접근 | 403 | 위와 동일 | REQ-TEAM-21 |
@@ -315,13 +326,13 @@
 
 ## F-TEAM-17 타임시트 확정 · 재확정 이력  P1
 
-**근거 REQ**: REQ-TEAM-22(create_timesheet가 카테고리별·태스크별 투입 시간 + **휴가·공휴일 일자**를 스냅샷으로 저장 · 투입은 배분 분 합 · **메모 미포함** · 비관리자 team.not_admin(403)) · REQ-TEAM-23(**재확정은 덮어쓰기가 아니라 이력 보존** · 부분 UNIQUE로 유효본 1건 · 컬럼 가드가 superseded_at 외 변경을 team.timesheet_immutable(403)로 거부 · 대체본 재확정은 team.timesheet_superseded(409))
+**근거 REQ**: REQ-TEAM-22(create_timesheet가 스냅샷에 담는 것은 **넷** — 카테고리별·태스크별 **투입 분** 합계 · 일자별 **점유 분**과 기록/근무 슬롯 수 · **동시 진행 밀도** · **휴가·공휴일 일자** · **정산 근거로 읽는 값은 점유 분** · **메모 미포함** · 비관리자 team.not_admin(403)) · REQ-TEAM-23(**재확정은 덮어쓰기가 아니라 이력 보존** · 부분 UNIQUE로 유효본 1건 · 컬럼 가드가 superseded_at 외 변경을 team.timesheet_immutable(403)로 거부 · 대체본 재확정은 team.timesheet_superseded(409))
 
 | TC ID | 유형 | 우선순위 | 선행조건 | 절차 | 기대 UI | 기대 DB / 검증 | 근거 |
 |-------|------|:---:|----------|------|---------|----------------|------|
-| TC-TEAM-17-N1 | 정상 | P1 | A1 세션 | M1 대상 기간 확정 | 확정본 표시 | timesheets 1행 · data jsonb에 카테고리별·태스크별 투입 시간 + 휴가·공휴일 일자 · created_by = A1 | F-TEAM-17·REQ-TEAM-22 |
+| TC-TEAM-17-N1 | 정상 | P1 | A1 세션 | M1 대상 기간 확정 | 확정본 표시 | timesheets 1행 · data jsonb에 **네 가지**가 담긴다 — 카테고리별·태스크별 투입 분 합계 · 일자별 점유 분과 기록/근무 슬롯 수 · 동시 진행 밀도 · 휴가·공휴일 일자. created_by = A1 | F-TEAM-17·REQ-TEAM-22 |
 | TC-TEAM-17-S1 | 보안 | P0 | 위와 동일 | **timesheets.data의 키 전수 확인** | — | **memo 키가 없다**(G-2 ③). create_timesheet가 member_summary에 위임하므로 반환에 memo가 없고 유출 경로가 닫힌다 | REQ-TEAM-22·REQ-TEAM-08 |
-| TC-TEAM-17-N2 | 정상 | P1 | 위와 동일 | data의 투입 시간 검산 | 배분 분 합과 일치 | 슬롯 30분이 아니라 항목 배분 분이다 | REQ-TEAM-22·REQ-GLB-06 |
+| TC-TEAM-17-N2 | 정상 | P1 | 병행 기록이 있는 기간 | data의 두 시간 축을 각각 검산 | 투입 분 합 = Σ(항목이 놓인 슬롯 수 × 30) · 점유 분 = 기록 슬롯 수 × 30 | 두 값이 **라벨로 구분돼** 담기고 동시 진행이면 투입 합이 점유를 넘는다 — 그것이 정상이다. **정산 근거로 읽는 값은 점유 분**이며 투입 분 합계를 근로 시간으로 읽는 표면을 만들지 않는다 | REQ-TEAM-22·REQ-GLB-06 |
 | TC-TEAM-17-X2 | 엣지 | P1 | 휴가 포함 기간 확정 | data 확인 | 휴가·공휴일 일자가 담긴다 | 담지 않으면 투입 0인 날이 미기록인지 휴무인지 구분되지 않아 CSV 표기가 불가능해진다 | REQ-TEAM-22 |
 | TC-TEAM-17-S2 | 보안 | P0 | L1(팀장) 세션 | create_timesheet 호출 | 접근 거부 | team.not_admin(403) — 초입 is_admin() 검증 | REQ-TEAM-22 |
 | TC-TEAM-17-T1 | 상태전이 | P1 | 현행 확정본 존재 | 같은 대상·기간 재확정 | 새 확정본이 현행이 되고 이전 것은 이력으로 | 기존 행에 **superseded_at 기록 + 새 행 INSERT**(덮어쓰기 아님) · 두 동작이 한 트랜잭션이라 부분 UNIQUE가 순간적으로 두 현행본을 허용하는 창이 열리지 않는다 | REQ-TEAM-23 |
@@ -357,16 +368,16 @@
 | 기능ID | 기능명 | 우선순위 | 근거 REQ | TC 범위 | 유형 커버 |
 |--------|--------|:---:|----------|---------|-----------|
 | F-TEAM-01 | 팀 · 멤버십 모델 | P0 | REQ-TEAM-01 | TC-TEAM-01-N1~X1(9) | N·B·E·T·S·X |
-| F-TEAM-02 | 하이브리드 RBAC · 읽기 확장 | P0 | REQ-TEAM-02·03 | TC-TEAM-02-N1~X1(16) | N·S·X |
+| F-TEAM-02 | 하이브리드 RBAC · 읽기 확장 | P0 | REQ-TEAM-02·03 | TC-TEAM-02-N1~X1(18) | N·S·X |
 | F-TEAM-03 | 팀 관리 화면 | P0 | REQ-TEAM-04 | TC-TEAM-03-N1~X1(7) | N·S·X |
 | F-TEAM-04 | 팀원 현황 표 | P0 | REQ-TEAM-05·06 | TC-TEAM-04-N1~X2(8) | N·C·S·X·B |
 | F-TEAM-05 | 팀원 집계 드릴다운 | P0 | REQ-TEAM-07·08 | TC-TEAM-05-N1~X2(12) | N·S·C·X |
 | F-TEAM-06 | 열람 감사 기록 | P0 | REQ-TEAM-09 | TC-TEAM-06-N1~C1(9) | N·S·X·C |
 | F-TEAM-07 | 팀원 휴가 조회 · 팀 휴가 캘린더 | P1 | REQ-TEAM-10 | TC-TEAM-07-N1~S2(7) | N·C·S |
 | F-TEAM-08 | 팀원 일별 근무 스케줄 열람 | P1 | REQ-TEAM-11 | TC-TEAM-08-N1~X2(6) | N·X·S·C |
-| F-TEAM-09 | 업무 할당 · 담당자 필터 | P0 | REQ-TEAM-12·13 | TC-TEAM-09-N1~S4(9) | N·E·S·X |
+| F-TEAM-09 | 업무 할당 · 담당자 필터 | P0 | REQ-TEAM-12·13 | TC-TEAM-09-N1~S4(10) | N·E·S·X |
 | F-TEAM-10 | 담당자 재지정 | P1 | REQ-TEAM-14 | TC-TEAM-10-N1~X1(8) | N·C·E·S·T·X |
-| F-TEAM-11 | 난이도 · 제한 시간 지정 | P1 | REQ-TEAM-15 | TC-TEAM-11-N1~X2(9) | N·S·X·B |
+| F-TEAM-11 | 난이도 · 제한 시간 지정 | P1 | REQ-TEAM-15 | TC-TEAM-11-N1~X2(12) | N·S·X·B |
 | F-TEAM-12 | 미해결 이슈 · 미완료 태스크 집계 | P1 | REQ-TEAM-16 | TC-TEAM-12-N1~X1(6) | N·C·T·X |
 | F-TEAM-13 | 팀 생성 · 팀원 배정 | P0 | REQ-TEAM-17 | TC-TEAM-13-N1~X2(8) | N·S·T·X |
 | F-TEAM-14 | 역할 변경 · 제명 · 팀원 프로필 관리 | P0 | REQ-TEAM-18·19 | TC-TEAM-14-N1~S3(12) | N·T·S·E·X |
@@ -377,11 +388,12 @@
 
 - **기능 18/18 매핑 · 누락 0** — F-TEAM-01~18 전수가 ≥1 TC를 갖는다.
 - **REQ 24/24 매핑 · 누락 0** — REQ-TEAM-01~24 전수가 근거 REQ 줄에 등장한다.
-- 도메인 TC 정의 수 **161**.
-- **도메인 에러 코드 11종 전수 커버**: team.not_member(403 — TC-TEAM-01-E2·TC-TEAM-10-E2) · team.not_leader(403 — TC-TEAM-03-S3·TC-TEAM-05-S6) · team.not_admin(403 — TC-TEAM-13-S1·TC-TEAM-14-S1·TC-TEAM-17-S2) · team.last_admin_protected(409 — TC-TEAM-14-E1·E2) · team.reassign_blocked(409 — TC-TEAM-10-E1) · team.field_locked(403 — TC-TEAM-11-S1·S2) · team.member_not_in_team(422 — TC-TEAM-09-E1) · team.timesheet_immutable(403 — TC-TEAM-17-E1·S4·S5) · team.timesheet_superseded(409 — TC-TEAM-17-E2) · common.validation_failed(400 — TC-TEAM-01-B2) · common.invalid_pagination(400 — TC-TEAM-04-B1). team.issue_already_promoted(409)와 team.handover_invalid_target(422)은 각각 [15](./15_tc_board_tasks.md) · [10](./10_tc_auth_onboarding.md) 소관이다.
+- 도메인 TC 정의 수 **167** — 종전 표기 161 + D-18 신설 4(TC-TEAM-09-E3 · TC-TEAM-11-S4·S5·N4) + **채번 정정 2**(중복이던 DELETE 허용 케이스를 TC-TEAM-02-**N4**로 분리 · 규약 밖 채번 S10b를 TC-TEAM-02-**S13**으로 재채번해 집계에 편입). **행 수 = 유일 ID 수 = 167**이며 중복 0 · 규약 밖 채번 0이다.
+- **도메인 에러 코드 12종 전수 커버**: team.not_member(403 — TC-TEAM-01-E2·TC-TEAM-10-E2) · team.not_leader(403 — TC-TEAM-03-S3·TC-TEAM-05-S6) · team.not_admin(403 — TC-TEAM-13-S1·TC-TEAM-14-S1·TC-TEAM-17-S2) · team.last_admin_protected(409 — TC-TEAM-14-E1·E2) · team.reassign_blocked(409 — TC-TEAM-10-E1) · team.field_locked(403 — TC-TEAM-11-S1·S2·**S4·S5**) · team.member_not_in_team(422 — TC-TEAM-09-E1) · **team.assignment_requires_team(422 — TC-TEAM-09-E3)** · team.timesheet_immutable(403 — TC-TEAM-17-E1·S4·S5) · team.timesheet_superseded(409 — TC-TEAM-17-E2) · common.validation_failed(400 — TC-TEAM-01-B2) · common.invalid_pagination(400 — TC-TEAM-04-B1). team.issue_already_promoted(409)와 team.handover_invalid_target(422)은 각각 [15](./15_tc_board_tasks.md) · [10](./10_tc_auth_onboarding.md) 소관이다.
 - **D-04 강제 지점 5개 전수 실증(G-2)**: ① TC-TEAM-02-S1~S5(정책 부재 + 표현식에 헬퍼 호출 0건) ② TC-TEAM-04-S1 · TC-TEAM-05-S2·S3·S4(팀 집계 반환에 memo 부재) ③ TC-TEAM-17-S1(스냅샷 jsonb에 memo 키 부재) ④ [17](./17_tc_efficiency.md) TC-EFF-02-S1·S2(코어 execute 0 + 래퍼 인자 2개) ⑤ [15](./15_tc_board_tasks.md) TC-TASK-02-S1(member_task_entries 반환에 memo 컬럼 부재 — 본인 경로와 memo 하나만 다름).
-- **교차 팀 게이트 연결**: T-1~T-4(TC-TEAM-02-S1~S4) · T-6(S11) · T-7~T-13(N1·S6·S7·S8·S9·S10) · T-14·T-15(TC-TEAM-14-S1·E1) · T-16·T-17(TC-TEAM-13-S1·S2) · T-19(TC-TEAM-11-S1) · T-20·T-21(TC-TEAM-09-S4·E2) · T-22(TC-TEAM-17-E1) · T-23~T-25·T-27(TC-TEAM-06-S1·S2·N3 · TC-TEAM-04-C2) · T-30·T-31([17](./17_tc_efficiency.md) TC-EFF-11-S1·N1).
-- **상위 게이트 연결**: G-3 권한 상승 차단(TC-TEAM-14-S1·E1 · TC-TEAM-13-S2) · G-6 교차 팀(픽스처 2팀 4역할 + 팀 미소속 관리자) · G-7 컬럼 가드(TC-TEAM-11-S1~S3 · TC-TEAM-17-E1) · G-8 감사 실증(TC-TEAM-06 전량).
+- **교차 팀 게이트 연결**: T-1~T-4(TC-TEAM-02-S1~S4) · T-6(S11) · T-7(N1) · T-8(S6) · T-9(S7) · T-10(N2) · T-11(S8) · T-12(S9) · **T-13(N4)** · **T-13b(S10)** · 비소속 팀장 DELETE(**S13**) · T-14·T-15(TC-TEAM-14-S1·E1) · T-16·T-17(TC-TEAM-13-S1·S2) · T-19(TC-TEAM-11-S1) · T-20·T-21(TC-TEAM-09-S4·E2) · T-22(TC-TEAM-17-E1) · T-23~T-25·T-27(TC-TEAM-06-S1·S2·N3 · TC-TEAM-04-C2) · T-30·T-31([17](./17_tc_efficiency.md) TC-EFF-11-S1·N1).
+- **상위 게이트 연결**: G-3 권한 상승 차단(TC-TEAM-14-S1·E1 · TC-TEAM-13-S2) · G-6 교차 팀(픽스처 2팀 4역할 + 팀 미소속 관리자) · G-7 컬럼 가드(TC-TEAM-11-S1~S5 · TC-TEAM-17-E1) · G-8 감사 실증(TC-TEAM-06 전량).
+- **D-18(지표 입력 자기 조작 차단) 반영**: 잠금 컬럼 4 → **6**(TC-TEAM-11-S2·S4·S5) · 비가드 예시에서 기간 제거(TC-TEAM-11-N2) · 팀장 경로 무회귀(TC-TEAM-11-N4) · 타인 배정 개인 태스크 부재(TC-TEAM-09-E3·X1) · 개인 태스크 가드 미발화 전제 복원(TC-TEAM-11-N3). 기간 조정 RPC의 거부는 [15](./15_tc_board_tasks.md) TC-BOARD-11-S1 소관이다.
 - **AC 연결**: AC-09(타 계정·타 팀 조회 불가 + **팀장 계정으로도 팀원 메모에 도달하는 경로가 없음** — TC-TEAM-02-S1~S5 · TC-TEAM-05-S2).
 - **잔여 위험 연결**: R-3(TC-TEAM-06-X1 — 한계 등재) · R-13(TC-TEAM-02-N3 — 수용된 노출) · R-14(TC-TEAM-02-N2·TC-TEAM-05-N2 — is_my_member 단일 지점) · R-15(TC-TEAM-17-X1).
 - **미팅 요구 11(타임시트 달력)**: TC-TEAM-16-N1~N3이 달력 UI·미리보기·내보내기를 덮는다.

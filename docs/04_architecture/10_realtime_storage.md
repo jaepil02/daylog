@@ -1,10 +1,13 @@
 # 10 Realtime·Storage 아키텍처 (Realtime & Storage)
 
-> **대상**: Supabase Realtime 채널 설계(팀 동기화 한정) · RLS 적용 구독 · 재연결·한도 + Storage avatars 버킷 · 경로 규약 · 업로드 흐름
+> **대상**: Supabase Realtime 채널 설계(팀 동기화 한정) · RLS 적용 구독 · 재연결·한도 + Storage **버킷 2종**(avatars · task-files) · 경로 규약 · 업로드·다운로드 흐름
 > **작성일**: 2026-07-25
-> **원천**: .omc/handoffs/design_contract.md(2절 편의 5종 — 실시간 팀 동기화 · Storage 버킷) · [09_decision_records.md](./09_decision_records.md)(ADR-18·19) · [../05_database/01_profiles_settings.md](../05_database/01_profiles_settings.md) · [../../reference/docs/04_architecture/10_realtime_storage.md](../../reference/docs/04_architecture/10_realtime_storage.md)(형식 정본)
+> **개정일**: 2026-07-26 — 태스크 첨부 편입에 따른 task-files 비공개 버킷 신설(결정0726 · ADR-27). Realtime 구독 범위는 변경 없다
+> **원천**: .omc/handoffs/design_contract.md(2절 편의 5종 — 실시간 팀 동기화 · Storage 버킷) · .omc/handoffs/rbac_task_creation_change.md(5-4절 task-files 버킷 규약) · [09_decision_records.md](./09_decision_records.md)(ADR-18·19·27) · [../05_database/01_profiles_settings.md](../05_database/01_profiles_settings.md) · [../../reference/docs/04_architecture/10_realtime_storage.md](../../reference/docs/04_architecture/10_realtime_storage.md)(형식 정본)
 
-Realtime과 Storage는 **테이블 조회가 아닌 표면**이라 별도로 다룬다. 둘 다 범위가 좁다 — Realtime은 **팀 동기화 용도 하나**(tasks 구독)이고 Storage는 **avatars 버킷 하나**다. 좁은 범위 자체가 1차 통제다.
+Realtime과 Storage는 **테이블 조회가 아닌 표면**이라 별도로 다룬다. 둘 다 범위가 좁다 — Realtime은 **팀 동기화 용도 하나**(tasks 구독)이고 Storage는 **버킷 2종**(avatars · task-files)이다. 좁은 범위 자체가 1차 통제다.
+
+**두 버킷의 성격이 다르다.** avatars는 공개 읽기 버킷이고 task-files는 **비공개 버킷**이라 다운로드가 단기 서명 URL로만 이뤄진다. 공통점은 **경로 첫 세그먼트가 권한 판정 축**이라는 것 하나이며, 그 밖의 규약(읽기 대상·쓰기 주체·상한·메타 테이블 유무)은 전부 다르므로 한쪽 규약을 다른 쪽에 옮겨 적지 않는다.
 
 ---
 
@@ -57,19 +60,29 @@ Realtime과 Storage는 **테이블 조회가 아닌 표면**이라 별도로 다
 
 ---
 
-## Storage 아키텍처 (ADR-19)
+## Storage 아키텍처 (ADR-19 · ADR-27)
 
-### 버킷·경로 규약
+### 버킷 구성 — 2종
+
+| 버킷 | 공개 여부 | 경로 첫 세그먼트 | 메타 테이블 | 담는 것 |
+|------|:--------:|-----------------|------------|---------|
+| **avatars** | 공개 읽기 | user_id | 없음 | 프로필 사진 |
+| **task-files** | **비공개** | task_id | **task_attachments** | 태스크 첨부 파일 |
+
+- **버킷을 둘로 나눈 근거**: 읽기 대상이 다르다. 아바타는 인증 사용자 전원이 봐야 하는 표시 데이터이고, 첨부는 **대상 태스크가 보이는 사람만** 받아야 하는 업무 산출물이다. 한 버킷에 담고 경로로 가르면 공개 여부라는 버킷 단위 설정을 두 용도가 공유하게 된다.
+- **task-files에만 메타 테이블이 있는 근거**: 아바타는 사용자당 1개라 목록 조회가 없지만, 첨부는 태스크당 다건이며 파일명·크기·업로더·시각을 목록으로 보여야 한다. 실물은 버킷에, 원장은 task_attachments에 둔다.
+
+### avatars — 버킷·경로 규약
 
 | 항목 | 규약 |
 |------|------|
-| 버킷 | **avatars 1종** |
+| 공개 여부 | 공개 읽기(인증 사용자 전원) |
 | 경로 | **{user_id}/{filename}** — 첫 세그먼트가 소유자 판정 축이다 |
 | 저장 값 | profiles.avatar_url에 **경로만** 저장한다. 서명 URL·공개 URL을 저장하지 않는다 — 서명 URL은 만료되고 공개 URL은 버킷 정책 변경에 함께 흔들린다 |
 | NULL 처리 | avatar_url이 NULL이면 이니셜 아바타를 렌더한다 |
 | 메타 테이블 | **두지 않는다** — 사용자당 1개이고 목록·뱃지 조회가 없어 메타 테이블이 할 일이 없다 |
 
-### 정책 — 경로 첫 세그먼트 대조
+### avatars 정책 — 경로 첫 세그먼트 대조
 
 | 명령 | 대상 |
 |------|------|
@@ -80,7 +93,7 @@ Realtime과 Storage는 **테이블 조회가 아닌 표면**이라 별도로 다
 - 읽기를 전원에게 여는 근거는 아바타가 **표시 데이터**이기 때문이다. 담당자 셀렉트·팀 목록·카드가 전부 표시명과 사진을 함께 쓴다.
 - 쓰기 판정이 경로 규약에 의존하므로 **경로를 평면으로 두지 않는다** — 파일명에 사용자 식별자를 넣는 방식으로는 첫 세그먼트 대조 관용구를 쓸 수 없다.
 
-### 업로드·표시 흐름
+### avatars 업로드·표시 흐름
 
 ```mermaid
 flowchart LR
@@ -98,18 +111,39 @@ flowchart LR
 | 표시 | 조회 시점에 URL을 만든다. 캐시 무효화는 경로 변경 또는 조회 파라미터로 처리한다 |
 | 실패 | 업로드 실패 시 avatar_url을 갱신하지 않는다 — 경로만 바뀌고 파일이 없는 상태를 만들지 않는다 |
 
+### task-files — 비공개 버킷 규약 (ADR-27)
+
+| 항목 | 규약 |
+|------|------|
+| 공개 여부 | **비공개**(public = false). avatars와 다르다 |
+| 경로 | **{task_id}/{uuid}_{file_name}** — 첫 세그먼트가 task_id다 |
+| 읽기 | 경로 첫 세그먼트 태스크가 **invoker RLS로 보이는 사용자**. 다운로드는 **수명 60초 서명 URL**로 발급한다 |
+| 쓰기 | 그 태스크 담당자에 대해 **private.is_my_member(t.user_id)** 가 참인 사용자(팀장·관리자) |
+| 삭제 | 업로더 본인 또는 위 쓰기 권한자 |
+| 상한 | 버킷 file_size_limit **10MB** · allowed_mime_types **허용 목록** |
+| 메타 원장 | **task_attachments** — 경로·표시명·크기·형식을 담는다. 실물은 버킷에만 있다 |
+
+- **읽기와 쓰기의 축이 다르다.** 읽기는 대상 태스크의 가시성을 상속하므로 담당자인 팀원도 받고, 쓰기는 is_my_member라 팀장·관리자만 올린다. "팀장·관리자가 배포하고 담당자가 받는다"가 정책 두 줄로 갈리는 지점이다.
+- **경로 첫 세그먼트를 task_id로 두는 근거**: 판정 축이 소유자가 아니라 **대상 태스크의 가시성**이다. 경로를 평면으로 두거나 파일명에 task_id를 넣으면 첫 세그먼트 대조 관용구를 쓸 수 없다 — avatars와 같은 이유이되 대조 대상이 다르다.
+- **다운로드에 공개 URL을 쓰지 않는다.** 비공개 버킷이므로 조회 시점에 **60초 서명 URL**을 만들고 그 값을 어디에도 저장하지 않는다. 수명을 짧게 두는 이유는 URL이 유출되면 그 시점의 정책 판정과 무관하게 파일이 열리기 때문이다 — 수명이 곧 유효 노출 창이다.
+- **교체는 UPDATE가 아니라 삭제 후 재업로드**다. 경로만 바꾸는 UPDATE를 열면 메타 행과 실물이 어긋난다.
+- **삭제 순서는 객체 삭제 → 행 삭제**다. 태스크 CASCADE로 행만 사라진 **고아 객체**는 정리 대상으로 등재하며 크론을 신설하지 않는다 — 한계로 남긴다([../10_security/07_team_rbac.md](../10_security/07_team_rbac.md)).
+- 상한 판정은 **버킷 설정이 1차, 애플리케이션이 2차**이고 메타 행의 CHECK가 최종이다. 위반은 task.attachment_too_large(422) · task.attachment_type_not_allowed(422)다.
+
 ### 프로비저닝
 
-- 버킷 생성과 접근 정책은 **SQL 마이그레이션 범위 밖**이다. Supabase Storage 설정으로 만들고 **배포 체크리스트 항목**으로 관리한다([08_deployment_topology.md](./08_deployment_topology.md)).
-- 마이그레이션 검수 기준에는 포함되지 않으므로, 이 항목이 누락되면 프로필 사진 업로드만 조용히 실패한다 — 체크리스트에 남기는 이유다.
+- 버킷 생성과 접근 정책은 **두 버킷 모두 SQL 마이그레이션 범위 밖**이다. Supabase Storage 설정으로 만들고 **배포 체크리스트 항목**으로 관리한다([08_deployment_topology.md](./08_deployment_topology.md)).
+- 마이그레이션 검수 기준에는 포함되지 않으므로, 이 항목이 누락되면 **프로필 사진 업로드와 태스크 첨부만 조용히 실패한다** — 체크리스트에 남기는 이유다.
+- **task-files는 확인 항목이 하나 더 많다** — 버킷 생성·정책뿐 아니라 **file_size_limit(10MB)과 allowed_mime_types 허용 목록**이 함께 설정돼야 1차 상한이 성립한다. 둘이 비어 있으면 메타 행 CHECK가 걸릴 때까지 실물이 먼저 올라간다.
 
 ---
 
 ## 범위 밖
 
-- **첨부 파일 저장소를 두지 않는다.** 태스크 첨부는 범위 밖이므로 두 번째 버킷·메타 테이블·가시성 상속 정책이 존재하지 않는다.
-- **채팅·인앱 알림 구독을 두지 않는다.** Realtime publication은 tasks 하나이며 다른 테이블을 올리지 않는다.
-- 서명 URL 수명·철회 정책 같은 비공개 버킷 운영 규약은 이 설계에 필요하지 않다 — avatars는 인증 사용자 전원 읽기다.
+- **채팅·인앱 알림 구독을 두지 않는다.** Realtime publication은 tasks 하나이며 다른 테이블을 올리지 않는다. **태스크 댓글이 생겨도 댓글 실시간 구독을 만들지 않는다** — 구독 대상을 늘리지 않는 것이 한도의 1차 통제이고, 댓글은 태스크 상세 진입·재조회로 충분하다.
+- **첨부 미리보기·인라인 렌더를 두지 않는다.** task-files가 제공하는 것은 목록과 **다운로드**뿐이다.
+- **세 번째 버킷을 두지 않는다.** 저장소 요구는 프로필 사진과 태스크 첨부 둘이며, 그 밖의 파일 표면(채팅 첨부·게시판 파일)은 범위 밖이다.
+- **서명 URL의 사후 철회 수단을 두지 않는다.** 비공개 버킷 운영 규약으로 필요한 것은 **수명 60초**라는 상한 하나이며, 발급된 URL을 만료 전에 무효화하는 경로는 설계하지 않는다 — 수명이 곧 노출 창이라는 것을 수용하고 창을 짧게 두는 방식이다.
 
 ---
 
@@ -120,5 +154,5 @@ flowchart LR
 - 배포·프로비저닝 → [08_deployment_topology.md](./08_deployment_topology.md)
 - 결정 근거 → [09_decision_records.md](./09_decision_records.md)
 - avatar_url 컬럼 규약 → [../05_database/01_profiles_settings.md](../05_database/01_profiles_settings.md)
+- task_attachments 메타 스키마 → [../05_database/04_tasks.md](../05_database/04_tasks.md)
 - 접근 제어(Storage·Realtime) → [../10_security/07_team_rbac.md](../10_security/07_team_rbac.md)
-</content>

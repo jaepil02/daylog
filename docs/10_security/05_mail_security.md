@@ -87,4 +87,3 @@
 - 시크릿·SMTP 자격 → [03_secrets_keys.md](./03_secrets_keys.md)
 - 위협모델·크론 위협 → [06_threat_model.md](./06_threat_model.md)
 - 기록 열람 경계 → [07_team_rbac.md](./07_team_rbac.md)
-</content>

@@ -2,11 +2,15 @@
 
 > **대상**: DayLog 변이·RPC·Route Handler·집계 함수가 반환하는 도메인 에러 코드 전수
 > **작성일**: 2026-07-25
-> **원천**: [../02_features](../02_features/README.md) 15파일의 에러 코드 절 전수 수집 · 확정 의사결정 15건([../01_overview/06_design_decisions.md](../01_overview/06_design_decisions.md))
+> **개정일**: 2026-07-26 — 태스크 생성·삭제 권한 축소와 협업 표면(댓글·첨부·이슈 처리 내용) 신설에 따른 에러 코드 7종 등재(결정0726)
+> **개정일**: 2026-07-26 — 지표 입력 자기 조작 차단(D-18)에 따라 team.assignment_requires_team 1종을 신설해 71종 → 72종으로 갱신한다
+> **원천**: [../02_features](../02_features/README.md) 15파일의 에러 코드 절 전수 수집 · 확정 의사결정 18건([../01_overview/06_design_decisions.md](../01_overview/06_design_decisions.md))
 
 에러는 **{domain}.{snake_case} 코드 + HTTP 상태**로 반환한다. 사용자 열거·정보 비노출 원칙을 지키고(로그인 실패는 통일 코드, 비소유 자원은 404) 클라이언트 검증은 UX 보조이며 **서버 검증이 최종 판단**이다. 본 표는 DayLog 전 문서에 등장하는 명시 에러 코드의 **유일 정본**이며, 새 코드는 여기서만 채번한다 — [../06_api/02_errors.md](../06_api/02_errors.md)는 미러다.
 
-전수는 **64종 · 13 네임스페이스**다: common · auth · onb · log · quick · board · task · ai · efficiency · settings · mail · cron · team.
+전수는 **72종 · 13 네임스페이스**다: common · auth · onb · log · quick · board · task · ai · efficiency · settings · mail · cron · team.
+
+**네임스페이스 수는 13종 그대로다** — 2026-07-26에 신설한 7종은 전부 기존 board·task 네임스페이스로, D-18로 더한 team.assignment_requires_team 1종은 기존 team 네임스페이스로 들어간다. 새 표면이 생겼다고 네임스페이스를 늘리지 않는다.
 
 ## 네임스페이스 배정 규칙
 
@@ -18,8 +22,8 @@
 | 최초 로그인 확인 절차 자체(고지 확인·완료 상태·원자 시드) | onb | 절차가 인증과 분리된 단계이며 실패 원인도 다르다 |
 | 슬롯·기록 항목·휴가·일별 근무시간 입력 | log | 업무 기록 도메인의 입력 검증이다. 회사 정책값 검증은 설정 축이므로 settings로 간다 |
 | 슬롯 도래 여부·브라우저 알림 권한 | quick | 빠른 기록 고유의 타이밍·권한 상태다. 슬롯 형식 위반 자체는 log를 재사용한다 |
-| 칸반·간트·WBS의 정렬·계층·기간·상태 조작 | board | 보드 뷰의 조작 검증이다 |
-| 이슈 스레드(보고·해결·본문 불변) | task | 태스크에 종속한 이슈 자원의 권한·상태 판정이다 |
+| 칸반·간트·WBS의 정렬·계층·기간·상태 조작 · **태스크 생성·삭제 권한** | board | 보드 뷰의 조작 검증이다. 태스크 자원 자체의 생성·삭제 권한도 보드 도메인이 소유한다(F-BOARD-02) |
+| 이슈 스레드(보고·해결·본문 불변·**처리 내용 불변**) · **태스크 댓글** · **태스크 첨부** | task | 태스크에 종속한 자원(이슈·댓글·첨부)의 권한·상태 판정이다 |
 | 요약 생성·캐시·상한·근거 대조 | ai | LLM 경로 고유다 |
 | 효율 조회 기간 검증 | efficiency | 산식 입력 검증이다. 타인 조회 권한 위반은 팀 축이므로 team.not_leader를 쓴다 |
 | 카테고리·회사 근무 정책·알림 설정·프로필 사진 | settings | 설정 화면이 쓰는 값 검증과 관리자 전용 판정이다 |
@@ -48,8 +52,9 @@
 | 502 | 외부 서비스(LLM·SMTP·공휴일 소스) 처리 실패 |
 
 - **401과 403의 구분**: 인증되지 않았으면 401, 인증됐으나 권한이 없으면 403이다.
-- **404와 403의 구분**: 소유·가시 대상이 아니어서 RLS가 0행을 반환하면 **404**다 — 403을 주면 "그 자원이 존재한다"는 사실이 노출된다.
+- **404와 403의 구분**: 소유·가시 대상이 아니어서 RLS가 0행을 반환하면 **404**다 — 403을 주면 "그 자원이 존재한다"는 사실이 노출된다. 반대로 **대상의 존재를 이미 아는 상태**(자기 화면에 보이는 태스크)에서 역할이 모자란 경우는 **403**이다 — 아래 board·task의 권한 코드 계열이 여기 해당한다.
 - **422와 400의 구분**: 스키마 수준 형식 오류는 400, 형식은 맞으나 의미상 처리할 수 없으면 422다.
+- **413·415와 422의 구분**: 413·415는 **업로드 요청 자체**를 거부하는 표면의 상태다(프로필 사진 — settings.avatar_too_large · settings.avatar_type_blocked). 태스크 첨부의 용량·형식 위반은 판정 지점이 요청 표면이 아니라 **task_attachments 메타 행의 CHECK와 애플리케이션 2차 판정**이라 **422**를 쓴다.
 
 ## 에러 코드 전수
 
@@ -114,7 +119,7 @@
 
 빠른 기록의 슬롯 형식 위반·항목 수 초과는 log.invalid_slot·log.entry_limit_exceeded를 재사용한다 — 같은 위반에 코드를 새로 파면 클라이언트 분기가 둘로 갈린다.
 
-### board — 보드 (4종)
+### board — 보드 (6종)
 
 등재 문서: [../02_features/06_board_tasks.md](../02_features/06_board_tasks.md)
 
@@ -124,8 +129,10 @@
 | board.invalid_hierarchy | 422 | 자기참조·순환 참조·3단계 초과 계층 조작(F-BOARD-14) |
 | board.invalid_date_range | 422 | 마감일이 시작일보다 이름(F-BOARD-11) |
 | board.invalid_status | 422 | 정의되지 않은 상태 값으로 전이 시도(F-BOARD-03) |
+| **board.create_forbidden** | 403 | 팀원의 태스크 생성 시도. 생성은 팀장·관리자 전용이다(F-BOARD-02). **개인 태스크(team_id NULL)도 같은 코드로 거부한다** |
+| **board.delete_forbidden** | 403 | 팀원의 태스크 삭제 시도. 삭제는 관할 팀장·관리자 전용이다(F-BOARD-02) |
 
-### task — 태스크·이슈 (3종)
+### task — 태스크·이슈·댓글·첨부 (8종)
 
 등재 문서: [../02_features/06_board_tasks.md](../02_features/06_board_tasks.md)
 
@@ -133,7 +140,14 @@
 |------|:----:|-----------|
 | task.issue_forbidden | 403 | 담당자가 아닌 사용자의 이슈 보고, 또는 권한 없는 사용자의 해결 처리(F-TASK-04·05) |
 | task.issue_already_resolved | 409 | 이미 해결된 이슈의 재해결 시도(F-TASK-05) |
-| task.issue_content_immutable | 403 | 이슈 본문 변경 시도 — 해결 처리는 상태 컬럼만 바꾼다(F-TASK-04) |
+| task.issue_content_immutable | 403 | 이슈 본문 변경 시도 — 해결 처리는 상태·처리 내용 컬럼만 바꾼다(F-TASK-04) |
+| **task.issue_resolution_immutable** | 403 | 이미 기록된 이슈 처리 내용의 변경 시도(F-TASK-07). 값 → 다른 값과 값 → NULL을 모두 거부한다 |
+| **task.comment_forbidden** | 403 | 가시 범위 밖 태스크·이슈에 대한 댓글 작성 시도(F-TASK-08) |
+| **task.attachment_forbidden** | 403 | 업로드 권한 없는 사용자의 첨부 등록, 또는 권한 없는 삭제 시도(F-TASK-09) |
+| **task.attachment_too_large** | 422 | 첨부 용량 상한(10MB) 초과(F-TASK-09) |
+| **task.attachment_type_not_allowed** | 422 | 허용 목록 밖 MIME 타입 첨부 시도(F-TASK-09) |
+
+**신설 7종이 404가 아니라 403인 이유**: 기존 규약은 "가시 범위 밖 자원은 404로 존재를 감춘다"이다. 위 7종은 **대상의 존재를 이미 아는 상태**에서 권한이 모자란 경우다 — 팀원의 화면에 그 태스크가 이미 보이고 있으므로 존재를 감출 대상이 아니다. 반대로 **가시 범위 자체가 없는 태스크**에 대한 생성·삭제·댓글·첨부 요청은 종전대로 **common.not_found(404)** 다.
 
 ### ai — AI 요약 (5종)
 
@@ -194,7 +208,7 @@
 | cron.job_failed | 500 | 크론 작업 실행 중 처리 실패 — 멱등 재개 대상으로 남긴다 |
 | cron.upstream_failed | 502 | 공휴일 조회 등 외부 소스 응답 실패 |
 
-### team — 팀·권한·타임시트 (11종)
+### team — 팀·권한·타임시트 (12종)
 
 등재 문서: [../02_features/14_team.md](../02_features/14_team.md) · [../02_features/01_auth_onboarding.md](../02_features/01_auth_onboarding.md) · [../02_features/06_board_tasks.md](../02_features/06_board_tasks.md) · [../02_features/08_efficiency.md](../02_features/08_efficiency.md)
 
@@ -205,12 +219,17 @@
 | team.not_admin | 403 | 관리자 권한이 필요한 작업(팀 생성·역할 변경·제명·타임시트 확정·계정 발급·비활성화·인수인계)을 비관리자가 시도(F-TEAM-13·14·17, F-AUTH-06·09·10·12) |
 | team.last_admin_protected | 409 | 마지막 관리자의 권한 해제·제명 시도(F-TEAM-14) |
 | team.reassign_blocked | 409 | 재지정 RPC를 거치지 않은 담당자 직접 변경(F-TEAM-10) |
-| team.field_locked | 403 | 팀 태스크의 담당자·팀·난이도·제한 시간을 권한 없이 변경(F-TEAM-11·F-BOARD-14) |
+| team.field_locked | 403 | 팀 태스크의 담당자·팀·난이도·제한 시간·**시작일·마감일**을 권한 없이 변경(F-TEAM-11·F-BOARD-11·F-BOARD-14). 컬럼 가드가 잠그는 **6컬럼** 전수다 |
 | team.member_not_in_team | 422 | 같은 팀이 아닌 사용자를 담당자로 지정(F-TEAM-09) |
+| **team.assignment_requires_team** | 422 | 타인을 담당자로 지정하면서 팀을 지정하지 않은 태스크 생성 시도. 개인 태스크(team_id NULL)는 본인 담당인 것만 만들 수 있다(F-TEAM-09) |
 | team.handover_invalid_target | 422 | 인수자가 부재·비활성이거나 퇴사자 본인(F-AUTH-10) |
 | team.issue_already_promoted | 409 | 이미 승격된 이슈의 재승격 시도(F-TASK-06) |
 | team.timesheet_immutable | 403 | 확정 타임시트 스냅샷의 내용 변경 시도 — 대체 표시만 허용한다(F-TEAM-17) |
 | team.timesheet_superseded | 409 | 이미 대체된 확정본에 대한 재확정·수정 요청(F-TEAM-17) |
+
+**team.assignment_requires_team이 403이 아니라 422인 이유**: 권한이 없는 것이 아니라 **입력이 불완전한 것**이다. 팀장은 그 팀원에게 태스크를 만들 권한을 이미 갖고 있고 팀 지정만 빠졌다. 같은 성격의 team.member_not_in_team(422)과 같은 계열에 둔다.
+
+**기존 코드를 재사용하지 않는 이유**: board.create_forbidden(403)은 "생성 권한 없음"이라 생성 권한이 있는 팀장에게 나가면 오해를 부르고, team.not_member(403)는 담당자의 팀 소속 문제라 원인이 다르다. 원인이 다른 거부에 같은 코드를 붙이면 화면이 안내 문구를 갈라 쓸 수 없다.
 
 ## 도메인별 집계
 
@@ -221,15 +240,17 @@
 | onb | 3 |
 | log | 8 |
 | quick | 2 |
-| board | 4 |
-| task | 3 |
+| board | 6 |
+| task | 8 |
 | ai | 5 |
 | efficiency | 2 |
 | settings | 8 |
 | mail | 4 |
 | cron | 3 |
-| team | 11 |
-| **합계** | **64** |
+| team | 12 |
+| **합계** | **72** |
+
+**도메인 수는 13종 그대로다.** 2026-07-26 신설분은 board +2 · task +5 · team +1이며 다른 10도메인은 변하지 않는다. HTTP 상태로 보면 **403이 5종 · 422가 3종** 늘어난다 — 422 3종은 task.attachment_too_large · task.attachment_type_not_allowed · team.assignment_requires_team이다.
 
 ## 관련 문서
 

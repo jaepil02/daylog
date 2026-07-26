@@ -141,4 +141,3 @@ DayLog의 인증은 **@supabase/ssr 쿠키 세션**이며, 계정은 **관리자
 - profiles·is_admin·가드 2종 → [../05_database/01_profiles_settings.md](../05_database/01_profiles_settings.md)
 - 화면 접근 권한 표 → [../02_features/12_permission_matrix.md](../02_features/12_permission_matrix.md)
 - 계정 발급·비활성화·인수인계 결정 → [09_decision_records.md](./09_decision_records.md)
-</content>

@@ -121,4 +121,3 @@ mail_settings와 mail_logs는 FK로 직접 연결되지 않는다. 발송 경로
 - append-only RLS·service role 지점 → [08_rls_policies.md](./08_rls_policies.md)
 - 제약·인덱스 → [07_constraints_integrity.md](./07_constraints_integrity.md)
 - 마이그레이션 순서 → [10_migrations_seed.md](./10_migrations_seed.md)
-</content>

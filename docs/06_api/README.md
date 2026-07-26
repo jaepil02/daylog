@@ -2,7 +2,8 @@
 
 > **대상**: DayLog 4계층 데이터 접근 청사진 — 조회 쿼리 · 브라우저 클라이언트 변이 · 앱 RPC 14종과 집계 함수 10종 · Route Handler 9종의 입출력·권한·에러
 > **작성일**: 2026-07-25
-> **원천**: .omc/handoffs/design_contract.md(7절 접근 모델 · 9절 함수·RPC · 10절 기술 스택) · [../02_features](../02_features/README.md)(기능 147개 정본) · [../05_database](../05_database/README.md)(스키마·RLS·함수 정본) · [../README.md](../README.md)(고정 기준·전역 불변식)
+> **원천**: .omc/handoffs/design_contract.md(7절 접근 모델 · 9절 함수·RPC · 10절 기술 스택) · [../02_features](../02_features/README.md)(기능 150개 정본) · [../05_database](../05_database/README.md)(스키마·RLS·함수 정본) · [../README.md](../README.md)(고정 기준·전역 불변식)
+> **개정일**: 2026-07-26 — 배분 분 폐기(동시 진행 전환). member_task_entries가 반환하는 값을 투입 분으로 고쳐 적었다(D-17)
 
 DayLog의 데이터 접근은 **4계층**이다. 조회는 TanStack Query + Supabase 브라우저 클라이언트 select(RLS 신뢰), 변이는 브라우저 클라이언트 write(RLS + DB CHECK가 무결성 강제), 원자·복합 연산은 단일 Postgres 함수 호출(RPC) 한 트랜잭션, AI·메일·크론·관리자 경로는 Route Handler(Node.js 런타임)다. **Server Actions는 채택하지 않는다.** 클라이언트 번들에 LLM API 키와 Supabase service role 키를 포함하지 않는다.
 
@@ -79,7 +80,7 @@ DayLog의 데이터 접근은 **4계층**이다. 조회는 TanStack Query + Supa
 | 팀 집계 | my_access_history() | definer | 본인 피열람 이력 | — | [12_team.md](./12_team.md) |
 
 - **private.calc_efficiency_core는 API 표면이 아니다** — execute가 authenticated에서 revoke돼 세션이 직접 호출할 수 없다. 부를 수 있는 것은 calc_efficiency 래퍼와 팀 집계 2종(team_overview · member_summary)뿐이다.
-- **member_task_entries는 효율 코어를 부르지 않는다** — 배분 분 내역만 반환하며 점수 산출과 무관하다. 팀 집계 definer 계열에 드는 이유는 대상이 타인 기록이고 감사가 필요해서다.
+- **member_task_entries는 효율 코어를 부르지 않는다** — 투입 분 내역만 반환하며 점수 산출과 무관하다. 팀 집계 definer 계열에 드는 이유는 대상이 타인 기록이고 감사가 필요해서다.
 - **팀 효율 다건 조회용 RPC를 두지 않는다** — team_overview가 이미 구성원별 score·grade를 반환하므로 N+1이 없고 감사도 함께 남는다.
 
 ## Route Handler 9종
@@ -139,12 +140,12 @@ DayLog의 데이터 접근은 **4계층**이다. 조회는 TanStack Query + Supa
 |------|------|
 | 문서 도메인 | 12개 |
 | 기능 접두사 | 14종(화면 코드 전용 ADMIN 별도) |
-| 기능 | **147개** — AUTH 12 · ONB 4 · DASH 6 · LOG 17 · QUICK 9 · WEEK 5 · BOARD 17 · TASK 6 · AI 11 · EFF 11 · SET 11 · MAIL 9 · CMN 11 · TEAM 18 / P0 62 · P1 67 · P2 18 (정본 [../02_features/README.md](../02_features/README.md)) |
+| 기능 | **150개** — AUTH 12 · ONB 4 · DASH 6 · LOG 17 · QUICK 9 · WEEK 5 · BOARD 17 · TASK 9 · AI 11 · EFF 11 · SET 11 · MAIL 9 · CMN 11 · TEAM 18 / P0 62 · P1 70 · P2 18 (정본 [../02_features/README.md](../02_features/README.md)) |
 | 화면 | 22본 + 메일 리포트는 SET-MAIN 내 섹션(화면 코드 없음) |
-| 테이블 | 20개 + Supabase 관리 auth.users |
+| 테이블 | 22개 + Supabase 관리 auth.users |
 | enum | 10종 |
-| Storage 버킷 | 1종(avatars) |
-| 에러 코드 | **13도메인 64종**(정본 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md) · 본 폴더 [02_errors.md](./02_errors.md)는 미러) |
+| Storage 버킷 | 2종 — avatars(공개 읽기) · task-files(비공개 · 서명 URL) |
+| 에러 코드 | **13도메인 72종**(정본 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md) · 본 폴더 [02_errors.md](./02_errors.md)는 미러) |
 | 앱 RPC | **14종**(definer 예외 reassign_task 1종) |
 | 집계 함수 | **10종**(invoker 6 · **팀 집계 definer 4**) — **세션에서 호출 가능한 함수 기준**이며 private 산출 코어는 execute revoke라 제외한다(스키마 축으로는 6 + 코어 1 + 팀 집계 4 = 11) |
 | definer 전수 | **16종**(private 헬퍼 5 · 산출 코어 1 · 팀 집계 4 · 트리거 5 · 앱 RPC 1) |

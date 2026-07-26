@@ -2,7 +2,8 @@
 
 > **대상**: DayLog enum 10종 전값 + 주요 상태전이
 > **작성일**: 2026-07-25
-> **원천**: 확정 의사결정 15건([../01_overview/06_design_decisions.md](../01_overview/06_design_decisions.md)) · [../05_database/07_constraints_integrity.md](../05_database/07_constraints_integrity.md) · [../02_features](../02_features/README.md)
+> **원천**: 확정 의사결정 18건([../01_overview/06_design_decisions.md](../01_overview/06_design_decisions.md)) · [../05_database/07_constraints_integrity.md](../05_database/07_constraints_integrity.md) · [../02_features](../02_features/README.md)
+> **개정일**: 2026-07-26 — 관련 문서의 배분 분·5축 표기를 동시 진행 시간 축·6축으로 교체(D-17)
 
 상태·분류는 PostgreSQL native enum으로 정의해 전 도메인이 공유한다. 상태 전이는 DB 트리거와 서버 검증(RLS + CHECK, 복합 연산은 RPC)이 함께 강제하며, 클라이언트 분기만으로 상태를 지키지 않는다.
 
@@ -44,7 +45,7 @@ enum 값 추가는 되돌리기 어렵고 같은 트랜잭션 안에서 추가�
 
 ### 1. 태스크 상태 (task_status)
 
-칸반 4컬럼(대기·할 일·진행·완료)에 대응한다. 드래그로 컬럼 간 자유 이동을 허용하며 어느 상태에서 어느 상태로든 전이할 수 있다. **DONE 진입 시 completed_at을 기록하고 이탈 시 NULL로 되돌린다**(sync_completed_at 트리거) — completed_at이 계획 이행률·납기 준수율·공수 정확도 세 성분의 기간 판정 기준이다.
+칸반 4컬럼(대기·할 일·진행·완료)에 대응한다. 드래그로 컬럼 간 자유 이동을 허용하며 어느 상태에서 어느 상태로든 전이할 수 있다. **DONE 진입 시 completed_at을 기록하고 이탈 시 NULL로 되돌린다**(sync_completed_at 트리거) — completed_at이 계획 이행률·납기 준수율·공수 정확도·공수 소화율 **네 성분**의 기간 판정 기준이다.
 
 **BACKLOG·TODO 상태의 태스크에 기록 항목이 연결되면 auto_start_task 트리거가 IN_PROGRESS로 자동 전이한다** — 타임테이블에 기록했다는 것이 곧 착수의 증거이며, 앱 계층이 상태 갱신을 빠뜨려도 DB가 보장한다.
 
@@ -175,7 +176,7 @@ stateDiagram-v2
 ## 관련 문서
 
 - [02_error_codes.md](./02_error_codes.md) — 상태 위반 시 반환하는 에러 코드
-- [01_domain_terms.md](./01_domain_terms.md) — 건너뛰기·스누즈·등급·배분 분 용어 정의
+- [01_domain_terms.md](./01_domain_terms.md) — 건너뛰기·스누즈·등급·동시 진행·투입 분·점유 분 용어 정의
 - [../05_database/07_constraints_integrity.md](../05_database/07_constraints_integrity.md) — enum 정의·CHECK·컬럼 가드
 - [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md) — sync_completed_at·auto_start_task 트리거
-- [../02_features/08_efficiency.md](../02_features/08_efficiency.md) — 효율 5축·등급 기능 명세
+- [../02_features/08_efficiency.md](../02_features/08_efficiency.md) — 효율 6축·등급 기능 명세
