@@ -172,9 +172,15 @@ export function formatMinutes(min: number): string {
   return `${h}시간 ${m}분`;
 }
 
-/** 기간 프리셋 → [from, to] (YYYY-MM-DD, 양끝 포함) */
-export function periodRange(period: "TODAY" | "THIS_WEEK" | "LAST_WEEK"): [string, string] {
-  const today = todayStr();
+/**
+ * 기간 프리셋 → [from, to] (YYYY-MM-DD, 양끝 포함).
+ * today 기본값은 실행 환경의 로컬 날짜다 — 브라우저에서는 그대로 쓰면 되지만,
+ * 서버(UTC)에서는 사용자 시간대 날짜(mappers.todayInTz)를 명시적으로 넘겨야 한다.
+ */
+export function periodRange(
+  period: "TODAY" | "THIS_WEEK" | "LAST_WEEK",
+  today: string = todayStr(),
+): [string, string] {
   if (period === "TODAY") return [today, today];
   const monday = mondayOf(today);
   if (period === "THIS_WEEK") return [monday, addDays(monday, 6)];
