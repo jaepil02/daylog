@@ -1,12 +1,16 @@
 /* ==========================================================================
    DASH-HOME 수납 레이아웃 (F-DASH-06 / UI/UX 원칙 2·7)
 
-   대시보드는 **어떤 뷰포트에서도 페이지 스크롤을 만들지 않는다**. 방법은 셋이다.
+   **PC(≥1024px)**: 페이지 스크롤을 만들지 않는다.
    ① 루트가 AppShell의 잔여 높이를 받는다(flex:1 + min-height:0).
    ② 그리드가 그 높이를 행 비율로 나눈다(1fr) — 카드 높이는 내용이 아니라 격자가 정한다.
    ③ 카드는 받은 높이 안에서 여백·글자 크기를 줄여 수납한다(WidgetCard.css의 clamp들).
    항목 수가 가변이라 ③으로 흡수할 수 없는 **데이터 목록**만 자기 구획에서 스크롤한다
    (미기록 시간대·진행 중 태스크 — 카드 프레임 자체는 스크롤하지 않는다).
+
+   **모바일(<1024px)**: 페이지 스크롤이 정본이다(2026-07-26 확정 — AppShell이 높이 잠금 해제).
+   카드는 자연 높이로 흐르되 **카드별 최대 높이 상한**을 두어 목록이 길어도 카드 하나가
+   화면을 삼키지 않는다 — 상한을 넘는 분량은 카드 안 데이터 목록 스크롤이 흡수한다.
    ========================================================================== */
 
 .dash-page {
@@ -56,4 +60,50 @@
 .dash-grid > * {
   min-height: 0;
   min-width: 0;
+}
+
+/* 모바일: 행 균등 분배를 풀고 자연 높이 + **카드별 최대 높이**(2026-07-26 사용자 지시).
+   상한에 걸리면 WidgetCard(overflow:hidden) 안의 데이터 목록 스크롤이 나머지를 흡수한다. */
+@media (width < 1024px) {
+  .dash-grid {
+    grid-template-rows: none;
+    grid-auto-rows: auto;
+    /* basis 0을 풀어야 자연 높이가 성립한다 — auto 부모(.dash-page) 안에서
+       flex:1 1 0은 그리드를 붕괴시키고, 카드 height:100%가 그 값을 정본 삼는다 */
+    flex: 0 0 auto;
+  }
+  /* 카드의 height:100%(PC 격자 계약)를 해제 — 자연 높이 + max-height 상한 */
+  .dash-grid > * {
+    height: auto;
+  }
+  .dash-grid__rate {
+    max-height: 34dvh;
+  }
+  .dash-grid__donut {
+    max-height: 46dvh;
+  }
+  .dash-grid__missed {
+    max-height: 40dvh;
+  }
+  .dash-grid__tasks {
+    max-height: 52dvh;
+  }
+
+  /* 카드 내부 스크롤 구획의 flex-basis를 auto로 되돌린다 — PC의 basis 0은 "격자가 준
+     높이를 나눠 갖는" 규칙이라, 자연 높이 문맥(auto 행)에서는 목록이 0으로 붕괴한다.
+     basis auto면 목록이 내용 높이로 카드를 밀어 올리고, 카드 상한(max-height)에 걸리면
+     shrink가 목록을 줄여 overflow 스크롤이 이어받는다. */
+  .dash-widget__body,
+  .dash-tasks__list,
+  .dash-missed__list,
+  .dash-donut__legend,
+  .dash-donut {
+    flex: 0 1 auto;
+  }
+  /* 차트는 내용 고유 높이가 없어(컨테이너 추종 SVG) auto 문맥에서 0으로 붕괴한다 —
+     모바일은 고정 높이를 준다 */
+  .dash-donut__chart {
+    flex: 0 0 auto;
+    height: clamp(120px, 24dvh, 170px);
+  }
 }

@@ -134,14 +134,17 @@ export async function POST(request: Request): Promise<Response> {
   const totalMinutes = recorded.length * 30;
 
   // LLM은 **Gemini 단일 연동**이다(2026-07-26 확정 — 프로바이더 분기 없음).
-  // env 계약 3종: LLM_PROVIDER(=google, 문서용 표기) · LLM_MODEL · LLM_API_KEY.
-  // 기본 모델은 현행 GA 안정 모델(gemini-3.6-flash — 2026-07 실측). 2.0 계열은 종료됨.
-  const modelId = process.env.LLM_MODEL ?? "gemini-3.6-flash";
+  // env 계약: LLM_MODEL · LLM_API_KEY (LLM_PROVIDER=google은 문서용 표기로만 유지).
+  // 기본·폴백 모델은 현행 GA 안정 모델이다 — Google 공식 문서 실측(2026-07):
+  //   GA: gemini-3.6-flash · gemini-3.5-flash-lite / 2.0 계열은 종료, "gemini-3.1-flash"는
+  //   존재하지 않는 ID(3.1 계열은 pro·flash-lite·live·tts뿐).
+  const GA_FALLBACK_MODEL = "gemini-3.6-flash";
+  const modelId = process.env.LLM_MODEL ?? GA_FALLBACK_MODEL;
   const apiKey = process.env.LLM_API_KEY;
   if (!apiKey) {
     return fail("common.unknown", 500, "LLM API 키가 설정되지 않았습니다.");
   }
-  const model = createGoogleGenerativeAI({ apiKey })(modelId);
+  const gemini = createGoogleGenerativeAI({ apiKey });
 
   // F-AI-08: 사용자 메모·태스크 제목은 데이터로만 취급(내부 지시 무시)
   const system = [
@@ -187,30 +190,48 @@ export async function POST(request: Request): Promise<Response> {
     return fail("common.unknown", 500, "사용량 확인에 실패했습니다.");
   }
 
-  let object: z.infer<typeof SummaryContentSchema>;
-  try {
-    const result = await generateObject({
-      model,
+  const generate = (mid: string) =>
+    generateObject({
+      model: gemini(mid),
       schema: SummaryContentSchema,
       schemaName: "WorkSummary",
       schemaDescription: "기간 업무 기록의 구조화 요약",
       system,
       prompt,
     });
-    object = result.object;
+  const isModelNotFound = (detail: string) =>
+    /not[_ ]?found|is not supported|unknown model|404/i.test(detail);
+
+  let object: z.infer<typeof SummaryContentSchema>;
+  let usedModel = modelId;
+  try {
+    object = (await generate(modelId)).object;
   } catch (err) {
-    // 원인 진단이 가능하도록 상류 오류를 서버 로그에 남긴다(응답에는 비민감 요약만).
-    // 대표 원인: 무효 모델 ID(404 NOT_FOUND) · 키 무효(400/403) · 스키마 불일치 출력.
     const detail = err instanceof Error ? err.message : String(err);
     console.error(`[api/summary] generateObject 실패 (model=${modelId}):`, detail);
-    const modelNotFound = /not[_ ]?found|is not supported|unknown model|404/i.test(detail);
-    return fail(
-      "ai.generation_failed",
-      502,
-      modelNotFound
-        ? `AI 요약 생성에 실패했습니다 — 모델 ID(${modelId})가 유효하지 않습니다. LLM_MODEL 환경 변수를 확인해 주세요.`
-        : "AI 요약 생성에 실패했습니다.",
-    );
+    // env의 모델 ID가 무효(404)면 GA 안정 모델로 1회 재시도한다 — env 오설정이
+    // 기능 전체를 죽이지 않게 하는 안전망이다(정본은 env를 고치는 것).
+    if (isModelNotFound(detail) && modelId !== GA_FALLBACK_MODEL) {
+      console.warn(
+        `[api/summary] 무효 모델 ID(${modelId}) → GA 폴백(${GA_FALLBACK_MODEL})으로 재시도. LLM_MODEL env를 정정하세요.`,
+      );
+      try {
+        object = (await generate(GA_FALLBACK_MODEL)).object;
+        usedModel = GA_FALLBACK_MODEL;
+      } catch (err2) {
+        const detail2 = err2 instanceof Error ? err2.message : String(err2);
+        console.error(`[api/summary] 폴백(${GA_FALLBACK_MODEL})도 실패:`, detail2);
+        return fail("ai.generation_failed", 502, "AI 요약 생성에 실패했습니다.");
+      }
+    } else {
+      return fail(
+        "ai.generation_failed",
+        502,
+        isModelNotFound(detail)
+          ? `AI 요약 생성에 실패했습니다 — 모델 ID(${modelId})가 유효하지 않습니다. LLM_MODEL 환경 변수를 확인해 주세요.`
+          : "AI 요약 생성에 실패했습니다.",
+      );
+    }
   }
 
   // 숫자 무결성 보정 — 총 시간은 실제 기록 수 기준으로 고정
@@ -226,7 +247,8 @@ export async function POST(request: Request): Promise<Response> {
         user_id: user.id,
         period_start: start,
         period_end: end,
-        model: modelId,
+        // 실제 생성에 쓰인 모델을 기록한다 — 폴백이 동작했으면 폴백 모델이 정본이다
+        model: usedModel,
         content: content as unknown as Json,
         edited_content: null,
       },
