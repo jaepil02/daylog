@@ -84,8 +84,13 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // 초대 메일 발송 + 계정 생성 — 초대 수락 화면 /invite로 돌아온다
-  const siteUrl = new URL(request.url).origin;
+  // 초대 메일 발송 + 계정 생성 — 초대 수락 화면 /invite로 돌아온다.
+  // 링크 도메인의 정본은 NEXT_PUBLIC_SITE_URL이다(Supabase Auth Redirect URLs 허용 목록과
+  // 일치해야 한다 — 불일치하면 GoTrue가 Site URL로 폴백시켜 파라미터가 루트로 떨어진다).
+  // 미설정 시에만 요청 origin으로 폴백한다(로컬 개발).
+  const siteUrl = (
+    process.env.NEXT_PUBLIC_SITE_URL ?? new URL(request.url).origin
+  ).replace(/\/$/, "");
   const { data: invited, error: inviteErr } =
     await admin.auth.admin.inviteUserByEmail(email, {
       redirectTo: `${siteUrl}/invite`,

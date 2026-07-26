@@ -96,6 +96,29 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   if (!user) {
+    // Supabase 메일 링크의 Site URL 폴백 복구 — redirect_to가 Auth 허용 목록에 없으면
+    // GoTrue는 인증 파라미터(code·token_hash·error)를 **Site URL(루트)** 로 보낸다.
+    // 그대로 두면 루트 흡수 규칙이 /login으로 보내며 파라미터가 유실돼 초대·복구가
+    // 막다른 길이 된다(2026-07-27 프로덕션 실측). 파라미터를 보존해 전용 화면으로 넘긴다.
+    // 정본은 대시보드 Redirect URLs 등록이며 이 분기는 오설정 안전망이다.
+    if (REMOVED_PATHS.has(pathname) || pathname === "/login") {
+      const q = request.nextUrl.searchParams;
+      const authLanding = q.has("token_hash")
+        ? q.get("type") === "recovery"
+          ? "/reset-password"
+          : "/invite"
+        : q.has("code") || q.has("error_code") || q.has("error")
+          ? "/invite"
+          : null;
+      if (authLanding) {
+        return redirectWithCookies(
+          request,
+          response,
+          authLanding,
+          request.nextUrl.search,
+        );
+      }
+    }
     if (PUBLIC_PATHS.has(pathname)) return response;
     // 제거 경로는 redirectTo 없이 로그인으로 흡수(가입/랜딩 북마크가 로그인 후 막다른 길로
     // 되돌아오지 않게 한다). 그 외 보호 경로는 원 경로를 보존한다(F-AUTH-04).

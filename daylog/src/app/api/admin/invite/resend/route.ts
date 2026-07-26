@@ -83,7 +83,10 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const siteUrl = new URL(request.url).origin;
+  // 링크 도메인 정본 = NEXT_PUBLIC_SITE_URL (invite/route.ts와 동일 계약 — Auth 허용 목록 일치)
+  const siteUrl = (
+    process.env.NEXT_PUBLIC_SITE_URL ?? new URL(request.url).origin
+  ).replace(/\/$/, "");
   const { data: invited, error: inviteErr } =
     await admin.auth.admin.inviteUserByEmail(email, {
       redirectTo: `${siteUrl}/invite`,

@@ -18,7 +18,8 @@
 - [ ] **PROD-CFG-03** 환경변수 — public(클라이언트 인라인)과 서버 전용이 분리 등록돼 있다. LLM 키·SMTP 자격은 해당 기능 사용 시에만 필요하다
 - [ ] **PROD-CFG-04** 배포 트리거 — 기본 브랜치 푸시는 프로덕션, 그 외 브랜치는 프리뷰로 배포된다
 - [ ] **PROD-CFG-05** 배포 성공 — 빌드 완료 후 앱이 로드되고 로그인 화면에 도달한다
-- [ ] **PROD-CFG-06** 사이트 URL — public 사이트 URL 환경변수가 실제 운영 도메인과 일치한다. **메일 본문의 링크와 초대·재설정 링크가 이 값을 가리킨다** — 불일치하면 사용자가 로컬 주소를 받는다
+- [ ] **PROD-CFG-06** 사이트 URL — public 사이트 URL 환경변수(NEXT_PUBLIC_SITE_URL)가 실제 운영 도메인과 일치한다. **메일 본문의 링크와 초대·재설정 링크가 이 값을 가리킨다** — 불일치하면 사용자가 로컬 주소를 받는다
+- [ ] **PROD-CFG-08** Supabase Auth URL 구성 — 대시보드 Authentication → URL Configuration에서 **Site URL = 운영 도메인**, **Redirect URLs에 `/invite`·`/reset-password`가 운영 도메인(및 www 변형·localhost)으로 등록**돼 있다. 미등록 redirect_to는 GoTrue가 Site URL로 폴백시켜 초대·복구 파라미터가 루트로 떨어진다(2026-07-27 프로덕션 실측 — proxy가 안전망으로 전용 화면에 복구 전달하지만 정본은 등록이다)
 
 ## 환경변수·시크릿 (AC-10 · G-10)
 
