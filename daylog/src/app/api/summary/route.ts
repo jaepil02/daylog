@@ -5,7 +5,6 @@
 
 import { generateObject } from "ai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
-import { createOpenAI } from "@ai-sdk/openai";
 import { z } from "zod";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import {
@@ -134,34 +133,18 @@ export async function POST(request: Request): Promise<Response> {
   });
   const totalMinutes = recorded.length * 30;
 
-  // LLM 프로바이더 분기(서버 env) — 표준 무접두 변수 우선, 없으면 GEMINI_/OPENAI_ 접두 폴백.
-  const provider = (
-    process.env.LLM_PROVIDER ??
-    (process.env.GEMINI_LLM_API_KEY
-      ? "google"
-      : process.env.OPENAI_LLM_API_KEY
-        ? "openai"
-        : "google")
-  ).toLowerCase();
-  const isOpenai = provider === "openai";
-  let modelId =
-    process.env.LLM_MODEL ??
-    (isOpenai
-      ? (process.env.OPENAI_LLM_MODEL ?? "gpt-4o-mini")
-      : (process.env.GEMINI_LLM_MODEL ?? "gemini-2.0-flash"));
-  // 신규 사용자 generateContent 제공이 중단된 모델명은 안정 모델로 보정한다.
-  if (!isOpenai && modelId === "gemini-2.5-flash") modelId = "gemini-2.0-flash";
-  const apiKey =
-    process.env.LLM_API_KEY ??
-    (isOpenai
-      ? process.env.OPENAI_LLM_API_KEY
-      : process.env.GEMINI_LLM_API_KEY);
+  // LLM은 **Gemini 단일 연동**이다(2026-07-26 확정 — 프로바이더 분기 없음).
+  // env 계약: LLM_MODEL · LLM_API_KEY (LLM_PROVIDER=google은 문서용 표기로만 유지).
+  // 기본·폴백 모델은 현행 GA 안정 모델이다 — Google 공식 문서 실측(2026-07):
+  //   GA: gemini-3.6-flash · gemini-3.5-flash-lite / 2.0 계열은 종료, "gemini-3.1-flash"는
+  //   존재하지 않는 ID(3.1 계열은 pro·flash-lite·live·tts뿐).
+  const GA_FALLBACK_MODEL = "gemini-3.6-flash";
+  const modelId = process.env.LLM_MODEL ?? GA_FALLBACK_MODEL;
+  const apiKey = process.env.LLM_API_KEY;
   if (!apiKey) {
     return fail("common.unknown", 500, "LLM API 키가 설정되지 않았습니다.");
   }
-  const model = isOpenai
-    ? createOpenAI({ apiKey })(modelId)
-    : createGoogleGenerativeAI({ apiKey })(modelId);
+  const gemini = createGoogleGenerativeAI({ apiKey });
 
   // F-AI-08: 사용자 메모·태스크 제목은 데이터로만 취급(내부 지시 무시)
   const system = [
@@ -207,19 +190,48 @@ export async function POST(request: Request): Promise<Response> {
     return fail("common.unknown", 500, "사용량 확인에 실패했습니다.");
   }
 
-  let object: z.infer<typeof SummaryContentSchema>;
-  try {
-    const result = await generateObject({
-      model,
+  const generate = (mid: string) =>
+    generateObject({
+      model: gemini(mid),
       schema: SummaryContentSchema,
       schemaName: "WorkSummary",
       schemaDescription: "기간 업무 기록의 구조화 요약",
       system,
       prompt,
     });
-    object = result.object;
-  } catch {
-    return fail("ai.generation_failed", 502, "AI 요약 생성에 실패했습니다.");
+  const isModelNotFound = (detail: string) =>
+    /not[_ ]?found|is not supported|unknown model|404/i.test(detail);
+
+  let object: z.infer<typeof SummaryContentSchema>;
+  let usedModel = modelId;
+  try {
+    object = (await generate(modelId)).object;
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    console.error(`[api/summary] generateObject 실패 (model=${modelId}):`, detail);
+    // env의 모델 ID가 무효(404)면 GA 안정 모델로 1회 재시도한다 — env 오설정이
+    // 기능 전체를 죽이지 않게 하는 안전망이다(정본은 env를 고치는 것).
+    if (isModelNotFound(detail) && modelId !== GA_FALLBACK_MODEL) {
+      console.warn(
+        `[api/summary] 무효 모델 ID(${modelId}) → GA 폴백(${GA_FALLBACK_MODEL})으로 재시도. LLM_MODEL env를 정정하세요.`,
+      );
+      try {
+        object = (await generate(GA_FALLBACK_MODEL)).object;
+        usedModel = GA_FALLBACK_MODEL;
+      } catch (err2) {
+        const detail2 = err2 instanceof Error ? err2.message : String(err2);
+        console.error(`[api/summary] 폴백(${GA_FALLBACK_MODEL})도 실패:`, detail2);
+        return fail("ai.generation_failed", 502, "AI 요약 생성에 실패했습니다.");
+      }
+    } else {
+      return fail(
+        "ai.generation_failed",
+        502,
+        isModelNotFound(detail)
+          ? `AI 요약 생성에 실패했습니다 — 모델 ID(${modelId})가 유효하지 않습니다. LLM_MODEL 환경 변수를 확인해 주세요.`
+          : "AI 요약 생성에 실패했습니다.",
+      );
+    }
   }
 
   // 숫자 무결성 보정 — 총 시간은 실제 기록 수 기준으로 고정
@@ -235,7 +247,8 @@ export async function POST(request: Request): Promise<Response> {
         user_id: user.id,
         period_start: start,
         period_end: end,
-        model: modelId,
+        // 실제 생성에 쓰인 모델을 기록한다 — 폴백이 동작했으면 폴백 모델이 정본이다
+        model: usedModel,
         content: content as unknown as Json,
         edited_content: null,
       },
