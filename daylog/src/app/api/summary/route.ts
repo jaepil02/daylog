@@ -5,7 +5,6 @@
 
 import { generateObject } from "ai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
-import { createOpenAI } from "@ai-sdk/openai";
 import { z } from "zod";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import {
@@ -134,34 +133,15 @@ export async function POST(request: Request): Promise<Response> {
   });
   const totalMinutes = recorded.length * 30;
 
-  // LLM 프로바이더 분기(서버 env) — 표준 무접두 변수 우선, 없으면 GEMINI_/OPENAI_ 접두 폴백.
-  const provider = (
-    process.env.LLM_PROVIDER ??
-    (process.env.GEMINI_LLM_API_KEY
-      ? "google"
-      : process.env.OPENAI_LLM_API_KEY
-        ? "openai"
-        : "google")
-  ).toLowerCase();
-  const isOpenai = provider === "openai";
-  let modelId =
-    process.env.LLM_MODEL ??
-    (isOpenai
-      ? (process.env.OPENAI_LLM_MODEL ?? "gpt-4o-mini")
-      : (process.env.GEMINI_LLM_MODEL ?? "gemini-2.0-flash"));
-  // 신규 사용자 generateContent 제공이 중단된 모델명은 안정 모델로 보정한다.
-  if (!isOpenai && modelId === "gemini-2.5-flash") modelId = "gemini-2.0-flash";
-  const apiKey =
-    process.env.LLM_API_KEY ??
-    (isOpenai
-      ? process.env.OPENAI_LLM_API_KEY
-      : process.env.GEMINI_LLM_API_KEY);
+  // LLM은 **Gemini 단일 연동**이다(2026-07-26 확정 — 프로바이더 분기 없음).
+  // env 계약 3종: LLM_PROVIDER(=google, 문서용 표기) · LLM_MODEL · LLM_API_KEY.
+  // 기본 모델은 현행 GA 안정 모델(gemini-3.6-flash — 2026-07 실측). 2.0 계열은 종료됨.
+  const modelId = process.env.LLM_MODEL ?? "gemini-3.6-flash";
+  const apiKey = process.env.LLM_API_KEY;
   if (!apiKey) {
     return fail("common.unknown", 500, "LLM API 키가 설정되지 않았습니다.");
   }
-  const model = isOpenai
-    ? createOpenAI({ apiKey })(modelId)
-    : createGoogleGenerativeAI({ apiKey })(modelId);
+  const model = createGoogleGenerativeAI({ apiKey })(modelId);
 
   // F-AI-08: 사용자 메모·태스크 제목은 데이터로만 취급(내부 지시 무시)
   const system = [
@@ -218,8 +198,19 @@ export async function POST(request: Request): Promise<Response> {
       prompt,
     });
     object = result.object;
-  } catch {
-    return fail("ai.generation_failed", 502, "AI 요약 생성에 실패했습니다.");
+  } catch (err) {
+    // 원인 진단이 가능하도록 상류 오류를 서버 로그에 남긴다(응답에는 비민감 요약만).
+    // 대표 원인: 무효 모델 ID(404 NOT_FOUND) · 키 무효(400/403) · 스키마 불일치 출력.
+    const detail = err instanceof Error ? err.message : String(err);
+    console.error(`[api/summary] generateObject 실패 (model=${modelId}):`, detail);
+    const modelNotFound = /not[_ ]?found|is not supported|unknown model|404/i.test(detail);
+    return fail(
+      "ai.generation_failed",
+      502,
+      modelNotFound
+        ? `AI 요약 생성에 실패했습니다 — 모델 ID(${modelId})가 유효하지 않습니다. LLM_MODEL 환경 변수를 확인해 주세요.`
+        : "AI 요약 생성에 실패했습니다.",
+    );
   }
 
   // 숫자 무결성 보정 — 총 시간은 실제 기록 수 기준으로 고정
