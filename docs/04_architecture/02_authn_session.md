@@ -2,6 +2,7 @@
 
 > **대상**: @supabase/ssr 쿠키 세션 · 계정 발급(초대) · 초대 수락 · 최초 로그인 확인 · 보호 라우트 프록시 · 역할 가드 · 비활성화 세션 · service role 표면
 > **작성일**: 2026-07-25
+> **개정일**: 2026-07-26 — 팀원 상세가 라우트를 갖지 않게 되어 보호 라우트 표를 /team 단일 항목으로 정합
 > **원천**: .omc/handoffs/design_contract.md(D-03 계정 생성 · 4절 화면 인벤토리) · [09_decision_records.md](./09_decision_records.md)(ADR-12·20·21) · [../05_database/01_profiles_settings.md](../05_database/01_profiles_settings.md) · [../02_features/12_permission_matrix.md](../02_features/12_permission_matrix.md) · [../../reference/docs/04_architecture/02_authn_session.md](../../reference/docs/04_architecture/02_authn_session.md)(형식 정본)
 
 DayLog의 인증은 **@supabase/ssr 쿠키 세션**이며, 계정은 **관리자 초대로만** 생긴다(ADR-20). 자기 회원가입 경로를 두지 않으므로 공개 경로는 **/login · /invite · /forgot-password · /reset-password 4개**이고 나머지 18화면은 인증 전용이다. 인증 경계는 프록시가 1차로 세우고, 역할 경계는 프록시 + 화면 이중 가드가 유도하되 **최종 판정은 RLS와 서버 가드**다.
@@ -61,7 +62,7 @@ DayLog의 인증은 **@supabase/ssr 쿠키 세션**이며, 계정은 **관리자
 
 | 라우트 | 요구 역할 | 판정 축 |
 |--------|-----------|---------|
-| /team · /team/[userId] | 팀장 이상 | led_team_ids()가 비어 있지 않거나 is_admin() |
+| /team(팀원 상세 패널 포함) | 팀장 이상 | led_team_ids()가 비어 있지 않거나 is_admin() |
 | /timesheet | 관리자 | is_admin() |
 | /admin/users · /admin/teams | 관리자 | is_admin() |
 | 나머지 인증 라우트 | 인증만 | — |
@@ -94,9 +95,9 @@ DayLog의 인증은 **@supabase/ssr 쿠키 세션**이며, 계정은 **관리자
 | 경로 | 행위 | 왜 세션으로 불가능한가 |
 |------|------|----------------------|
 | POST /api/admin/invite | 계정 발급·초대 발송 | Auth Admin API 호출은 사용자 세션 권한으로 표현되지 않는다 |
-| POST /api/admin/invite/resend | 초대 재발송·취소 | 위와 같다 |
-| POST /api/admin/users/disable | 계정 비활성화·재활성화 | Auth 계정 상태 변경이다 |
-| POST /api/admin/users/handover | 퇴사자 업무 일괄 인수인계 | 타인 소유 자원의 소유자 변경은 어떤 세션 정책으로도 표현되지 않는다 |
+| POST /api/admin/invite/resend · invite/cancel | 초대 재발송 · 초대 취소(수락 전 계정 삭제) | 위와 같다 |
+| POST /api/admin/deactivate · reactivate | 계정 비활성화 · 재활성화 | Auth 계정 상태 변경이다 |
+| GET /api/admin/handover/preview · POST /api/admin/handover | 인수인계 대상 미리보기 · 실행 | 타인 소유 자원의 소유자 변경은 어떤 세션 정책으로도 표현되지 않는다. 미리보기도 퇴사자 소유 행을 읽어야 하므로 같은 경로군에 둔다 |
 
 **처리 순서를 뒤집지 않는다.**
 

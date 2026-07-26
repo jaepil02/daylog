@@ -2,6 +2,7 @@
 
 > **대상**: ADMIN-USERS · ADMIN-TEAMS
 > **작성일**: 2026-07-25
+> **개정일**: 2026-07-26 — 관리자 API 엔드포인트 표기를 현행 분리 라우트로 정정(deactivate·reactivate·invite/cancel·handover/preview)
 > **원천**: [../02_features/01_auth_onboarding.md](../02_features/01_auth_onboarding.md)(F-AUTH-06~12 · F-ONB-03) · [../02_features/14_team.md](../02_features/14_team.md)(F-TEAM-01·13·14) · 설계 문서군 작업 계약(.omc/handoffs/design_contract.md) D-02·D-03 · [01_standards.md](./01_standards.md) §1-3·§3-2
 
 관리자 단독 라우트 2본이다. ADMIN-USERS는 **계정 수명주기**(발급·초대 관리·비활성화·인수인계)를, ADMIN-TEAMS는 **조직 편성**(팀 생성·배정·역할 변경·제명)을 맡는다. 두 축을 한 화면에 섞지 않는 이유는 조작의 성격이 다르기 때문이다 — 계정 수명주기는 service role Route Handler를 거치는 되돌리기 어려운 조작이고, 조직 편성은 앱 정책 안에서 수시로 바뀌는 조작이다. ADMIN 접두사는 화면 코드 전용이며 기능 접두사가 아니다 — 두 화면이 담는 기능 ID는 AUTH·ONB·TEAM 접두사를 쓴다.
@@ -52,9 +53,9 @@
 
 - 목록 조회 → **profiles** + **team_members** + **teams** 범위 조회 + Auth 상태(활성·비활성·초대 대기)를 서버가 병합해 반환한다. 파생 열을 행마다 조회하지 않는다(§5-3).
 - 계정 발급 → POST /api/admin/invite(Route Handler · Node.js 런타임 · service role) → Auth 초대 발송 + **profiles** · **team_members** · **notification_settings** · **mail_settings** 원자 시드. 부분 실패는 전량 롤백하고 Auth 사용자도 남기지 않는다. **낙관적 갱신 없음.**
-- 초대 재발송·취소 → POST /api/admin/invite/resend.
-- 비활성화·재활성화 → POST /api/admin/users/disable → Auth 상태 변경. 앱 테이블의 기록·태스크는 보존한다.
-- 인수인계 → POST /api/admin/users/handover → 미리보기 조회 후 실행. **tasks**(담당자) 일괄 이관을 단일 트랜잭션으로 처리하며 **work_logs · work_log_entries는 이관하지 않는다.**
+- 초대 재발송 → POST /api/admin/invite/resend · 초대 취소 → POST /api/admin/invite/cancel(**행위마다 경로가 갈린다** — 취소는 삭제이므로 재발송과 같은 경로에 두지 않는다).
+- 비활성화 → POST /api/admin/deactivate · 재활성화 → POST /api/admin/reactivate → Auth 상태 변경. 앱 테이블의 기록·태스크는 보존한다.
+- 인수인계 → GET /api/admin/handover/preview(대상 건수 조회 · 상태 불변) → POST /api/admin/handover(실행). **tasks**(담당자) 일괄 이관을 단일 트랜잭션으로 처리하며 **work_logs · work_log_entries는 이관하지 않고 개인 태스크는 이관 대상이 아니다**(D-18).
 - 관리자 권한 변경 → **profiles**(is_admin) UPDATE(관리자만 · 컬럼 가드) → 마지막 관리자 보호 가드가 회수를 거부한다.
 - 성공 후 직원 목록·팀 목록 캐시를 무효화한다.
 

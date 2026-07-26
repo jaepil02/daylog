@@ -4,6 +4,7 @@
 > **작성일**: 2026-07-25
 > **개정일**: 2026-07-26 — 태스크 INSERT·DELETE를 팀장·관리자로 옮기고 task_comments·task_attachments·task-files 버킷을 등재한다
 > **개정일**: 2026-07-26 — 컬럼 가드 잠금 컬럼을 4 → 6(+ start_date · due_date)으로 넓히고 타인 배정 태스크의 팀 필수 조건을 반영한다(D-18)
+> **개정일**: 2026-07-26 — TASK-DETAIL·TEAM-MEMBER 표면을 제자리 패널로 재규정하고 화면 내 요소 표기를 좌측 네비로 정합
 > **원천**: 설계 문서군 작업 계약(.omc/handoffs/design_contract.md) 4·5·6·7절 · 태스크 권한·협업 표면 작업 계약(.omc/handoffs/rbac_task_creation_change.md) 6·10절 · reference/features.md(역할별 권한 참고) · **정책 정본** [../05_database/08_rls_policies.md](../05_database/08_rls_policies.md)
 
 > **이 문서의 지위**: 본 매트릭스는 RLS 정책 정본([../05_database/08_rls_policies.md](../05_database/08_rls_policies.md))에서 파생한 **요약 뷰**다. 두 문서가 어긋나면 **05_database가 우선**하며 본 문서를 근거로 정책을 구현하지 않는다. 정책 SQL·헬퍼 정의·마이그레이션 순서는 05_database가 정본이다.
@@ -43,11 +44,11 @@
 | BOARD-TODO | 할 일 | /board/todo | 차단→/login | 허용(읽기·상태 전이) | 허용 | 허용 |
 | BOARD-GANTT | 간트 차트 | /board/gantt | 차단→/login | 허용(읽기) | 허용(기간 편집) | 허용 |
 | BOARD-WBS | WBS 트리 | /board/wbs | 차단→/login | 허용(읽기) | 허용(인라인 편집·하위 추가) | 허용 |
-| TASK-DETAIL | 태스크 상세 | /board/[id] | 차단→/login | 허용(본인·가시 — 댓글·첨부 다운로드·이슈 보고·해결 처리 내용 작성 포함, 삭제 제외) | 허용(리딩 팀) | 허용(전사) |
+| TASK-DETAIL | 태스크 상세 | (보드 계열 화면 내 제자리 패널) | 차단→/login | 허용(본인·가시 — 댓글·첨부 다운로드·이슈 보고·해결 처리 내용 작성 포함, 삭제 제외) | 허용(리딩 팀) | 허용(전사) |
 | AI-SUMMARY | AI 업무 요약 | /summary | 차단→/login | 허용(본인) | 허용(본인) | 허용(본인) |
 | EFF-STATS | 효율 지표 | /efficiency | 차단→/login | 허용(본인) | 허용(+팀원) | 허용(전사) |
 | TEAM-MAIN | 팀 관리 | /team | 차단→/login | 차단→403 | 허용(조회·할당) | 허용(전사) |
-| TEAM-MEMBER | 팀원 상세 | /team/[userId] | 차단→/login | 차단→403 | 허용(리딩 팀) | 허용(전사) |
+| TEAM-MEMBER | 팀원 상세 | (TEAM-MAIN 내 제자리 패널) | 차단→/login | 차단→403 | 허용(리딩 팀) | 허용(전사) |
 | TEAM-TIMESHEET | 타임시트(달력) | /timesheet | 차단→/login | 차단→403 | 차단→403 | 허용(생성·전체) |
 | ADMIN-USERS | 직원 관리 | /admin/users | 차단→/login | 차단→403 | 차단→403 | 허용 |
 | ADMIN-TEAMS | 팀 관리(전사) | /admin/teams | 차단→/login | 차단→403 | 차단→403 | 허용 |
@@ -58,7 +59,7 @@
 - AI 요약은 역할과 무관하게 **본인 기록 한정**이다. 팀원 기록의 요약 생성 경로가 없다.
 - TEAM-TIMESHEET·ADMIN-USERS·ADMIN-TEAMS는 관리자 단독 라우트다. 본인 타임시트 확정본 열람은 별도 화면이 아니라 SET-MAIN의 내 타임시트 섹션이 담당한다.
 - 화면 노출 제어는 사용성 장치이고 판정은 서버·DB다 — 네비에서 감춘 화면도 직접 진입 시 정책·가드가 다시 거부한다.
-- 화면 코드가 없는 화면 내 요소 **10종**: 기록 작성·수정 모달, 휴가 등록 다이얼로그, 근무시간 설정 다이얼로그, 태스크 생성 모달, 이슈 스레드, **태스크 댓글 섹션**, **첨부파일 섹션**, 태스크 이력 섹션, 상단 네비 2depth 드롭다운, 모바일 드로어. 메일 리포트는 SET-MAIN 내 섹션이다.
+- 화면 코드가 없는 화면 내 요소 **10종**: 기록 작성·수정 모달, 휴가 등록 다이얼로그, 근무시간 설정 다이얼로그, 태스크 생성 모달, 이슈 스레드, **태스크 댓글 섹션**, **첨부파일 섹션**, 태스크 이력 섹션, 좌측 2depth 네비게이션 바, 모바일 드로어. 메일 리포트는 SET-MAIN 내 섹션이다.
 - 태스크 생성 모달의 진입점 4개(칸반 컬럼 하단 빠른 추가 · 칸반 헤더 생성 버튼 · WBS 최상위·하위 추가 · 타임테이블 슬롯의 새 업무 만들기)와 삭제 액션은 **팀장·관리자 세션에만 렌더링**한다. 태스크 댓글 섹션은 열람 권한이 있는 전 역할에 보이고, 첨부파일 섹션은 전 역할이 목록·다운로드를 쓰되 업로드 컨트롤만 팀장·관리자에게 노출한다.
 
 ---
@@ -149,9 +150,12 @@ RLS는 행 단위만 표현하므로 컬럼 권한은 BEFORE UPDATE 트리거로
 | POST /api/summary | Node.js | 세션(본인) | AI 요약 생성. 1일 상한을 서버에서 원자 선점 |
 | POST /api/mail/send | Node.js | 세션(본인) | 요청형 메일 발송. 상한 집계·이력 기록만 service role |
 | POST /api/admin/invite | Node.js | 세션 + 관리자 가드 | 계정 발급·초대 발송(service role) |
-| POST /api/admin/invite/resend | Node.js | 세션 + 관리자 가드 | 초대 재발송·취소 |
-| POST /api/admin/users/disable | Node.js | 세션 + 관리자 가드 | 계정 비활성화·재활성화 |
-| POST /api/admin/users/handover | Node.js | 세션 + 관리자 가드 | 퇴사자 업무 일괄 인수인계(미리보기·단일 트랜잭션 실행) |
+| POST /api/admin/invite/resend | Node.js | 세션 + 관리자 가드 | 초대 재발송 |
+| POST /api/admin/invite/cancel | Node.js | 세션 + 관리자 가드 | 초대 취소(수락 전 계정 삭제) |
+| POST /api/admin/deactivate | Node.js | 세션 + 관리자 가드 | 계정 비활성화 |
+| POST /api/admin/reactivate | Node.js | 세션 + 관리자 가드 | 계정 재활성화 |
+| GET /api/admin/handover/preview | Node.js | 세션 + 관리자 가드 | 인수인계 대상 건수 미리보기(상태 불변) |
+| POST /api/admin/handover | Node.js | 세션 + 관리자 가드 | 퇴사자 업무 일괄 인수인계(단일 트랜잭션 실행) |
 
 관리 경로 공통 규칙: service role 키는 서버 전용이며 클라이언트 번들에 포함하지 않는다. 모든 관리 경로가 세션 사용자의 관리자 여부를 서버에서 재확인하고 불일치 시 team.not_admin(403)을 반환한다 — 화면 가드는 사용성이고 판정은 서버다.
 

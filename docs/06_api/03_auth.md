@@ -2,6 +2,7 @@
 
 > **대상**: AUTH·ONB 도메인 — 로그인·로그아웃·세션, 초대 수락, 비밀번호 재설정, 최초 로그인 초기 확인, 보호 라우트 가드
 > **작성일**: 2026-07-25
+> **개정일**: 2026-07-26 — 초대 취소가 별도 경로(/api/admin/invite/cancel)임을 병기
 > **원천**: [../02_features/01_auth_onboarding.md](../02_features/01_auth_onboarding.md)(F-AUTH-01~05·07·12 · F-ONB-01·02·04) · .omc/handoffs/design_contract.md(D-03 계정 생성 · 4절 화면 인벤토리) · [../05_database/01_profiles_settings.md](../05_database/01_profiles_settings.md) · [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md)(complete_onboarding)
 
 인증은 Supabase Auth 쿠키 세션이며 계정은 관리자 초대로만 발급된다 — **자기 회원가입 경로를 두지 않는다**(D-03). 사용자 대면 인증 표면은 로그인·로그아웃·초대 수락·비밀번호 재설정 4종이고, 계정 발급·재발송·비활성화는 관리자 서버 경로가 담당한다([15_admin.md](./15_admin.md)).
@@ -77,7 +78,7 @@
 | 권한 | 유효 초대 링크가 만든 세션만. 링크 없이 이 표면에 도달할 경로를 두지 않는다 |
 
 - **초대 수락과 비밀번호 재설정은 같은 메커니즘을 쓰지만 다른 화면·다른 후처리다**: 수락은 /onboarding으로, 재설정은 /dashboard로 보낸다. 링크 유형은 진입 화면이 구분한다.
-- 초대 링크가 만료됐으면 재발송은 관리자만 할 수 있다([15_admin.md](./15_admin.md) — /api/admin/invite/resend).
+- 초대 링크가 만료됐으면 재발송은 관리자만 할 수 있다([15_admin.md](./15_admin.md) — /api/admin/invite/resend). 취소는 별도 경로(/api/admin/invite/cancel)다.
 
 ### 4. requestPasswordReset — 재설정 메일 요청 (F-AUTH-05)
 

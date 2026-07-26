@@ -2,6 +2,7 @@
 
 > **대상**: 전원·신규 합류자·평가자
 > **작성일**: 2026-07-25
+> **개정일**: 2026-07-26 — TASK-DETAIL·TEAM-MEMBER 표면을 제자리 패널로 재규정하고 화면 내 요소 표기를 좌측 네비로 정합
 > **원천**: [../../feature-list.md](../../feature-list.md) · [../../0724_meet.md](../../0724_meet.md) · 확정 의사결정 18건([06_design_decisions.md](./06_design_decisions.md))
 > **개정일**: 2026-07-26 — 배분 분 폐기·동시 진행 2축 전환과 효율 6축 반영(D-17)
 
@@ -60,11 +61,11 @@ DayLog는 **근태 시스템이 아니다.** 자율출근제의 일별 근무시
 | 11 | BOARD-TODO | 할 일 | /board/todo |
 | 12 | BOARD-GANTT | 간트 차트 | /board/gantt |
 | 13 | BOARD-WBS | WBS 트리 | /board/wbs |
-| 14 | TASK-DETAIL | 태스크 상세 | /board/[id] |
+| 14 | TASK-DETAIL | 태스크 상세 | (보드 계열 화면 내 제자리 패널) |
 | 15 | AI-SUMMARY | AI 업무 요약 | /summary |
 | 16 | EFF-STATS | 효율 지표 | /efficiency |
 | 17 | TEAM-MAIN | 팀 관리 | /team |
-| 18 | TEAM-MEMBER | 팀원 상세 | /team/[userId] |
+| 18 | TEAM-MEMBER | 팀원 상세 | (TEAM-MAIN 내 제자리 패널) |
 | 19 | TEAM-TIMESHEET | 타임시트(달력) | /timesheet |
 | 20 | ADMIN-USERS | 직원 관리 | /admin/users |
 | 21 | ADMIN-TEAMS | 팀 관리(전사) | /admin/teams |
@@ -72,7 +73,7 @@ DayLog는 **근태 시스템이 아니다.** 자율출근제의 일별 근무시
 
 - 비인증 접근을 허용하는 화면은 AUTH-LOGIN·AUTH-INVITE·AUTH-FORGOT·AUTH-RESET 4본이며, 미인증 루트(/) 접근은 /login으로 보낸다.
 - 메일 리포트는 SET-MAIN 내 섹션이며 별도 화면 코드를 두지 않는다.
-- 화면 코드 없는 화면 내 요소: 기록 작성·수정 모달, 휴가 등록 다이얼로그, 근무시간 설정 다이얼로그, 태스크 생성 모달, 이슈 스레드, 태스크 이력 섹션, 상단 네비 2depth 드롭다운, 모바일 드로어, **태스크 댓글 섹션, 첨부파일 섹션**(결정0726 — TASK-DETAIL 내 요소로 흡수, 화면 코드 신설 없음).
+- 화면 코드 없는 화면 내 요소: 기록 작성·수정 모달, 휴가 등록 다이얼로그, 근무시간 설정 다이얼로그, 태스크 생성 모달, 이슈 스레드, 태스크 이력 섹션, 좌측 2depth 네비게이션 바, 모바일 드로어, **태스크 댓글 섹션, 첨부파일 섹션**(결정0726 — TASK-DETAIL 내 요소로 흡수, 화면 코드 신설 없음).
 - /board는 칸반·할 일·간트·WBS 4탭 허브이며 별도 생성 페이지를 두지 않는다(D-14).
 
 ## 기술 스택 요약

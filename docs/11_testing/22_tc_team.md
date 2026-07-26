@@ -5,6 +5,7 @@
 > **개정일**: 2026-07-26 — 배분 분 폐기(동시 진행 전환). 타임시트 스냅샷을 **투입 분 + 일자별 점유 분·동시 진행 밀도** 네 항목으로, 달력 셀을 점유 분 기준으로 고쳤다(D-17)
 > **개정일**: 2026-07-26 — 지표 입력 자기 조작 차단(D-18). 컬럼 가드 잠금을 **4 → 6컬럼**(+ start_date · due_date)으로 넓혀 **TC-TEAM-11-N2를 반전**(기간 편집을 정상 통과에서 거부로)하고 TC-TEAM-11-S4·S5·N4 · TC-TEAM-09-E3을 신설했다. 도메인 에러 코드 11 → **12종**
 > **개정일**: 2026-07-26 — TC ID 채번 정정. 결정0726 웨이브가 남긴 **TC-TEAM-02-N1 중복**을 해소해 DELETE 허용 케이스를 **TC-TEAM-02-N4**로 분리하고, 규약 밖 채번 **TC-TEAM-02-S10b를 TC-TEAM-02-S13**으로 재채번했다. 도메인 TC 표기 161 → **167**(D-18 신설 4 + 채번 정정 2)이며 **행 수 = 유일 ID 수**가 됐다
+> **개정일**: 2026-07-26 — TC-TEAM-05-N1 진입 경로를 /team?member={userId} 제자리 패널로 개정
 > **원천**: [../02_features/14_team.md](../02_features/14_team.md) · [../03_requirements/17_team.md](../03_requirements/17_team.md) · [../05_database/08_rls_policies.md](../05_database/08_rls_policies.md) · [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md) · [../05_database/12_teams.md](../05_database/12_teams.md) · [../05_database/13_timesheets.md](../05_database/13_timesheets.md) · [../06_api/12_team.md](../06_api/12_team.md) · [../07_screen/12_team.md](../07_screen/12_team.md) · [../10_security/02_rls_owner_isolation.md](../10_security/02_rls_owner_isolation.md)(T-1~T-33 · 파생 8항 포함 41항) · [../10_security/06_threat_model.md](../10_security/06_threat_model.md)(G-1~G-15) · [../../0724_meet.md](../../0724_meet.md) 요구 11 · [01_test_strategy.md](./01_test_strategy.md)
 
 이 도메인이 **이 문서군에서 DB 대조가 가장 많이 필요한 곳**이다. 팀 기능의 실패는 화면에 나타나지 않는다 — 팀장이 팀원 기록을 조회했을 때 에러가 나면 즉시 알지만, 확장 정책이 없어 **0행**이 오면 화면은 그것을 "기록을 안 한 팀원"으로 그린다. 메모가 반환에 섞여도 화면은 평소처럼 렌더링된다. 확정자 계정 삭제가 롤백돼도 평소 조작에는 아무 이상이 없다. 그래서 전 케이스가 **정책 존재 여부·함수 반환 타입·감사 행 수·트리거 발화 조건**을 판정 기준으로 둔다.
@@ -116,7 +117,7 @@
 
 | TC ID | 유형 | 우선순위 | 선행조건 | 절차 | 기대 UI | 기대 DB / 검증 | 근거 |
 |-------|------|:---:|----------|------|---------|----------------|------|
-| TC-TEAM-05-N1 | 정상 | P0 | L1 세션 · M1 관할 | /team/[userId] 진입 | 카테고리별 시간·일자별 기록률·성분·등급·미완료 태스크·휴가 표시 | member_summary 반환 jsonb의 period · totals · by_day[] · by_category[] · by_task[] 5키가 화면 값과 일치(T-31) | F-TEAM-05·REQ-TEAM-07 |
+| TC-TEAM-05-N1 | 정상 | P0 | L1 세션 · M1 관할 | /team?member={userId} 진입(제자리 패널) | 카테고리별 시간·일자별 기록률·성분·등급·미완료 태스크·휴가 표시 | member_summary 반환 jsonb의 period · totals · by_day[] · by_category[] · by_task[] 5키가 화면 값과 일치(T-31) | F-TEAM-05·REQ-TEAM-07 |
 | TC-TEAM-05-S1 | 보안 | P0 | L1 세션 | M1의 work_logs를 직접 select해 화면을 채우려 시도 | 해당 경로가 없다 | **0행** — 화면이 이 0행을 집계하면 팀원이 "기록을 안 한 사람"으로 표시된다. 조용히 틀린 값의 대표 형태다(T-1) | REQ-TEAM-08·REQ-GLB-07 |
 | TC-TEAM-05-S2 | 보안 | P0 | L1 세션 | member_summary 반환 **키 전수 확인** | — | **memo 키가 없다.** totals(skipped_slots 포함)·by_day[]·by_category[]·by_task[] 어디에도 항목 원문을 담는 키가 없다(G-2 ②) | REQ-TEAM-08 |
 | TC-TEAM-05-S3 | 보안 | P0 | L1 세션 | by_task[] 항목 확인 | task_id·title·status·estimated_minutes·actual_minutes | 태스크 제목은 담당자가 지은 **업무명**이라 팀장이 이미 tasks_select로 볼 수 있는 값이고 기록 메모는 그렇지 않다 — 이 경계가 반환 스키마에 굳어 있다 | REQ-TEAM-08 |

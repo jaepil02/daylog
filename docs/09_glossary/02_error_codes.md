@@ -223,6 +223,7 @@
 | team.member_not_in_team | 422 | 같은 팀이 아닌 사용자를 담당자로 지정(F-TEAM-09) |
 | **team.assignment_requires_team** | 422 | 타인을 담당자로 지정하면서 팀을 지정하지 않은 태스크 생성 시도. 개인 태스크(team_id NULL)는 본인 담당인 것만 만들 수 있다(F-TEAM-09) |
 | team.handover_invalid_target | 422 | 인수자가 부재·비활성이거나 퇴사자 본인(F-AUTH-10) |
+| team.handover_target_not_member | 422 | 인수자가 이관 대상 태스크의 소속 팀에 미소속(0560, 2026-07-26 확정) |
 | team.issue_already_promoted | 409 | 이미 승격된 이슈의 재승격 시도(F-TASK-06) |
 | team.timesheet_immutable | 403 | 확정 타임시트 스냅샷의 내용 변경 시도 — 대체 표시만 허용한다(F-TEAM-17) |
 | team.timesheet_superseded | 409 | 이미 대체된 확정본에 대한 재확정·수정 요청(F-TEAM-17) |

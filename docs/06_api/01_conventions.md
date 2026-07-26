@@ -2,6 +2,7 @@
 
 > **대상**: DayLog 4계층 데이터 접근 규약 — 계층 정의·RPC 14종·쿼리 키·역할 검증·직렬화·낙관적 갱신·페이지네이션·인증
 > **작성일**: 2026-07-25
+> **개정일**: 2026-07-26 — 관리자 경로 표면 수를 7종으로 정정(행위별 분리 라우트)
 > **원천**: .omc/handoffs/design_contract.md(7절 접근 모델 · 9절 함수·RPC · 10절 기술 스택) · [../05_database/08_rls_policies.md](../05_database/08_rls_policies.md) · [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md) · [../02_features/12_permission_matrix.md](../02_features/12_permission_matrix.md) · [../../0724_meet.md](../../0724_meet.md)(10번 페이지네이션) · [../README.md](../README.md)(고정 기준)
 > **개정일**: 2026-07-26 — 배분 분(numeric) 직렬화 행을 **투입 분·점유 분(integer) 두 축**으로 교체하고 효율을 6축으로 고쳐 적었다(D-17)
 
@@ -18,7 +19,7 @@
 | 1. 조회 | TanStack Query + Supabase 브라우저 클라이언트 select | RLS(SELECT 정책) | 일간·주간 기록, 태스크, 팀·타임시트, 휴가·공휴일, 근무 스케줄, 설정, AI 요약 목록 |
 | 2. 변이 | 브라우저 클라이언트 write(insert·update·delete) | RLS(WITH CHECK) + DB CHECK + 컬럼 가드 트리거 | 태스크 CRUD, 설정 갱신, 이슈 보고·해결, 팀 배정·역할 변경, 카테고리 관리 |
 | 3. 원자·복합 연산 | 단일 Postgres 함수 호출(RPC) 한 트랜잭션 — **앱 RPC 14종 + 집계 함수 10종** | 함수 초입 검증 + RLS(invoker) 또는 definer 호출 경로 한정 | 슬롯 기록 교체, 태스크 이동·기간·하위 생성·담당자 재지정·이슈 승격, 휴가 전개, 일별 근무시간, 상한 원자 소모, 타임시트 확정, 전 집계 |
-| 4. 서버 전용 | Route Handler(Node.js 런타임 고정) | 세션 검증 또는 Bearer CRON_SECRET + 서버 재검증 | AI 요약 1종 · 메일 발송 1종 · 크론 3종 · 관리자 경로 4종 |
+| 4. 서버 전용 | Route Handler(Node.js 런타임 고정) | 세션 검증 또는 Bearer CRON_SECRET + 서버 재검증 | AI 요약 1종 · 메일 발송 1종 · 크론 3종 · 관리자 경로 7종 |
 
 - **계층 선택 기준은 하나다** — 브라우저 세션 권한으로 표현 가능하고 단일 문장이면 1·2계층, 여러 테이블을 한 트랜잭션으로 묶거나 이웃 행 계산·서버 시각 판정·상한 경합이 있으면 3계층, 서버 시크릿(LLM 키·SMTP 자격·CRON_SECRET·service role 키)이 필요하면 4계층이다.
 - **브라우저 클라이언트의 연속 호출은 각각 개별 트랜잭션이다.** 부분 실패가 상태를 깨는 작업을 연속 호출로 쪼개지 않는다.

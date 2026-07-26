@@ -1,7 +1,8 @@
 # 06_api — API 청사진
 
-> **대상**: DayLog 4계층 데이터 접근 청사진 — 조회 쿼리 · 브라우저 클라이언트 변이 · 앱 RPC 14종과 집계 함수 10종 · Route Handler 9종의 입출력·권한·에러
+> **대상**: DayLog 4계층 데이터 접근 청사진 — 조회 쿼리 · 브라우저 클라이언트 변이 · 앱 RPC 14종과 집계 함수 10종 · Route Handler 12종의 입출력·권한·에러
 > **작성일**: 2026-07-25
+> **개정일**: 2026-07-26 — 관리자 API 표면을 행위별 분리 라우트로 정정(4종 → 7종) — Route Handler 총수 9종 → 12종, 표면 합계 107 → 110
 > **원천**: .omc/handoffs/design_contract.md(7절 접근 모델 · 9절 함수·RPC · 10절 기술 스택) · [../02_features](../02_features/README.md)(기능 150개 정본) · [../05_database](../05_database/README.md)(스키마·RLS·함수 정본) · [../README.md](../README.md)(고정 기준·전역 불변식)
 > **개정일**: 2026-07-26 — 배분 분 폐기(동시 진행 전환). member_task_entries가 반환하는 값을 투입 분으로 고쳐 적었다(D-17)
 
@@ -16,7 +17,7 @@ DayLog의 데이터 접근은 **4계층**이다. 조회는 TanStack Query + Supa
 | 1. 조회 | TanStack Query + Supabase 브라우저 클라이언트 select | RLS(SELECT 정책) | 일간·주간 기록, 태스크·간트·WBS, 팀·타임시트, 휴가·공휴일, 근무 스케줄, 설정, AI·메일 이력 |
 | 2. 변이 | 브라우저 클라이언트 write | RLS(WITH CHECK) + DB CHECK + 컬럼 가드 트리거 | 태스크 CRUD, 설정 갱신, 이슈 보고·해결, 팀 배정·역할 변경, 카테고리 관리, 인증 |
 | 3. 원자·복합 연산 | 단일 Postgres 함수(RPC) 한 트랜잭션 — **앱 RPC 14종 + 집계 함수 10종** | 함수 초입 검증 + RLS(invoker) 또는 호출 경로 한정(definer) | 슬롯 기록 교체, 태스크 이동·기간·하위·재지정·승격, 휴가 전개, 일별 근무시간, 상한 원자 소모, 타임시트 확정, 전 집계 |
-| 4. 서버 전용 | Route Handler(Node.js 런타임 고정) | 세션 검증 · Bearer CRON_SECRET · **세션 admin 가드 후 service role** | AI 요약 1 · 메일 발송 1 · 크론 3 · 관리자 4 |
+| 4. 서버 전용 | Route Handler(Node.js 런타임 고정) | 세션 검증 · Bearer CRON_SECRET · **세션 admin 가드 후 service role** | AI 요약 1 · 메일 발송 1 · 크론 3 · 관리자 7 |
 
 **팀원 데이터 조회는 3계층의 security definer 집계 함수를 반드시 경유한다.** work_logs·work_log_entries에는 팀 읽기 확장 정책이 없으므로(D-04) 1계층 select는 0행을 반환한다. 팀원 데이터를 여는 수단은 **team_overview · member_summary · member_task_entries 셋뿐**이며 셋 다 반환 타입에 memo가 없고 호출이 곧 team_access_logs 감사 행이다. **public.calc_efficiency에는 대상 지정 인자가 없어 타인 효율을 조회하는 표면은 시그니처상 만들 수 없다.**
 
@@ -36,12 +37,12 @@ DayLog의 데이터 접근은 **4계층**이다. 조회는 TanStack Query + Supa
 | [12_team.md](./12_team.md) | 7 | 5 | 5 | — | 17 |
 | [13_work_schedules.md](./13_work_schedules.md) | 3 | 2 | 1 | — | 6 |
 | [14_leaves.md](./14_leaves.md) | 3 | — | 2 | — | 5 |
-| [15_admin.md](./15_admin.md) | — | — | — | 4 | 4 |
-| **합계** | **41** | **31** | **26** | **9** | **107** |
+| [15_admin.md](./15_admin.md) | — | — | — | 7 | 7 |
+| **합계** | **41** | **31** | **26** | **12** | **110** |
 
 - **RPC 표면 26개는 함수 26종이 아니다** — 한 함수가 여러 도메인 화면에서 쓰이면 각 문서가 표면으로 등재한다(stats_category_minutes는 대시보드·효율 두 곳, stats_task_minutes는 보드·효율 두 곳). **함수 실체는 앱 RPC 14종 + 집계 함수 10종 = 24종**이며 정본은 [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md)다.
 - 01_conventions.md · 02_errors.md는 규약 문서라 표면을 갖지 않는다.
-- Route Handler **9종**이 서버 전용 표면 전량이다 — 이 밖의 기능을 Route Handler로 올리지 않는다.
+- Route Handler **12종**이 서버 전용 표면 전량이다 — 이 밖의 기능을 Route Handler로 올리지 않는다.
 
 ## 앱 RPC 14종 (정본 대조)
 
@@ -83,7 +84,7 @@ DayLog의 데이터 접근은 **4계층**이다. 조회는 TanStack Query + Supa
 - **member_task_entries는 효율 코어를 부르지 않는다** — 투입 분 내역만 반환하며 점수 산출과 무관하다. 팀 집계 definer 계열에 드는 이유는 대상이 타인 기록이고 감사가 필요해서다.
 - **팀 효율 다건 조회용 RPC를 두지 않는다** — team_overview가 이미 구성원별 score·grade를 반환하므로 N+1이 없고 감사도 함께 남는다.
 
-## Route Handler 9종
+## Route Handler 12종
 
 | 경로 | 인증 | 시크릿 | 소유 문서 |
 |------|------|--------|----------|
@@ -94,8 +95,11 @@ DayLog의 데이터 접근은 **4계층**이다. 조회는 TanStack Query + Supa
 | GET /api/cron/log-reminder | Bearer CRON_SECRET | service role · SMTP | [11_cron_jobs.md](./11_cron_jobs.md) |
 | POST /api/admin/invite | 세션 + **admin 가드** | service role | [15_admin.md](./15_admin.md) |
 | POST /api/admin/invite/resend | 세션 + **admin 가드** | service role | [15_admin.md](./15_admin.md) |
-| POST /api/admin/users/disable | 세션 + **admin 가드** | service role | [15_admin.md](./15_admin.md) |
-| POST /api/admin/users/handover | 세션 + **admin 가드** | service role | [15_admin.md](./15_admin.md) |
+| POST /api/admin/invite/cancel | 세션 + **admin 가드** | service role | [15_admin.md](./15_admin.md) |
+| POST /api/admin/deactivate | 세션 + **admin 가드** | service role | [15_admin.md](./15_admin.md) |
+| POST /api/admin/reactivate | 세션 + **admin 가드** | service role | [15_admin.md](./15_admin.md) |
+| GET /api/admin/handover/preview | 세션 + **admin 가드** | service role | [15_admin.md](./15_admin.md) |
+| POST /api/admin/handover | 세션 + **admin 가드** | service role | [15_admin.md](./15_admin.md) |
 
 **관리자 경로는 진입에서 세션으로 profiles.is_admin을 재확인한 뒤에만 service role 클라이언트를 만든다.** 화면 가드는 사용성이고 판정은 서버다. service role 키·CRON_SECRET·LLM 키는 서버 환경변수 전용이며 클라이언트 번들에 포함하지 않는다.
 
@@ -117,7 +121,7 @@ DayLog의 데이터 접근은 **4계층**이다. 조회는 TanStack Query + Supa
 | [12_team.md](./12_team.md) | TEAM — **team_overview · member_summary · my_access_history** · 팀 관리 · reassign_task · 타임시트 확정·조회·내보내기 |
 | [13_work_schedules.md](./13_work_schedules.md) | 자율출근제 — set_daily_schedule · 일별 근무 window 조회 · 회사 정책(app_settings) · **근무 window 결정 규칙** |
 | [14_leaves.md](./14_leaves.md) | 휴가·공휴일 — set_leave(기간 전개) · delete_leave · 팀원 휴가 조회 · 공휴일 조회(쓰기 표면 없음) |
-| [15_admin.md](./15_admin.md) | 관리자 API — /api/admin/invite · invite/resend · users/disable · users/handover · **admin 가드 진입 순서** · 시크릿 취급 |
+| [15_admin.md](./15_admin.md) | 관리자 API 7종 — /api/admin/invite · invite/resend · invite/cancel · deactivate · reactivate · handover/preview(GET) · handover · **admin 가드 진입 순서** · 시크릿 취급 |
 
 - 도메인 파일의 H2 순서는 **공통 규약 → 표면 요약 → 상세 → 에러 코드 → 연동 테이블 → 추적성 → 관련 문서**로 고정한다.
 - 본 폴더는 **새 ID를 채번하지 않는다** — 기능 ID는 [../02_features](../02_features/README.md), 에러 코드는 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md), 화면 코드는 [../07_screen](../07_screen/README.md)이 정본이다.
@@ -149,7 +153,7 @@ DayLog의 데이터 접근은 **4계층**이다. 조회는 TanStack Query + Supa
 | 앱 RPC | **14종**(definer 예외 reassign_task 1종) |
 | 집계 함수 | **10종**(invoker 6 · **팀 집계 definer 4**) — **세션에서 호출 가능한 함수 기준**이며 private 산출 코어는 execute revoke라 제외한다(스키마 축으로는 6 + 코어 1 + 팀 집계 4 = 11) |
 | definer 전수 | **17종**(private 헬퍼 5 · 산출 코어 1 · **본인 조회 래퍼 1** · 팀 집계 4 · 트리거 5 · 앱 RPC 1) |
-| Route Handler | **9종**(AI 1 · 메일 1 · 크론 3 · 관리자 4) |
+| Route Handler | **12종**(AI 1 · 메일 1 · 크론 3 · 관리자 7) |
 | 완료 기준 | 11항목(AC-01~11) |
 | 역할 | 3단계 — 관리자(ADMIN) ⊃ 팀장(LEADER) ⊃ 팀원(MEMBER) |
 

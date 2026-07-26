@@ -2,6 +2,7 @@
 
 > **대상**: TEAM 도메인 — team_overview · member_summary · my_access_history, 팀 관리(생성·배정·역할 변경·제명), 담당자 재지정, 타임시트 확정·조회·내보내기
 > **작성일**: 2026-07-25
+> **개정일**: 2026-07-26 — create_timesheet 처리 순서에 ③′(leave_dates·holiday_dates 2키 추가 — data 7키)를 명문화(F-TEAM-17 이행 방식) · team_overview 기간 인자 부재 정합
 > **원천**: [../02_features/14_team.md](../02_features/14_team.md)(F-TEAM-01~18) · .omc/handoffs/design_contract.md(D-02 하이브리드 RBAC · D-04 팀장 열람 범위 · D-12 열람 감사) · [../05_database/12_teams.md](../05_database/12_teams.md) · [../05_database/13_timesheets.md](../05_database/13_timesheets.md) · [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md)(팀 집계 4종 · reassign_task · create_timesheet) · [../../0724_meet.md](../../0724_meet.md)(11번 타임시트 달력)
 
 **이 문서가 팀 화면 데이터 조회의 정의처다.** work_logs·work_log_entries에는 팀 읽기 확장 정책이 없으므로(D-04) 팀장·관리자가 팀원 기록을 직접 select하면 오류가 아니라 **0행**이 돌아온다. 팀원 데이터를 여는 유일한 수단은 **팀 집계 definer 4종**이며, 그중 감사 행을 남기는 셋(team_overview · member_summary · member_task_entries)이 팀원 데이터를 반환한다. 넷 모두 **반환 타입에 memo가 없다.**
@@ -268,12 +269,13 @@ create_timesheet(p_target_user_id uuid, p_period_start date, p_period_end date) 
 |------|------|
 | 계층 | 원자·복합 연산(앱 RPC 14번 · security invoker) |
 | 권한 | **관리자 전용**(is_admin()). 팀장은 확정할 수 없다 |
-| 처리 순서 | ① is_admin() 확인 ② p_period_end >= p_period_start 확인 ③ **member_summary(p_target_user_id, p_period_start, p_period_end)를 호출해 집계 jsonb를 얻는다** ④ 같은 대상·기간의 현행 확정본이 있으면 superseded_at을 now()로 마킹 ⑤ 새 행 INSERT(created_by = 세션 사용자) |
+| 처리 순서 | ① is_admin() 확인 ② p_period_end >= p_period_start 확인 ③ **member_summary(p_target_user_id, p_period_start, p_period_end)를 호출해 집계 jsonb를 얻는다** ③′ 같은 기간의 **휴가 일자·공휴일 일자를 읽어 leave_dates·holiday_dates 두 키로 더한다** ④ 같은 대상·기간의 현행 확정본이 있으면 superseded_at을 now()로 마킹 ⑤ 새 행 INSERT(created_by = 세션 사용자) |
 | 출력 | 새 타임시트 id |
 | 실패 | team.not_admin(403) · common.validation_failed(400) · team.timesheet_superseded(409) |
 | 낙관적 갱신 | 적용하지 않는다 |
 
 - **③이 이 함수의 핵심이다**: work_logs·work_log_entries가 소유자 전용이라 invoker로는 관리자가 만든 스냅샷이 항상 빈 값이 된다. definer 집계 함수에 위임하면 ㉠ 집계가 실제로 채워지고 ㉡ 반환에 memo가 없어 유출이 없으며 ㉢ **감사 행이 함께 남는다**. 세 성질이 한 호출로 확보된다.
+- **③′이 필요한 이유**: member_summary 반환은 period·totals·by_day·by_category·by_task **5키**이고 휴가·공휴일 축을 담지 않는다. 확정 후 원본 휴가가 바뀌면 "이 사람이 이 기간에 며칠 쉬었는가"가 소급 변하므로 확정 시점의 사실로 함께 굳힌다 — data는 **7키**가 된다. 이 두 축은 관리자 세션에서 leaves 리더 확장·holidays 전역 읽기로 읽히므로 definer 위임이 필요하지 않다(집계만 위임한다).
 - ④⑤가 한 트랜잭션에 있어야 부분 UNIQUE가 순간적으로 두 현행본을 허용하는 창이 열리지 않는다.
 - **스냅샷 = 확정**: data는 생성 시점 집계의 사본이다. 이후 원본 기록이 바뀌어도 확정본은 소급 변경되지 않는다 — 정산 근거 자료의 무결성이 이 불변성에 걸려 있다.
 - 확정된 스냅샷의 data·기간을 바꾸려 하면 컬럼 가드가 거부한다(team.timesheet_immutable 403). DELETE 정책도 없다.

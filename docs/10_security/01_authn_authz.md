@@ -3,6 +3,7 @@
 > **대상**: DayLog — 쿠키 세션 · 초대 발급 · 최초 로그인 절차 · 비활성화 · 보호 라우트 · 역할 기반 인가 · /api/admin 가드 · 인증 에러
 > **작성일**: 2026-07-25
 > **개정일**: 2026-07-26 — 쓰기 권한 예외 목록에 tasks 생성·삭제 축 변경과 task_comments·task_attachments 등재(ADR-27) · 에러 코드 전수 71종
+> **개정일**: 2026-07-26 — 팀원 상세가 라우트를 갖지 않게 되어 보호 라우트 표를 /team 단일 항목으로 정합
 > **원천**: .omc/handoffs/design_contract.md(D-02 · D-03 · 4절 화면 인벤토리) · .omc/handoffs/rbac_task_creation_change.md(11절 보안 문서 반영) · [../04_architecture/02_authn_session.md](../04_architecture/02_authn_session.md) · [../04_architecture/09_decision_records.md](../04_architecture/09_decision_records.md)(ADR-12·20·21·27) · [../05_database/01_profiles_settings.md](../05_database/01_profiles_settings.md) · [../../reference/docs/10_security/01_authn_authz.md](../../reference/docs/10_security/01_authn_authz.md)(형식 정본)
 
 인증은 **@supabase/ssr 쿠키 세션**이고, 계정은 **관리자 초대로만** 생긴다. 인가는 세 겹이다 — 프록시가 라우트를 차단하고, 화면이 요소를 감추며, **DB가 판정한다**. 앞의 둘은 사용성 장치이고 마지막이 통제다.
@@ -123,7 +124,7 @@
 
 | 라우트 | 요구 | 판정 축 |
 |--------|------|---------|
-| /team · /team/[userId] | 팀장 이상 | led_team_ids() 비어 있지 않음 또는 is_admin() |
+| /team(팀원 상세 패널 포함) | 팀장 이상 | led_team_ids() 비어 있지 않음 또는 is_admin() |
 | /timesheet | 관리자 | is_admin() |
 | /admin/users · /admin/teams | 관리자 | is_admin() |
 

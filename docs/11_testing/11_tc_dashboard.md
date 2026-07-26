@@ -3,6 +3,7 @@
 > **대상**: DayLog 대시보드 도메인 — 기능 6개(F-DASH-01~06) · 요구사항 8개(REQ-DASH-01~08)의 전수 케이스
 > **작성일**: 2026-07-25
 > **개정일**: 2026-07-26 — 배분 분 폐기(동시 진행 전환). 카테고리 분포의 기대값을 **항목당 30분 투입 분**으로 뒤집고 TC-DASH-02-B1을 동시 진행 검증으로 재작성했다(D-17)
+> **개정일**: 2026-07-26 — TC-DASH-04-N2 기대 결과를 /board?task={id} + 제자리 패널로 개정
 > **원천**: [../02_features/02_dashboard.md](../02_features/02_dashboard.md) · [../03_requirements/03_dashboard.md](../03_requirements/03_dashboard.md) · [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md)(dashboard_today · 분모 window) · [../07_screen/04_dashboard.md](../07_screen/04_dashboard.md) · [01_test_strategy.md](./01_test_strategy.md)
 
 DASH-HOME(/dashboard)은 최초 확인 완료 후의 진입점이며 **변이가 없는 조회 전용 화면**이다. 집계는 dashboard_today 함수 1회 호출로 채우므로 검증의 핵심은 "카드에 뜬 숫자가 DB 집계와 같은가"와 "분모가 효율 분모 단일 정본과 같은가" 둘이다. 카드마다 개별 쿼리를 두면 같은 날짜에 서로 다른 분모가 계산될 수 있고, 그 어긋남은 화면에서 보이지 않는다 — 그래서 전 케이스가 **함수 반환값과 화면 표시값의 대조**를 판정 기준으로 둔다.
@@ -89,7 +90,7 @@ DASH-HOME(/dashboard)은 최초 확인 완료 후의 진입점이며 **변이가
 | TC ID | 유형 | 우선순위 | 선행조건 | 절차 | 기대 UI | 기대 DB / 검증 | 근거 |
 |-------|------|:---:|----------|------|---------|----------------|------|
 | TC-DASH-04-N1 | 정상 | P1 | IN_PROGRESS 태스크 2건 이상 | /dashboard 진입 | 제목·우선순위·마감일이 sort_key, id 순으로 표시 | tasks에서 user_id = 본인 AND status = IN_PROGRESS 조회 결과와 일치 | F-DASH-04·REQ-DASH-06 |
-| TC-DASH-04-N2 | 정상 | P1 | 위젯 항목 존재 | 항목 선택 | /board/[id] 이동 | 변이 없음(네비게이션) | REQ-DASH-06 |
+| TC-DASH-04-N2 | 정상 | P1 | 위젯 항목 존재 | 항목 선택 | /board?task={id} 이동 후 태스크 상세 **패널** 열림 | 변이 없음(네비게이션) · 네비 강조가 업무 보드에 머문다 | REQ-DASH-06 |
 | TC-DASH-04-X1 | 엣지 | P1 | IN_PROGRESS 0건 | /dashboard 진입 | 빈 상태 안내 | 반환 0행 | REQ-DASH-06·REQ-CMN-07 |
 | TC-DASH-04-X2 | 엣지 | P2 | sort_key 동률 태스크 2건 | 새로고침 반복 | 순서가 매번 동일 | sort_key에 UNIQUE가 없어 동률이 가능하므로 **id 동률 해소**가 정렬을 결정적으로 만든다 | REQ-DASH-06 |
 | TC-DASH-04-T1 | 상태전이 | P1 | 기록 항목에 태스크를 새로 연결(BACKLOG 태스크) | /dashboard 재조회 | 그 태스크가 위젯에 나타난다 | auto_start_task 트리거가 BACKLOG·TODO → IN_PROGRESS로 전이시킨 결과가 반영된다 | REQ-BOARD-25 |

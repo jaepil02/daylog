@@ -2,6 +2,7 @@
 
 > **대상**: 전원·평가자
 > **작성일**: 2026-07-25
+> **개정일**: 2026-07-26 — service role Route Handler 경로 수를 7경로로 정정(행위별 분리 라우트)
 > **원천**: [../../feature-list.md](../../feature-list.md) 10장(팀·역할·관리자) · 확정 의사결정 D-02·D-03·D-04·D-12·D-16([06_design_decisions.md](./06_design_decisions.md))
 
 DayLog의 사용자 유형·역할 계층·접근 권한을 확정한다. 본 문서가 **3단계 RBAC의 페르소나 정본**이며, 역할×리소스 단위의 권한 판정 상세는 [../02_features/12_permission_matrix.md](../02_features/12_permission_matrix.md)가 이어받는다.
@@ -65,7 +66,7 @@ DayLog의 사용자 유형·역할 계층·접근 권한을 확정한다. 본 �
 | 운영 | 팀·역할 변경은 TEAM-MAIN·ADMIN-TEAMS에서, 프로필·권한은 ADMIN-USERS에서 처리한다 |
 | 종료 | 삭제가 아니라 **비활성화 + 업무 일괄 인수인계**가 기본이다. 진행 중 태스크를 인수자에게 옮기고 계정 로그인만 막으며 업무 기록은 보존한다 — 기록 소유권을 옮기면 원 작성자의 과거 효율이 사후에 바뀐다 |
 
-발급·비활성화·인수인계 3경로만 service role Route Handler 예외이며 서버에서 관리자 가드를 재확인한다. 나머지 전 판정은 DB 계층(RLS + private security definer 헬퍼 5종 + BEFORE UPDATE 컬럼 가드)에서 수행한다.
+발급·초대 재발송·초대 취소·비활성화·재활성화·인수인계(미리보기·실행) 7경로만 service role Route Handler 예외이며 서버에서 관리자 가드를 재확인한다. 나머지 전 판정은 DB 계층(RLS + private security definer 헬퍼 5종 + BEFORE UPDATE 컬럼 가드)에서 수행한다.
 
 ## 관련 문서
 

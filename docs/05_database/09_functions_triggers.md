@@ -2,6 +2,7 @@
 
 > **대상**: DayLog — 효율 산식 v4(정본) · 집계 함수 6종 · 팀 집계 definer 4종 · private 헬퍼 5종 + 산출 코어 1종 · 트리거 함수 12종 · 앱 RPC 14종
 > **작성일**: 2026-07-25
+> **개정일**: 2026-07-26 — create_timesheet 처리 순서에 ③′(leave_dates·holiday_dates 2키 추가)와 위임하지 않는 근거를 명문화(F-TEAM-17 이행 방식)
 > **원천**: .omc/handoffs/design_contract.md(8절 효율 산식 · 9절 함수·트리거·RPC 목록 · D-04 팀장 열람 범위 · D-12 열람 감사) · [../../.omc/handoffs/rbac_task_creation_change.md](../../.omc/handoffs/rbac_task_creation_change.md)(7절 트리거 변경) · [../../reference/db_migration/0300_functions.sql](../../reference/db_migration/0300_functions.sql) · [../../reference/db_migration/0750_efficiency_v2.sql](../../reference/db_migration/0750_efficiency_v2.sql) · [../../reference/db_migration/0950_efficiency_v21.sql](../../reference/db_migration/0950_efficiency_v21.sql) · [../../reference/db_migration/0740_triggers_team.sql](../../reference/db_migration/0740_triggers_team.sql)
 > **개정일**: 2026-07-26 — 결정0726 반영. task_issues_guard 허용 컬럼에 resolution 추가, tasks_column_guard의 INSERT 분기 재서술. **트리거 함수는 12종 · security definer는 16종 그대로다**
 > **개정일**: 2026-07-26 — tasks_column_guard의 잠금 컬럼을 4 → **6**(+ start_date · due_date)으로 넓히고 set_task_dates가 가드를 그대로 통과함을 명시(D-18). **트리거 함수 12종 · security definer 16종 · 앱 RPC 14종은 전부 그대로다** — 기존 가드 본문의 컬럼 목록만 넓힌다
@@ -508,8 +509,9 @@ GRANT EXECUTE ON FUNCTION private.<fn>(...) TO authenticated;
 
 ### create_timesheet — 타임시트 확정
 
-- **처리 순서**: ① is_admin() 확인(team.not_admin 403) ② p_period_end >= p_period_start 확인(common.validation_failed 400) ③ **member_summary(p_target_user_id, p_period_start, p_period_end)를 호출해 집계 jsonb를 얻는다** ④ 같은 대상·기간의 현행 확정본이 있으면 superseded_at을 now()로 마킹 ⑤ 새 행 INSERT(created_by = auth.uid()). 반환은 새 행 id다.
+- **처리 순서**: ① is_admin() 확인(team.not_admin 403) ② p_period_end >= p_period_start 확인(common.validation_failed 400) ③ **member_summary(p_target_user_id, p_period_start, p_period_end)를 호출해 집계 jsonb를 얻는다** ③′ 같은 기간의 **leaves·holidays 일자를 읽어 leave_dates·holiday_dates 두 키로 더한다**(data는 7키가 된다) ④ 같은 대상·기간의 현행 확정본이 있으면 superseded_at을 now()로 마킹 ⑤ 새 행 INSERT(created_by = auth.uid()). 반환은 새 행 id다.
 - **③이 이 함수의 핵심이다**: work_logs·work_log_entries가 소유자 전용이라 invoker로는 admin이 만든 스냅샷이 항상 빈 값이 된다. definer 집계 함수에 위임하면 ㉠ 집계가 실제로 채워지고 ㉡ 반환에 memo가 없어 유출이 없으며 ㉢ **감사 행이 함께 남는다**. 세 성질이 한 호출로 확보된다([13_timesheets.md](./13_timesheets.md)).
+- **③′은 위임하지 않는다**: member_summary 반환 5키(period·totals·by_day·by_category·by_task)에 휴가·공휴일 축이 없어 두 키를 더해야 [13_timesheets.md](./13_timesheets.md)가 규정한 data 구성이 채워진다. 확정은 admin 전용이므로 이 세션에서는 is_my_member가 전역 참이라 leaves 리더 확장 축이 열리고 holidays는 authenticated 전원 읽기다 — 소유자 전용인 것은 기록 집계뿐이라 그 부분만 definer에 위임한다.
 - ④⑤가 한 트랜잭션에 있어야 부분 UQ가 순간적으로 두 현행본을 허용하는 창이 열리지 않는다.
 
 > **팀 효율 다건 조회용 RPC를 두지 않는다.** 팀 목록 화면의 N명 효율은 **team_overview(p_team_id) 한 번**으로 받는다 — 그 함수가 이미 구성원별 score·grade를 코어에서 산출해 반환하므로 N+1이 발생하지 않고, 감사 행도 함께 남는다. 같은 일을 하는 invoker 함수를 병행하면 **검증·감사 없이 0으로 채워진 값을 내는 경로**가 계속 열려 있게 된다.
