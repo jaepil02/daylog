@@ -90,13 +90,9 @@ function BoardHubShell({ children }: { children: ReactNode }) {
       <BoardTabs />
       <BoardAssigneeFilter />
       {children}
-      {/* 조건부 마운트 — 폼 초기화를 이펙트가 아니라 마운트로 처리한다(LeaveDialog와 동일 계약) */}
-      {createOpen && (
-        <TaskCreateDialog
-          onClose={() => setCreateOpen(false)}
-          onCreated={openTask}
-        />
-      )}
+      {/* 조건부 마운트 — 폼 초기화를 이펙트가 아니라 마운트로 처리한다(LeaveDialog와 동일 계약)
+          생성 직후 상세를 이어 열지 않는다(2026-07-27 사용자 확정) — 성공 토스트로 충분하다 */}
+      {createOpen && <TaskCreateDialog onClose={() => setCreateOpen(false)} />}
       {/* 제자리 상세(UI 원칙 5) — 라우트 이동 대신 같은 화면 위에 띄운다 */}
       <TaskDetailDialog
         taskId={openTaskId}

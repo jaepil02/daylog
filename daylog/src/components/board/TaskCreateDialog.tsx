@@ -37,8 +37,6 @@ import { DifficultyStars } from "./DifficultyStars";
 
 interface TaskCreateDialogProps {
   onClose: () => void;
-  /** 생성 직후 열 상세 — 허브가 제자리 다이얼로그로 이어 연다(선택) */
-  onCreated?: (taskId: string) => void;
 }
 
 /**
@@ -46,7 +44,7 @@ interface TaskCreateDialogProps {
  * 조건부 마운트한다**((views)/layout.tsx 참조). LeaveDialog와 같은 계약이라 "열릴 때
  * 초기화"를 이펙트로 되맞출 필요가 없고, 아래 useState 초기값이 곧 폼의 초기 상태다.
  */
-export function TaskCreateDialog({ onClose, onCreated }: TaskCreateDialogProps) {
+export function TaskCreateDialog({ onClose }: TaskCreateDialogProps) {
   const toast = useToast();
   const profile = useProfile();
   const { teams, defaultTeamId } = useTaskCreateTeams();
@@ -101,7 +99,7 @@ export function TaskCreateDialog({ onClose, onCreated }: TaskCreateDialogProps) 
 
     setSaving(true);
     try {
-      const created = await createTask({
+      await createTask({
         title: trimmed,
         teamId,
         description: description.trim() || null,
@@ -118,7 +116,6 @@ export function TaskCreateDialog({ onClose, onCreated }: TaskCreateDialogProps) 
       });
       toast.success("태스크를 추가했습니다.");
       onClose();
-      onCreated?.(created.id);
     } catch (err) {
       toast.apiError(err);
     } finally {

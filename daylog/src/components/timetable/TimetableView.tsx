@@ -23,7 +23,6 @@ import { WeekCanvas } from "@/components/timetable/WeekCanvas";
 import { WeekHeatmap } from "@/components/timetable/WeekHeatmap";
 import { WorkScheduleDialog } from "@/components/timetable/WorkScheduleDialog";
 import { LeaveDialog } from "@/components/leave/LeaveDialog";
-import { TaskCreateDialog } from "@/components/board/TaskCreateDialog";
 import { useLeaves } from "@/lib/data/leaves";
 import { useProfile } from "@/lib/data/queries";
 import { useAppSettings, useWorkSchedules } from "@/lib/data/work-schedules";
@@ -76,9 +75,10 @@ export function TimetableView() {
   const leaveOfDate = leaves?.find((l) => l.leaveDate === date) ?? null;
 
   // 자율출근제(F-LOG-19~22) — 그날의 근무 window 설정. 요약 칩 겸 진입 버튼을 날짜 헤더에 둔다.
+  // (헤더의 "태스크 추가" 버튼은 두지 않는다 — 타임테이블의 태스크 생성 진입점은
+  //  슬롯 편집의 "새 태스크 만들어 연결" 하나다(REQ-BOARD-22 진입점 목록 · 2026-07-27
+  //  사용자 확정). 보드용 풀 생성 팝업은 담당자 지정까지 있어 용도가 다르다.)
   const [scheduleOpen, setScheduleOpen] = useState(false);
-  // 타임테이블에서 업무 생성(F-BOARD-24) — 보드를 거치지 않는 진입점.
-  const [taskCreateOpen, setTaskCreateOpen] = useState(false);
   const profile = useProfile();
   const appSettings = useAppSettings();
   const schedules = useWorkSchedules(weekStart, weekEnd);
@@ -184,14 +184,6 @@ export function TimetableView() {
           >
             {leaveOfDate ? "휴가 변경·취소" : "휴가 등록"}
           </Button>
-          <Button
-            size="sm"
-            icon="add_task"
-            onClick={() => setTaskCreateOpen(true)}
-            title="보드를 거치지 않고 태스크를 만듭니다"
-          >
-            태스크 추가
-          </Button>
           <SegmentedButton
             size="sm"
             options={VIEW_OPTIONS}
@@ -234,10 +226,6 @@ export function TimetableView() {
         />
       )}
 
-      {/* 타임테이블 업무 생성(F-BOARD-24) — 조건부 마운트(폼 초기화 = 마운트) */}
-      {taskCreateOpen && (
-        <TaskCreateDialog onClose={() => setTaskCreateOpen(false)} />
-      )}
     </div>
   );
 }
