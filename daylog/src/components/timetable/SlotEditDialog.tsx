@@ -142,8 +142,10 @@ export function SlotEditDialog({
    * 본인 담당만인 이유: work_log_entries의 태스크 연결은 복합 FK
    * (user_id, task_id) → tasks(user_id, id)다(0050) — 타인 담당 태스크는 DB가 거부한다.
    * BACKLOG 포함 이유: 연결 시 auto_start_task 트리거가 진행으로 자동 전이한다(F-BOARD-22).
-   * **다른 항목이 이미 고른 태스크는 제외한다** — 같은 슬롯 중복 연결은 DB가
-   * log.duplicate_task_entry로 거부하므로 애초에 고를 수 없게 둔다.
+   * **다른 항목이 이미 고른 태스크는 숨기지 않고 비활성으로 보여 준다** — 같은 슬롯 중복
+   * 연결은 DB가 log.duplicate_task_entry로 거부하므로 선택은 막되, 목록에서 아예 빼면
+   * 방금 만들어 연결한 태스크가 다음 항목에서 "안 보여" 갱신 실패처럼 읽힌다
+   * (2026-07-27 사용자 보고 — 존재는 보이고 사유가 설명돼야 한다).
    */
   const taskOptions = useMemo(() => {
     const selectable = tasks.filter(
@@ -168,7 +170,10 @@ export function SlotEditDialog({
     const chosenByOthers = new Set(
       drafts.filter((_, i) => i !== activeIdx).map((d) => d.taskId),
     );
-    return pool.filter((t) => !chosenByOthers.has(t.id));
+    return pool.map((t) => ({
+      task: t,
+      linkedElsewhere: chosenByOthers.has(t.id),
+    }));
   }, [tasks, myId, drafts, activeIdx, createdTasks]);
 
   async function handleCreateTask() {
@@ -374,9 +379,10 @@ export function SlotEditDialog({
             onChange={(e) => updateActive({ taskId: e.target.value })}
           >
             <option value="">연결 안 함</option>
-            {taskOptions.map((t) => (
-              <option key={t.id} value={t.id}>
+            {taskOptions.map(({ task: t, linkedElsewhere }) => (
+              <option key={t.id} value={t.id} disabled={linkedElsewhere}>
                 [{TASK_STATUS_LABEL[t.status]}] {t.title}
+                {linkedElsewhere ? " — 이 슬롯의 다른 항목에 연결됨" : ""}
               </option>
             ))}
           </Select>
