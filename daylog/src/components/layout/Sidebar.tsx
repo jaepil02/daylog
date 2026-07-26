@@ -42,7 +42,7 @@ export const NAV_ITEMS: NavItem[] = [
   {
     href: "/board",
     // "보드" → "칸반보드"(PV-01, F-BOARD-17). /board는 칸반·간트·WBS 3탭의 허브지만
-    // 네비 항목이 가리키는 것은 기본 탭인 칸반이다. BottomNav도 이 배열을 재사용한다.
+    // 네비 항목이 가리키는 것은 기본 탭인 칸반이다. 모바일 드로어도 이 배열을 재사용한다.
     label: "칸반보드",
     icon: "view_kanban",
     section: "업무",

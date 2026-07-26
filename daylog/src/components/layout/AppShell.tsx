@@ -6,17 +6,17 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
 import { Sidebar } from "./Sidebar";
-import { BottomNav } from "./BottomNav";
 import { NavDrawer } from "./NavDrawer";
 import "./AppShell.css";
 
 /**
- * 인증 영역 공통 셸 — 좌측 사이드바(데스크톱) + 상단 앱바/하단 탭/드로어(모바일).
+ * 인증 영역 공통 셸 — 좌측 사이드바(데스크톱) + 상단 앱바·햄버거 드로어(모바일).
  *
  * 높이·여백 계약은 AppShell.css 상단 주석이 정본이다. 요약하면
- * ① 화면 전체 스크롤 금지(콘텐츠 영역 overflow:hidden) → 각 화면 루트는 flex-1 + min-h-0,
+ * ① 데스크톱은 화면 전체 스크롤 금지(콘텐츠 overflow:hidden) → 각 화면 루트는 flex-1 + min-h-0,
+ *    모바일은 콘텐츠 영역이 페이지 스크롤 소유자(셸이 화면 높이 잠금을 해제한다),
  * ② 폭 제한 금지(mx-auto max-w-* 사용 불가),
- * ③ 하단 탭은 flow 안이라 콘텐츠가 탭바 뒤에 깔리지 않는다.
+ * ③ 모바일 내비게이션은 햄버거 드로어 하나다(하단 탭바 없음 — 2026-07-26 사용자 확정).
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -48,8 +48,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Link>
         </header>
         <main className="app-shell__content">{children}</main>
-        {/* 하단 탭은 flow 안에 둔다(원칙: 콘텐츠 높이 = 100dvh − 앱바 − 탭바) */}
-        <BottomNav />
       </div>
       <NavDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} />
     </div>

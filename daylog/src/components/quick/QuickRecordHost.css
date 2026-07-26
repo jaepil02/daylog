@@ -30,6 +30,7 @@
 @media (width < 1024px) {
   .quick-fab {
     right: 16px;
-    bottom: calc(76px + env(safe-area-inset-bottom));
+    /* 하단 탭바 제거(2026-07-26) — 시스템 홈 인디케이터만 피하면 된다 */
+    bottom: calc(16px + env(safe-area-inset-bottom));
   }
 }
