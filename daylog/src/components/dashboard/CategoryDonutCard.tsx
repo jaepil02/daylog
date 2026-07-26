@@ -43,11 +43,19 @@ export function CategoryDonutCard({ date, className }: CategoryDonutCardProps) {
     );
   }
 
-  const recorded = logs.filter((l) => !l.skipped && l.categoryId);
+  const recorded = logs.filter((l) => !l.skipped && l.entries.length > 0);
+  // 다중 항목 슬롯은 30분을 항목 수로 **균등 분할**해 귀속한다 — 이 카드는 "사람이 소비한
+  // 시간(점유 분)" 축이라 합계가 총 기록 시간과 일치해야 한다. 항목별 30분 온전 계상(투입 분)
+  // 축은 태스크 상세·효율 쪽 몫이다(두 축을 섞지 않는다 — types.ts WorkLogEntry 주석).
   const minutesByCategory = new Map<string, number>();
   for (const log of recorded) {
-    const id = log.categoryId as string;
-    minutesByCategory.set(id, (minutesByCategory.get(id) ?? 0) + 30);
+    const share = 30 / log.entries.length;
+    for (const entry of log.entries) {
+      minutesByCategory.set(
+        entry.categoryId,
+        (minutesByCategory.get(entry.categoryId) ?? 0) + share,
+      );
+    }
   }
   const data: DonutDatum[] = [...minutesByCategory.entries()]
     .map(([id, minutes]) => {
@@ -57,10 +65,11 @@ export function CategoryDonutCard({ date, className }: CategoryDonutCardProps) {
         // 전부 "미분류"로 겹쳐 이름 기반 키가 충돌한다(F-W8-CMN-1).
         id,
         name: category?.name ?? "미분류",
-        value: minutes,
+        value: Math.round(minutes),
         color: category?.color ?? FALLBACK_COLOR,
       };
     })
+    .filter((d) => d.value > 0)
     .sort((a, b) => b.value - a.value);
   const totalMinutes = recorded.length * 30;
 

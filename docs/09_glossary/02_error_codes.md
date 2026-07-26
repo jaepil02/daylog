@@ -103,6 +103,7 @@
 | log.entry_limit_exceeded | 422 | 슬롯 항목 수가 회사 정책 상한을 초과(F-LOG-04) |
 | log.entry_on_skipped_slot | 409 | 건너뜀 슬롯에 항목 추가 시도(F-LOG-04) |
 | log.duplicate_task_entry | 409 | 같은 슬롯에 같은 태스크를 중복 연결(F-LOG-04) |
+| log.task_not_yours | 422 | 타인 담당 태스크를 기록에 연결 시도 — 복합 FK work_log_entries_task_fk(user_id, task_id) 위반을 앱이 좁힌 코드. UI는 선택지를 본인 담당으로 제한해 정상 경로에서는 나오지 않는다(F-BOARD-16) |
 | log.category_archived | 422 | 보관된 카테고리로 신규 기록 시도(F-LOG-02) |
 | log.leave_invalid_range | 422 | 휴가 종료일이 시작일보다 이름(F-LOG-14) |
 | log.leave_range_too_long | 422 | 휴가 기간 전개 상한(366일) 초과(F-LOG-14) |

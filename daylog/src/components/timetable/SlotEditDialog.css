@@ -61,6 +61,109 @@
   margin-left: auto;
 }
 
+/* ── 다중 항목(동시 진행) — 압축 행 목록 + 단일 활성 편집기 ────────────────
+   행은 클릭으로 활성 전환만 하고 편집은 아래 편집기 하나가 담당한다 —
+   폼을 N벌 쌓지 않아 팝업 무스크롤 수납(UI 원칙 1)이 항목 수와 무관하게 성립한다. */
+
+.slot-edit__entries {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.slot-edit__entry-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-m3-sm, 8px);
+  padding-right: 4px;
+  background: var(--color-surface-container-low);
+}
+
+.slot-edit__entry-row--active {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary-container) 40%, transparent);
+}
+
+.slot-edit__entry-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: none;
+  background: none;
+  cursor: pointer;
+  text-align: left;
+  font-size: 12.5px;
+  color: var(--color-on-surface);
+}
+
+.slot-edit__entry-cat {
+  flex: none;
+  font-weight: 600;
+}
+
+.slot-edit__entry-task {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 38%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-primary);
+}
+
+.slot-edit__entry-memo {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-on-surface-variant);
+}
+
+.slot-edit__label-idx {
+  font-weight: 400;
+  color: var(--color-primary);
+}
+
+.slot-edit__add-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 4px 6px;
+  border: none;
+  border-radius: var(--radius-m3-sm, 8px);
+  background: none;
+  color: var(--color-primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.slot-edit__add-entry:hover:not(:disabled) {
+  background: var(--color-surface-container-high);
+}
+
+.slot-edit__add-entry:disabled {
+  color: var(--color-on-surface-variant);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.slot-edit__add-entry-count {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--color-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+
 /* ── 태스크 연결 + 타임테이블 업무 생성(F-BOARD-24) ─────────────────────── */
 
 .slot-edit__task {

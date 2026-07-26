@@ -150,3 +150,9 @@
     font-size: 22px;
   }
 }
+
+/* 동시 진행 항목 보존 안내 — 빠른 기록은 대표 항목만 편집한다 */
+.qr-preserved {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}

@@ -123,21 +123,31 @@ export interface Category {
 }
 
 /**
- * 업무 기록 1슬롯.
- *
- * 신 스키마는 work_logs(슬롯) + work_log_entries(다중 항목) 2단이지만 이번 이식은
- * **단일 항목 유지**다 — 읽기는 sort_order 첫 항목을 평탄화하고, 쓰기는 upsert_work_log에
- * 항목 1개 배열을 보낸다. 다중 항목 UI가 생기면 이 타입을 항목 배열로 넓힌다.
+ * 슬롯 안의 항목 1개 — (카테고리 · 메모 · 태스크 연결) 튜플.
+ * 한 슬롯에 여러 항목 = 같은 30분을 여러 업무가 동시에 점유한 현실의 표현이다
+ * (F-LOG-04 · 미팅 요구 1). 투입 분 축에서는 각 항목이 슬롯의 30분을 온전히 받고,
+ * 점유(경과) 분 축에서는 슬롯이 30분 1회다 — 두 축을 섞어 합산하지 않는다.
+ */
+export interface WorkLogEntry {
+  /** work_log_entries.id — 낙관적 표현에서는 임시 값이며 재조회가 서버 값으로 교체한다 */
+  id: string;
+  categoryId: string;
+  memo: string | null;
+  taskId: string | null;
+  sortOrder: number;
+}
+
+/**
+ * 업무 기록 1슬롯 — work_logs(슬롯 원장 1행) + work_log_entries(항목 N행, 2026-07-27
+ * 다중 항목 UI 전환). 첫 항목(entries[0])이 대표 항목이다 — 카드 색·히트맵 색이 이를 쓴다.
  */
 export interface WorkLog {
   id: string;
   /** 슬롯 시작 시각 — 로컬 ISO "YYYY-MM-DDTHH:mm:00" (분 ∈ {0,30}) */
   loggedAt: string;
-  /** skipped=true면 null 허용 */
-  categoryId: string | null;
-  memo: string | null;
-  taskId: string | null;
   skipped: boolean;
+  /** sort_order 오름차순. 건너뜀 슬롯은 빈 배열이 정의다 */
+  entries: WorkLogEntry[];
 }
 
 export interface Task {

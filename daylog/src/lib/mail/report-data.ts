@@ -85,27 +85,43 @@ export function computeReport(params: {
   const { today, tz, workStart, workEnd, exclusions, logs, cats, tasks } = params;
   const catMap = new Map(cats.map((c) => [c.id, c]));
 
-  // 이번 이식은 **슬롯당 단일 엔트리**를 유지한다(이식 계약) — sort_order 첫 항목으로 평탄화한다.
+  // 다중 항목(2026-07-27) — 슬롯당 항목 N개를 전부 취한다. 대표(첫) 항목이 블록 표시를
+  // 이끌고, 카테고리 누적은 슬롯 30분을 항목 수로 균등 분할한다(점유 분 축 — 합계 보존).
   // 항목이 0개인 슬롯은 건너뜀이므로 기록에서 제외된다.
   const recorded = logs
     .flatMap((l) => {
       if (l.skipped) return [];
-      const first = [...(l.entries ?? [])].sort(
+      const sorted = [...(l.entries ?? [])].sort(
         (a, b) => a.sort_order - b.sort_order,
-      )[0];
-      if (!first) return [];
+      );
+      if (sorted.length === 0) return [];
       const hm = utcToLocalSlot(l.logged_at, tz).slice(11, 16);
+      const first = sorted[0];
+      const extra = sorted.length - 1;
       return [
-        { hm, min: hmToMinutes(hm), cat: first.category_id, memo: first.memo ?? "" },
+        {
+          hm,
+          min: hmToMinutes(hm),
+          cat: first.category_id,
+          // 동시 진행은 대표 메모 뒤 표기로 병기한다 — 병합 동일성에도 함께 걸려
+          // 구성이 다른 슬롯이 하나의 블록으로 뭉치지 않는다.
+          memo: `${first.memo ?? ""}${extra > 0 ? `${first.memo ? " " : ""}(외 ${extra}건 동시 진행)` : ""}`,
+          entries: sorted,
+        },
       ];
     })
     .sort((a, b) => a.min - b.min);
 
   const totalMinutes = recorded.length * 30;
 
-  // 카테고리 누적
+  // 카테고리 누적 — 슬롯 30분을 항목 수로 균등 분할(합계 = totalMinutes 유지)
   const byCat = new Map<string, number>();
-  for (const r of recorded) byCat.set(r.cat, (byCat.get(r.cat) ?? 0) + 30);
+  for (const r of recorded) {
+    const share = 30 / r.entries.length;
+    for (const e of r.entries) {
+      byCat.set(e.category_id, (byCat.get(e.category_id) ?? 0) + share);
+    }
+  }
   const categories = [...byCat.entries()]
     .sort((a, b) => b[1] - a[1])
     .map(([id, minutes]) => {
@@ -113,10 +129,11 @@ export function computeReport(params: {
       return {
         name: c?.name ?? "미분류",
         color: c?.color ?? "#78909C",
-        minutes,
+        minutes: Math.round(minutes),
         pct: totalMinutes > 0 ? Math.round((minutes / totalMinutes) * 100) : 0,
       };
-    });
+    })
+    .filter((c) => c.minutes > 0);
 
   // 타임테이블 병합 블록 — 인접(±30분) 동일 카테고리+메모 슬롯을 하나로 병합
   const blocks: DailyReportData["blocks"] = [];

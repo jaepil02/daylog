@@ -59,15 +59,18 @@ export function QuickRecordModal({
   onSkip,
   onClose,
 }: QuickRecordModalProps) {
-  // 마운트 시점의 프리필이 곧 초기 상태다 (수동 진입 시 기존 기록 프리필).
+  // 마운트 시점의 프리필이 곧 초기 상태다 (수동 진입 시 기존 기록의 **대표 항목** 프리필 —
+  // 나머지 동시 진행 항목은 호스트가 저장 시 그대로 보존한다).
   // 보관된 카테고리를 가리키던 기록은 선택 없음으로 떨어뜨린다.
+  const initialPrimary = initialLog?.entries[0] ?? null;
+  const preservedCount = Math.max(0, (initialLog?.entries.length ?? 0) - 1);
   const [categoryId, setCategoryId] = useState(() =>
-    initialLog?.categoryId &&
-    categories.some((c) => c.id === initialLog.categoryId)
-      ? initialLog.categoryId
+    initialPrimary?.categoryId &&
+    categories.some((c) => c.id === initialPrimary.categoryId)
+      ? initialPrimary.categoryId
       : "",
   );
-  const [memo, setMemo] = useState(() => initialLog?.memo ?? "");
+  const [memo, setMemo] = useState(() => initialPrimary?.memo ?? "");
   const [warn, setWarn] = useState<string | null>(null);
 
   const { date, hm } = parseSlotIso(iso);
@@ -202,10 +205,19 @@ export function QuickRecordModal({
           >
             직전 기록 이어가기
             {prevCategoryName ? ` · ${prevCategoryName}` : ""}
-            {prevLog.memo
-              ? ` — ${prevLog.memo.length > 16 ? `${prevLog.memo.slice(0, 16)}…` : prevLog.memo}`
+            {prevLog.entries[0]?.memo
+              ? ` — ${prevLog.entries[0].memo.length > 16 ? `${prevLog.entries[0].memo.slice(0, 16)}…` : prevLog.entries[0].memo}`
+              : ""}
+            {prevLog.entries.length > 1
+              ? ` 외 ${prevLog.entries.length - 1}건`
               : ""}
           </Button>
+        )}
+        {preservedCount > 0 && (
+          <p className="qr-preserved">
+            이 슬롯의 동시 진행 항목 {preservedCount}건은 그대로 유지됩니다.
+            항목 편집은 타임테이블에서 하세요.
+          </p>
         )}
       </div>
     </Dialog>

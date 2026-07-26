@@ -1,29 +1,53 @@
 "use client";
 
-// 슬롯 기록 작성·편집 다이얼로그 (F-LOG-02) — 단일 슬롯과 연속 범위(F-LOG-03)를 함께 처리한다.
+// 슬롯 기록 작성·편집 다이얼로그 (F-LOG-02·03·04) — 단일 슬롯과 연속 범위(F-LOG-03)를
+// 함께 처리하고, 한 슬롯에 **항목 여러 개(동시 진행 업무)** 를 담는다(2026-07-27 전환).
 // 저장은 즉시 닫고 백그라운드 반영(낙관적 UI) — 실패 시 apiError 토스트 (F-LOG-06).
+//
+// 다중 항목 UX(무스크롤 수납 — UI 원칙 1·6):
+//  - 항목이 1개면 **기존 단일 폼과 똑같이** 보인다 — 점진 노출이라 흔한 경우의 비용이 0이다.
+//  - 항목이 2개 이상이면 상단에 압축 행 목록(카테고리 점·태스크·메모 미리보기)이 서고,
+//    아래 편집기는 **활성 항목 하나만** 편집한다 — 폼을 N벌 쌓지 않아 팝업 높이가 유계다.
+//  - 항목 추가·삭제·전환·새 태스크 생성 모두 같은 레이어의 제자리 전환이다(팝업 내 팝업 금지).
+//  - 항목 수 상한은 app_settings.max_entries_per_slot(DB 트리거가 최종 강제)를 따른다.
 
 import { useMemo, useState } from "react";
-import type { Category, Task, WorkLog } from "@/lib/types";
+import type { Category, Task, WorkLog, WorkLogEntry } from "@/lib/types";
 import { TASK_STATUS_LABEL } from "@/lib/types";
 import {
   deleteWorkLog,
   upsertWorkLog,
   upsertWorkLogRange,
+  type WorkLogEntryInput,
 } from "@/lib/data/mutations/worklog";
 import { createTask } from "@/lib/data/mutations/tasks";
+import { useProfile } from "@/lib/data/queries";
+import { useAppSettings } from "@/lib/data/work-schedules";
 import { useTaskCreateTeams } from "@/components/board/useTaskCreateTeams";
 import { formatMinutes, slotEndHm, slotIso } from "@/lib/time";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
 import { Dialog } from "@/components/ui/Dialog";
 import { Icon } from "@/components/ui/Icon";
+import { IconButton } from "@/components/ui/IconButton";
 import { Select } from "@/components/ui/Select";
 import { TextArea, TextField } from "@/components/ui/TextField";
 import { useToast } from "@/components/ui/Toast";
 import "./SlotEditDialog.css";
 
 const MEMO_MAX = 500;
+/** DB 기본값과 동일한 폴백 — 정본은 app_settings.max_entries_per_slot(트리거 강제)다 */
+const FALLBACK_MAX_ENTRIES = 6;
+
+/** 편집 중 항목 초안 — 빈 문자열이 "미선택"이다(저장 시 검증·null 변환) */
+interface EntryDraft {
+  categoryId: string;
+  memo: string;
+  taskId: string;
+}
+
+const EMPTY_DRAFT: EntryDraft = { categoryId: "", memo: "", taskId: "" };
 
 interface SlotEditDialogProps {
   date: string;
@@ -57,62 +81,95 @@ export function SlotEditDialog({
   onClose,
 }: SlotEditDialogProps) {
   const toast = useToast();
-  // 마운트 시점의 프리필이 곧 초기 상태다.
-  // 보관된 카테고리를 가리키던 기록은 선택 없음으로 떨어뜨린다.
-  const [categoryId, setCategoryId] = useState(() =>
-    initialLog?.categoryId &&
-    categories.some((c) => c.id === initialLog.categoryId)
-      ? initialLog.categoryId
+  const myId = useProfile()?.id ?? null;
+  const maxEntries = useAppSettings()?.maxEntriesPerSlot ?? FALLBACK_MAX_ENTRIES;
+
+  // 보관된 카테고리를 가리키던 항목은 카테고리 미선택으로 떨어뜨린다(재선택 유도)
+  const toDraft = (e: WorkLogEntry): EntryDraft => ({
+    categoryId: categories.some((c) => c.id === e.categoryId)
+      ? e.categoryId
       : "",
+    memo: e.memo ?? "",
+    taskId: e.taskId ?? "",
+  });
+
+  const [drafts, setDrafts] = useState<EntryDraft[]>(() =>
+    initialLog && initialLog.entries.length > 0
+      ? initialLog.entries.map(toDraft)
+      : [EMPTY_DRAFT],
   );
-  const [memo, setMemo] = useState(() => initialLog?.memo ?? "");
-  const [taskId, setTaskId] = useState(() => initialLog?.taskId ?? "");
+  const [activeIdx, setActiveIdx] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  // 타임테이블 업무 생성(F-BOARD-24) — 보드를 거치지 않고 제목만으로 태스크를 만들어 이 슬롯에 연결.
-  // 생성한 태스크는 tasks prop(마운트 스냅샷)에 없으므로 로컬로 들고 옵션에 얹는다.
-  // 신 스키마의 tasks_insert는 **리더·admin 단일 분기**라 팀원 세션에는 이 표면을 내지 않는다
-  // (버튼을 남기면 누를 때마다 board.create_forbidden 토스트만 뜬다).
+  // 타임테이블 업무 생성(F-BOARD-15) — 보드를 거치지 않고 제목만으로 만들어 활성 항목에 연결.
+  // 신 스키마의 tasks_insert는 리더·admin 단일 분기라 팀원 세션에는 이 표면을 내지 않는다.
   const { defaultTeamId: createTeamId, canCreate: canCreateTask } =
     useTaskCreateTeams();
   const [creating, setCreating] = useState(false);
   const [addingTask, setAddingTask] = useState(false);
   const [newTaskTitle, setNewTaskTitle] = useState("");
-  const [createdTask, setCreatedTask] = useState<Task | null>(null);
+  /** 이 다이얼로그에서 만든 태스크들 — tasks prop(마운트 스냅샷)에 없어 옵션에 얹는다 */
+  const [createdTasks, setCreatedTasks] = useState<Task[]>([]);
+
+  const active = drafts[activeIdx] ?? drafts[0];
+
+  const updateActive = (patch: Partial<EntryDraft>) => {
+    setDrafts((prev) =>
+      prev.map((d, i) => (i === activeIdx ? { ...d, ...patch } : d)),
+    );
+  };
+
+  const addEntry = () => {
+    if (drafts.length >= maxEntries) return;
+    setDrafts((prev) => [...prev, EMPTY_DRAFT]);
+    setActiveIdx(drafts.length);
+    setError(null);
+  };
+
+  const removeEntry = (idx: number) => {
+    if (drafts.length <= 1) return;
+    setDrafts((prev) => prev.filter((_, i) => i !== idx));
+    setActiveIdx((prev) => {
+      if (idx < prev) return prev - 1;
+      return Math.min(prev, drafts.length - 2);
+    });
+    setError(null);
+  };
 
   /**
-   * 대기·예정·진행 태스크 + 현재 연결 태스크(상태 무관).
+   * 활성 항목의 태스크 선택지 — **본인 담당** 대기·예정·진행 태스크
+   * + 이 다이얼로그에서 만든 태스크 + 초안이 이미 가리키는 태스크(상태 무관).
    *
-   * BACKLOG를 포함하는 이유: 기록을 연결하면 auto_start_task 트리거가 BACKLOG/PLANNED를
-   * IN_PROGRESS로 자동 전이시킨다(F-BOARD-22, 07_screen/05_worklog:74). 즉 **BACKLOG는
-   * "연결하면 곧 착수되는" 정상 대상**인데 목록에서 빼면 그 경로를 UI가 막아 버려,
-   * 사용자가 착수를 위해 칸반에서 상태를 먼저 손대야 한다 — 트리거를 둔 의미가 없어진다.
-   * DONE만 제외한다(완료 태스크는 전이 대상이 아니다).
+   * 본인 담당만인 이유: work_log_entries의 태스크 연결은 복합 FK
+   * (user_id, task_id) → tasks(user_id, id)다(0050) — 타인 담당 태스크는 DB가 거부한다.
+   * BACKLOG 포함 이유: 연결 시 auto_start_task 트리거가 진행으로 자동 전이한다(F-BOARD-22).
+   * **다른 항목이 이미 고른 태스크는 제외한다** — 같은 슬롯 중복 연결은 DB가
+   * log.duplicate_task_entry로 거부하므로 애초에 고를 수 없게 둔다.
    */
-  const linkedTaskId = initialLog?.taskId ?? null;
   const taskOptions = useMemo(() => {
     const selectable = tasks.filter(
       (t) =>
-        t.status === "IN_PROGRESS" ||
-        t.status === "PLANNED" ||
-        t.status === "BACKLOG",
+        t.userId === myId &&
+        (t.status === "IN_PROGRESS" ||
+          t.status === "PLANNED" ||
+          t.status === "BACKLOG"),
     );
-    const extras: Task[] = [];
-    // 방금 만든 태스크는 스냅샷에 없어 옵션에 얹어야 값이 사라지지 않는다
-    if (createdTask && !selectable.some((t) => t.id === createdTask.id)) {
-      extras.push(createdTask);
+    const referenced = drafts
+      .map((d) => d.taskId)
+      .filter(Boolean)
+      .map((id) => tasks.find((t) => t.id === id))
+      .filter((t): t is Task => Boolean(t));
+    const seen = new Set<string>();
+    const pool: Task[] = [];
+    for (const t of [...createdTasks, ...referenced, ...selectable]) {
+      if (seen.has(t.id)) continue;
+      seen.add(t.id);
+      pool.push(t);
     }
-    const linked = linkedTaskId
-      ? tasks.find((t) => t.id === linkedTaskId)
-      : null;
-    if (
-      linked &&
-      linked.id !== createdTask?.id &&
-      !selectable.some((t) => t.id === linked.id)
-    ) {
-      extras.push(linked);
-    }
-    return [...extras, ...selectable];
-  }, [tasks, linkedTaskId, createdTask]);
+    const chosenByOthers = new Set(
+      drafts.filter((_, i) => i !== activeIdx).map((d) => d.taskId),
+    );
+    return pool.filter((t) => !chosenByOthers.has(t.id));
+  }, [tasks, myId, drafts, activeIdx, createdTasks]);
 
   async function handleCreateTask() {
     const title = newTaskTitle.trim();
@@ -124,12 +181,10 @@ export function SlotEditDialog({
     setCreating(true);
     try {
       // 제목만으로 생성(나머지는 상세에서 보완) — 담당자 본인·상태 BACKLOG.
-      // team_id는 **호출부가 넘긴다**: 신 스키마에서 tasks.team_id가 NOT NULL이 됐고
-      // 이를 채우던 트리거가 사라졌다(db_migration/0040_tasks_team_required_fix.sql).
-      // 이 슬롯 저장 시 work_log에 task_id가 실려 auto_start_task가 IN_PROGRESS로 전이시킨다.
+      // team_id는 호출부가 넘긴다(신 스키마 tasks.team_id NOT NULL — 0040).
       const task = await createTask({ title, teamId: createTeamId });
-      setCreatedTask(task);
-      setTaskId(task.id);
+      setCreatedTasks((prev) => [...prev, task]);
+      updateActive({ taskId: task.id });
       setNewTaskTitle("");
       setAddingTask(false);
       toast.success("태스크를 만들어 연결했습니다.");
@@ -149,37 +204,45 @@ export function SlotEditDialog({
       ? `${startHm} ~ ${endHm} · ${formatMinutes(hms.length * 30)}`
       : `${startHm} ~ ${endHm} 기록`;
 
-  const canCopyPrev = Boolean(
-    prevLog?.categoryId && categories.some((c) => c.id === prevLog.categoryId),
+  const copyableEntries = (prevLog?.entries ?? []).filter((e) =>
+    categories.some((c) => c.id === e.categoryId),
   );
+  const canCopyPrev = copyableEntries.length > 0;
 
   function handleCopyPrev() {
-    if (!prevLog?.categoryId) return;
-    setCategoryId(prevLog.categoryId);
-    setMemo(prevLog.memo ?? "");
-    setTaskId(prevLog.taskId ?? "");
+    if (copyableEntries.length === 0) return;
+    // 직전 슬롯의 **항목 전체**를 복사한다 — 동시 진행 구성이 그대로 이어진다
+    setDrafts(copyableEntries.map(toDraft));
+    setActiveIdx(0);
     setError(null);
   }
 
   function handleSave() {
-    if (!categoryId) {
-      setError("카테고리를 선택해 주세요.");
-      return;
+    for (let i = 0; i < drafts.length; i += 1) {
+      if (!drafts[i].categoryId) {
+        setActiveIdx(i);
+        setError(
+          drafts.length > 1
+            ? `항목 ${i + 1}의 카테고리를 선택해 주세요.`
+            : "카테고리를 선택해 주세요.",
+        );
+        return;
+      }
     }
-    const payload = {
-      categoryId,
-      memo: memo.trim() || null,
-      taskId: taskId || null,
-    };
+    const entries: WorkLogEntryInput[] = drafts.map((d) => ({
+      categoryId: d.categoryId,
+      memo: d.memo.trim() || null,
+      taskId: d.taskId || null,
+    }));
     // 낙관적 UI — 즉시 닫고 백그라운드 반영, 실패 시 토스트
     onClose();
     const request =
       hms.length > 1
         ? upsertWorkLogRange({
             loggedAts: hms.map((hm) => slotIso(date, hm)),
-            ...payload,
+            entries,
           })
-        : upsertWorkLog({ loggedAt: slotIso(date, startHm), ...payload });
+        : upsertWorkLog({ loggedAt: slotIso(date, startHm), entries });
     request.catch((err) => toast.apiError(err, "기록을 저장하지 못했습니다."));
   }
 
@@ -189,6 +252,13 @@ export function SlotEditDialog({
       (err) => toast.apiError(err, "기록을 삭제하지 못했습니다."),
     );
   }
+
+  const catById = new Map(categories.map((c) => [c.id, c]));
+  const taskTitleOf = (taskId: string): string | null =>
+    taskId
+      ? ([...createdTasks, ...tasks].find((t) => t.id === taskId)?.title ??
+        null)
+      : null;
 
   return (
     <Dialog open onClose={onClose} title={title} icon="edit_note" showClose>
@@ -200,17 +270,79 @@ export function SlotEditDialog({
           </p>
         )}
 
+        {/* ── 항목 행 목록 — 2개 이상일 때만. 클릭=활성 전환, 편집은 아래 편집기 하나로 ── */}
+        {drafts.length > 1 && (
+          <div className="slot-edit__entries" role="tablist" aria-label="기록 항목">
+            {drafts.map((d, i) => {
+              const cat = d.categoryId ? catById.get(d.categoryId) : undefined;
+              const taskTitle = taskTitleOf(d.taskId);
+              return (
+                <div
+                  key={i}
+                  className={cn(
+                    "slot-edit__entry-row",
+                    i === activeIdx && "slot-edit__entry-row--active",
+                  )}
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={i === activeIdx}
+                    className="slot-edit__entry-main"
+                    onClick={() => {
+                      setActiveIdx(i);
+                      setError(null);
+                    }}
+                  >
+                    <span
+                      className="slot-edit__dot"
+                      style={{ background: cat?.color ?? "var(--color-outline)" }}
+                    />
+                    <span className="slot-edit__entry-cat">
+                      {cat?.name ?? "카테고리 미선택"}
+                    </span>
+                    {taskTitle && (
+                      <span className="slot-edit__entry-task">
+                        <Icon name="assignment" size={12} />
+                        {taskTitle}
+                      </span>
+                    )}
+                    {d.memo.trim() && (
+                      <span className="slot-edit__entry-memo">
+                        {d.memo.trim()}
+                      </span>
+                    )}
+                  </button>
+                  <IconButton
+                    icon="close"
+                    label={`항목 ${i + 1} 삭제`}
+                    size="sm"
+                    onClick={() => removeEntry(i)}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        )}
+
         <div className="slot-edit__section">
-          <span className="slot-edit__label">카테고리</span>
+          <span className="slot-edit__label">
+            카테고리
+            {drafts.length > 1 && (
+              <span className="slot-edit__label-idx">
+                — 항목 {activeIdx + 1} 편집 중
+              </span>
+            )}
+          </span>
           <div className="slot-edit__chips" role="radiogroup" aria-label="카테고리 선택">
             {categories.map((c) => (
               <Chip
                 key={c.id}
-                selected={categoryId === c.id}
+                selected={active.categoryId === c.id}
                 role="radio"
-                aria-checked={categoryId === c.id}
+                aria-checked={active.categoryId === c.id}
                 onClick={() => {
-                  setCategoryId(c.id);
+                  updateActive({ categoryId: c.id });
                   setError(null);
                 }}
               >
@@ -227,19 +359,19 @@ export function SlotEditDialog({
 
         <TextArea
           label="메모"
-          rows={3}
+          rows={drafts.length > 1 ? 2 : 3}
           maxLength={MEMO_MAX}
-          value={memo}
-          onChange={(e) => setMemo(e.target.value)}
+          value={active.memo}
+          onChange={(e) => updateActive({ memo: e.target.value })}
           placeholder="무엇을 했나요? (선택)"
-          supportingText={`${memo.length}/${MEMO_MAX}`}
+          supportingText={`${active.memo.length}/${MEMO_MAX}`}
         />
 
         <div className="slot-edit__task">
           <Select
             label="태스크 연결"
-            value={taskId}
-            onChange={(e) => setTaskId(e.target.value)}
+            value={active.taskId}
+            onChange={(e) => updateActive({ taskId: e.target.value })}
           >
             <option value="">연결 안 함</option>
             {taskOptions.map((t) => (
@@ -249,61 +381,80 @@ export function SlotEditDialog({
             ))}
           </Select>
 
-          {/* 타임테이블 업무 생성(F-BOARD-24) — 보드를 거치지 않는 진입점(리더·admin 전용) */}
+          {/* 타임테이블 업무 생성(F-BOARD-15) — 보드를 거치지 않는 진입점(리더·admin 전용) */}
           {canCreateTask &&
             (addingTask ? (
-            <div className="slot-edit__newtask">
-              <TextField
-                label="새 태스크 제목"
-                placeholder="무엇을 하나요?"
-                value={newTaskTitle}
-                maxLength={100}
-                autoFocus
-                onChange={(e) => setNewTaskTitle(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    void handleCreateTask();
-                  } else if (e.key === "Escape") {
-                    setAddingTask(false);
-                    setNewTaskTitle("");
-                  }
-                }}
-              />
-              <div className="slot-edit__newtask-actions">
-                <Button
-                  variant="text"
-                  size="sm"
-                  onClick={() => {
-                    setAddingTask(false);
-                    setNewTaskTitle("");
+              <div className="slot-edit__newtask">
+                <TextField
+                  label="새 태스크 제목"
+                  placeholder="무엇을 하나요?"
+                  value={newTaskTitle}
+                  maxLength={100}
+                  autoFocus
+                  onChange={(e) => setNewTaskTitle(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void handleCreateTask();
+                    } else if (e.key === "Escape") {
+                      setAddingTask(false);
+                      setNewTaskTitle("");
+                    }
                   }}
-                  disabled={creating}
-                >
-                  취소
-                </Button>
-                <Button
-                  size="sm"
-                  icon="add"
-                  loading={creating}
-                  disabled={!newTaskTitle.trim()}
-                  onClick={() => void handleCreateTask()}
-                >
-                  만들기
-                </Button>
+                />
+                <div className="slot-edit__newtask-actions">
+                  <Button
+                    variant="text"
+                    size="sm"
+                    onClick={() => {
+                      setAddingTask(false);
+                      setNewTaskTitle("");
+                    }}
+                    disabled={creating}
+                  >
+                    취소
+                  </Button>
+                  <Button
+                    size="sm"
+                    icon="add"
+                    loading={creating}
+                    disabled={!newTaskTitle.trim()}
+                    onClick={() => void handleCreateTask()}
+                  >
+                    만들기
+                  </Button>
+                </div>
               </div>
-            </div>
-          ) : (
-            <button
-              type="button"
-              className="slot-edit__newtask-toggle"
-              onClick={() => setAddingTask(true)}
-            >
-              <Icon name="add_task" size={16} />
-              새 태스크 만들어 연결
-            </button>
+            ) : (
+              <button
+                type="button"
+                className="slot-edit__newtask-toggle"
+                onClick={() => setAddingTask(true)}
+              >
+                <Icon name="add_task" size={16} />
+                새 태스크 만들어 연결
+              </button>
             ))}
         </div>
+
+        {/* ── 동시 진행 항목 추가 (F-LOG-04 — 미팅 요구 1) ── */}
+        <button
+          type="button"
+          className="slot-edit__add-entry"
+          disabled={drafts.length >= maxEntries}
+          title={
+            drafts.length >= maxEntries
+              ? `한 슬롯에 최대 ${maxEntries}개까지 기록할 수 있습니다`
+              : "같은 30분에 동시에 진행한 업무를 항목으로 추가합니다"
+          }
+          onClick={addEntry}
+        >
+          <Icon name="playlist_add" size={16} />
+          동시 진행 항목 추가
+          <span className="slot-edit__add-entry-count">
+            {drafts.length}/{maxEntries}
+          </span>
+        </button>
 
         <div className="slot-edit__actions">
           <div className="slot-edit__actions-left">
@@ -313,7 +464,7 @@ export function SlotEditDialog({
               icon="content_copy"
               disabled={!canCopyPrev}
               onClick={handleCopyPrev}
-              title="시간상 직전에 기록한 내용을 불러옵니다"
+              title="시간상 직전에 기록한 내용(항목 전체)을 불러옵니다"
             >
               직전 기록 복사
             </Button>

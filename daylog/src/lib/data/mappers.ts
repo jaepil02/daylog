@@ -64,6 +64,15 @@ export function localSlotToUtc(localSlot: string, tz: string): string {
   return fromZonedTime(localSlot, tz).toISOString();
 }
 
+/**
+ * 사용자 시간대 기준 오늘 날짜 "YYYY-MM-DD".
+ * 서버(Route Handler·cron)는 프로세스가 UTC로 돌므로 todayStr()(서버 로컬)로 기간을
+ * 계산하면 KST 자정~09시 사이에 하루가 어긋난다 — 서버에서는 반드시 이 함수를 쓴다.
+ */
+export function todayInTz(tz: string): string {
+  return formatInTimeZone(new Date(), tz, "yyyy-MM-dd");
+}
+
 /** 사용자 시간대 기준 [from 00:00, to+1일 00:00) 의 UTC 경계 */
 export function rangeUtcBounds(
   from: string,
@@ -138,22 +147,25 @@ export type WorkLogRow = Tables<"work_logs"> & {
 };
 
 /**
- * work_logs(슬롯) + work_log_entries(항목) → 단일 항목 WorkLog.
- *
- * 이번 이식은 슬롯당 항목 1개 모델을 유지하므로 **sort_order 최소 항목**을 평탄화한다.
- * 항목이 없는 슬롯(건너뜀·항목 삭제 잔여)은 카테고리·메모·태스크가 전부 null이다.
+ * work_logs(슬롯) + work_log_entries(항목 N행) → WorkLog.
+ * 항목은 sort_order 오름차순으로 정렬해 담는다 — entries[0]이 대표 항목이다.
+ * 항목이 없는 슬롯(건너뜀·항목 삭제 잔여)은 빈 배열이다.
  */
 export function dbToWorkLog(row: WorkLogRow, tz: string): WorkLog {
-  const first = [...(row.work_log_entries ?? [])].sort(
-    (a, b) => a.sort_order - b.sort_order || a.id.localeCompare(b.id),
-  )[0];
+  const entries = [...(row.work_log_entries ?? [])]
+    .sort((a, b) => a.sort_order - b.sort_order || a.id.localeCompare(b.id))
+    .map((e) => ({
+      id: e.id,
+      categoryId: e.category_id,
+      memo: e.memo,
+      taskId: e.task_id,
+      sortOrder: e.sort_order,
+    }));
   return {
     id: row.id,
     loggedAt: utcToLocalSlot(row.logged_at, tz),
-    categoryId: first?.category_id ?? null,
-    memo: first?.memo ?? null,
-    taskId: first?.task_id ?? null,
     skipped: row.skipped,
+    entries,
   };
 }
 

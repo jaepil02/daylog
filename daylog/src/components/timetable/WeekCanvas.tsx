@@ -63,7 +63,7 @@ import {
   leaveBadgeLabel,
   lunchBoundary,
 } from "@/components/leave/leave-slots";
-import { buildDayCells, findPrevRecorded } from "./slotModel";
+import { buildDayCells, findPrevRecorded, isRecorded } from "./slotModel";
 import { SlotEditDialog } from "./SlotEditDialog";
 import "./WeekCanvas.css";
 
@@ -290,10 +290,7 @@ export function WeekCanvas({
     const conflicts = leaves
       .filter((l) =>
         logs.some(
-          (log) =>
-            log.loggedAt.slice(0, 10) === l.leaveDate &&
-            !log.skipped &&
-            log.categoryId,
+          (log) => log.loggedAt.slice(0, 10) === l.leaveDate && isRecorded(log),
         ),
       )
       .map((l) => l.leaveDate);
@@ -314,7 +311,7 @@ export function WeekCanvas({
     for (const d of dates) {
       let n = 0;
       for (const log of byDay.get(d)?.values() ?? []) {
-        if (!log.skipped && log.categoryId) n += 1;
+        if (isRecorded(log)) n += 1;
       }
       m.set(d, n * 30);
     }
@@ -554,7 +551,7 @@ export function WeekCanvas({
     edit && !edit.log
       ? edit.hms.filter((hm) => {
           const l = byDay.get(edit.date)?.get(hm);
-          return l && !l.skipped && l.categoryId;
+          return l && isRecorded(l);
         }).length
       : 0;
 
@@ -835,19 +832,35 @@ export function WeekCanvas({
               );
             }
 
-            const category = cell.log.categoryId
-              ? catById.get(cell.log.categoryId)
+            // 대표 항목(entries[0])이 카드 색·본문을 이끌고, 동시 진행 항목은
+            // 수 뱃지 + 카테고리 점 나열 + 툴팁 전체 목록으로 표현한다(F-LOG-04).
+            const entries = cell.log.entries;
+            const primary = entries[0];
+            const category = primary
+              ? catById.get(primary.categoryId)
               : undefined;
-            const task = cell.log.taskId
-              ? tasks.find((t) => t.id === cell.log.taskId)
+            const task = primary?.taskId
+              ? tasks.find((t) => t.id === primary.taskId)
               : undefined;
+            const extraCount = entries.length - 1;
             const color = category?.color ?? "#78909C";
             const endHm = slotEndHm(cell.hms[cell.hms.length - 1]);
             const title = [
               `${cell.hm} ~ ${endHm} · ${formatMinutes(cell.span * 30)}`,
-              category?.name ?? "미분류",
-              cell.log.memo ?? "",
-              task ? `태스크: ${task.title}` : "",
+              ...entries.map((en, i) => {
+                const c = catById.get(en.categoryId);
+                const t = en.taskId
+                  ? tasks.find((tk) => tk.id === en.taskId)
+                  : undefined;
+                const line = [
+                  c?.name ?? "미분류",
+                  t ? `태스크: ${t.title}` : "",
+                  en.memo ?? "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ");
+                return entries.length > 1 ? `${i + 1}. ${line}` : line;
+              }),
             ]
               .filter(Boolean)
               .join("\n");
@@ -880,7 +893,7 @@ export function WeekCanvas({
                   onClick={(e) => handleBlockClick(d, cell.hms, cell.log, e)}
                 >
                   {cell.span === 1 ? (
-                    // 30분 단일 카드 — Tempo 소형 엔트리: 태스크(또는 메모) + 시간
+                    // 30분 단일 카드 — Tempo 소형 엔트리: 대표 태스크(또는 메모) + 동시 진행 수 + 시간
                     <div className="tcb-solo">
                       {task && (
                         <Icon
@@ -892,8 +905,16 @@ export function WeekCanvas({
                       <span className="tcb-solo__main">
                         {task
                           ? task.title
-                          : (cell.log.memo ?? category?.name ?? "미분류")}
+                          : (primary?.memo ?? category?.name ?? "미분류")}
                       </span>
+                      {extraCount > 0 && (
+                        <span
+                          className="tcb-more"
+                          title={`동시 진행 ${entries.length}건`}
+                        >
+                          +{extraCount}
+                        </span>
+                      )}
                       <span className="tcb-solo__dur">30분</span>
                     </div>
                   ) : (
@@ -913,7 +934,7 @@ export function WeekCanvas({
                           <span>{task.title}</span>
                         </p>
                       )}
-                      {cell.log.memo && (
+                      {primary?.memo && (
                         <p
                           className="tcb-memo"
                           style={
@@ -928,15 +949,27 @@ export function WeekCanvas({
                             } as CSSProperties
                           }
                         >
-                          {cell.log.memo}
+                          {primary.memo}
                         </p>
                       )}
                       <p className="tcb-cat">
-                        <span
-                          className="tcb-cat__dot"
-                          style={{ background: color }}
-                        />
+                        {/* 항목별 카테고리 점을 나열한다 — 동시 진행의 시각 신호(상세는 툴팁·편집에서) */}
+                        {entries.slice(0, 4).map((en) => (
+                          <span
+                            key={en.id}
+                            className="tcb-cat__dot"
+                            style={{
+                              background:
+                                catById.get(en.categoryId)?.color ?? "#78909C",
+                            }}
+                          />
+                        ))}
                         {category?.name ?? "미분류"}
+                        {extraCount > 0 && (
+                          <span className="tcb-cat__more">
+                            외 {extraCount}건 동시
+                          </span>
+                        )}
                       </p>
                     </>
                   )}

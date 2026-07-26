@@ -38,7 +38,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { SlotEditDialog } from "./SlotEditDialog";
-import { findPrevRecorded } from "./slotModel";
+import { findPrevRecorded, isRecorded } from "./slotModel";
 import "./WeekHeatmap.css";
 
 interface WeekHeatmapProps {
@@ -157,13 +157,13 @@ export function WeekHeatmap({
   const today = todayStr();
   const nowHm = currentSlotHm();
   const filterActive = selectedCats.size > 0;
-  const inFilter = (catId: string | null) =>
-    !filterActive || (catId !== null && selectedCats.has(catId));
+  // 다중 항목 슬롯은 **어느 항목이든** 선택 카테고리에 걸리면 필터를 통과한다
+  const logInFilter = (l: (typeof logs)[number]) =>
+    !filterActive || l.entries.some((e) => selectedCats.has(e.categoryId));
 
-  const recordedAll = logs.filter((l) => !l.skipped && l.categoryId);
+  const recordedAll = logs.filter(isRecorded);
   const totalMinutes = recordedAll.length * 30;
-  const prevMinutes =
-    (prevLogs ?? []).filter((l) => !l.skipped && l.categoryId).length * 30;
+  const prevMinutes = (prevLogs ?? []).filter(isRecorded).length * 30;
   const hasSkipped = logs.some((l) => l.skipped);
 
   // ── 주간 기록률: 근무시간 기준 유지 — 분모·분자 모두 근무 슬롯 한정 ──
@@ -183,21 +183,28 @@ export function WeekHeatmap({
   const weekRate =
     denom > 0 ? Math.round((recordedWork.length / denom) * 100) : null;
 
-  // ── 카테고리별 시간 (범례 칩) ──
+  // ── 카테고리별 시간 (범례 칩) — 점유 분 축이라 슬롯 30분을 항목 수로 균등 분할한다
+  //    (합계가 totalMinutes와 일치해야 한다. 항목별 온전 계상은 투입 분 축의 몫) ──
   const minutesByCat = new Map<string, number>();
   for (const log of recordedAll) {
-    minutesByCat.set(
-      log.categoryId as string,
-      (minutesByCat.get(log.categoryId as string) ?? 0) + 30,
-    );
+    const share = 30 / log.entries.length;
+    for (const entry of log.entries) {
+      minutesByCat.set(
+        entry.categoryId,
+        (minutesByCat.get(entry.categoryId) ?? 0) + share,
+      );
+    }
   }
   const legendCats = [...minutesByCat.entries()]
     .sort((a, b) => b[1] - a[1])
-    .map(([id, minutes]) => ({ category: catById.get(id), minutes }))
-    .filter((e) => e.category);
+    .map(([id, minutes]) => ({
+      category: catById.get(id),
+      minutes: Math.round(minutes),
+    }))
+    .filter((e) => e.category && e.minutes > 0);
 
   // ── 마지널 집계 (필터 반영) ──
-  const filtered = recordedAll.filter((l) => inFilter(l.categoryId));
+  const filtered = recordedAll.filter(logInFilter);
   const dayTotals = new Map<string, number>();
   const slotCounts = new Map<string, number>();
   for (const log of filtered) {
@@ -224,10 +231,7 @@ export function WeekHeatmap({
   const delta = totalMinutes - prevMinutes;
 
   const hoverLog = hover ? logMap.get(`${hover.day}|${hover.hm}`) : undefined;
-  const hoverCat = hoverLog?.categoryId
-    ? catById.get(hoverLog.categoryId)
-    : undefined;
-  const hoverTask = hoverLog?.taskId ? taskById.get(hoverLog.taskId) : undefined;
+  const hoverEntries = hoverLog && !hoverLog.skipped ? hoverLog.entries : [];
   const hoverExcluded = hover
     ? isExcluded(hover.hm, settings.exclusions)
     : false;
@@ -415,37 +419,40 @@ export function WeekHeatmap({
                 </div>
                 {days.map((d) => {
                   const log = logMap.get(`${d}|${hm}`);
-                  const category = log?.categoryId
-                    ? catById.get(log.categoryId)
+                  // 셀 색은 **대표 항목**(entries[0])의 카테고리다 — 동시 진행은
+                  // 라벨·툴팁의 "외 N건"과 호버 카드의 항목 목록으로 표현한다.
+                  const primary =
+                    log && !log.skipped ? log.entries[0] : undefined;
+                  const category = primary
+                    ? catById.get(primary.categoryId)
                     : undefined;
                   const off = settings.excludeWeekends && isWeekend(d);
                   const dimmed =
-                    filterActive && category && !selectedCats.has(category.id);
-                  // 연속 블록 시각 연결 — 같은 카테고리 인접 셀의 틈을 잇는다
+                    filterActive && !!log && isRecorded(log) && !logInFilter(log);
+                  // 연속 블록 시각 연결 — 같은 대표 카테고리 인접 셀의 틈을 잇는다
                   const prevLog =
                     si > 0 ? logMap.get(`${d}|${slots[si - 1]}`) : undefined;
                   const nextLog =
                     si < slots.length - 1
                       ? logMap.get(`${d}|${slots[si + 1]}`)
                       : undefined;
+                  const prevPrimary =
+                    prevLog && !prevLog.skipped ? prevLog.entries[0] : undefined;
+                  const nextPrimary =
+                    nextLog && !nextLog.skipped ? nextLog.entries[0] : undefined;
                   const connTop =
-                    !!category &&
-                    !!prevLog?.categoryId &&
-                    !prevLog.skipped &&
-                    prevLog.categoryId === log!.categoryId;
+                    !!primary && prevPrimary?.categoryId === primary.categoryId;
                   const connBottom =
-                    !!category &&
-                    !!nextLog?.categoryId &&
-                    !nextLog.skipped &&
-                    nextLog.categoryId === log!.categoryId;
+                    !!primary && nextPrimary?.categoryId === primary.categoryId;
                   const guide =
                     hover !== null &&
                     (hover.day === d || hover.hm === hm) &&
                     !(hover.day === d && hover.hm === hm);
+                  const moreCount = log ? log.entries.length - 1 : 0;
                   const label = log
                     ? log.skipped
                       ? `${formatDateKo(d)} ${hm} · 건너뜀`
-                      : `${formatDateKo(d)} ${hm} · ${category?.name ?? "미분류"}${log.memo ? ` · ${log.memo}` : ""}`
+                      : `${formatDateKo(d)} ${hm} · ${category?.name ?? "미분류"}${moreCount > 0 ? ` 외 ${moreCount}건 동시` : ""}${primary?.memo ? ` · ${primary.memo}` : ""}`
                     : `${formatDateKo(d)} ${hm} · 기록 없음`;
                   return (
                     <button
@@ -561,19 +568,29 @@ export function WeekHeatmap({
           <p className="wh-tip__when">
             {formatDateKo(hover.day)} · {hover.hm} ~ {slotEndHm(hover.hm)}
           </p>
-          {hoverLog && !hoverLog.skipped && hoverCat ? (
-            <>
-              <p className="wh-tip__cat">
-                <CategoryDot color={hoverCat.color} name={hoverCat.name} />
-              </p>
-              {hoverLog.memo && <p className="wh-tip__memo">{hoverLog.memo}</p>}
-              {hoverTask && (
-                <p className="wh-tip__task">
-                  <Icon name="assignment" size={13} />
-                  {hoverTask.title}
-                </p>
-              )}
-            </>
+          {hoverEntries.length > 0 ? (
+            // 항목 전부를 나열한다 — 동시 진행이 호버 카드에서 그대로 보인다
+            hoverEntries.map((entry) => {
+              const cat = catById.get(entry.categoryId);
+              const task = entry.taskId ? taskById.get(entry.taskId) : undefined;
+              return (
+                <div key={entry.id} className="wh-tip__entry">
+                  <p className="wh-tip__cat">
+                    <CategoryDot
+                      color={cat?.color ?? "#78909C"}
+                      name={cat?.name ?? "미분류"}
+                    />
+                  </p>
+                  {entry.memo && <p className="wh-tip__memo">{entry.memo}</p>}
+                  {task && (
+                    <p className="wh-tip__task">
+                      <Icon name="assignment" size={13} />
+                      {task.title}
+                    </p>
+                  )}
+                </div>
+              );
+            })
           ) : hoverLog?.skipped ? (
             <p className="wh-tip__empty">건너뛴 슬롯 — 클릭해 기록</p>
           ) : (

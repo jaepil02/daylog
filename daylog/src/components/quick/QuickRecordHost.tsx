@@ -54,7 +54,7 @@ export function QuickRecordHost() {
     if (!activeIso || !logs) return null;
     return (
       logs.find(
-        (l) => l.loggedAt === activeIso && !l.skipped && l.categoryId,
+        (l) => l.loggedAt === activeIso && !l.skipped && l.entries.length > 0,
       ) ?? null
     );
   }, [activeIso, logs]);
@@ -63,9 +63,10 @@ export function QuickRecordHost() {
     () => (activeIso && logs ? findPrevRecorded(logs, activeIso) : null),
     [activeIso, logs],
   );
+  const prevPrimary = prevLog?.entries[0] ?? null;
   const prevCategoryName =
-    (prevLog?.categoryId &&
-      categories?.find((c) => c.id === prevLog.categoryId)?.name) ||
+    (prevPrimary &&
+      categories?.find((c) => c.id === prevPrimary.categoryId)?.name) ||
     null;
 
   // 최근 메모 상위 5 (F-QUICK-10) — 쿼리 훅이 반응성 담당(변이 후 invalidateAll 갱신)
@@ -80,12 +81,24 @@ export function QuickRecordHost() {
       if (!activeIso || busy) return;
       setBusy(true);
       try {
+        // 빠른 기록은 **대표 항목만** 편집한다 — 같은 슬롯의 나머지 동시 진행
+        // 항목은 그대로 보존해 함께 보낸다(upsert_work_log가 전량 교체이기 때문).
+        const rest = (activeLog?.entries ?? []).slice(1).map((e) => ({
+          categoryId: e.categoryId,
+          memo: e.memo,
+          taskId: e.taskId,
+        }));
         await upsertWorkLog({
           loggedAt: activeIso,
-          categoryId,
-          memo: memo || null,
-          // 수동 편집 시 기존 태스크 연결 유지
-          taskId: activeLog?.taskId ?? null,
+          entries: [
+            {
+              categoryId,
+              memo: memo || null,
+              // 수동 편집 시 기존 태스크 연결 유지
+              taskId: activeLog?.entries[0]?.taskId ?? null,
+            },
+            ...rest,
+          ],
         });
         toast.success("기록했습니다.");
         setManualIso(null);
@@ -112,14 +125,17 @@ export function QuickRecordHost() {
   }, [activeIso, busy, toast]);
 
   const handleContinuePrev = useCallback(async () => {
-    if (!activeIso || !prevLog?.categoryId || busy) return;
+    if (!activeIso || !prevLog || prevLog.entries.length === 0 || busy) return;
     setBusy(true);
     try {
+      // "이어가기"는 직전 슬롯의 **항목 전체**를 복사한다 — 동시 진행도 그대로 이어진다
       await upsertWorkLog({
         loggedAt: activeIso,
-        categoryId: prevLog.categoryId,
-        memo: prevLog.memo,
-        taskId: prevLog.taskId,
+        entries: prevLog.entries.map((e) => ({
+          categoryId: e.categoryId,
+          memo: e.memo,
+          taskId: e.taskId,
+        })),
       });
       toast.success("직전 기록을 이어서 저장했습니다.");
       setManualIso(null);

@@ -44,7 +44,7 @@ export function RecordRateCard({ date, className }: RecordRateCardProps) {
     (hm) => !isExcluded(hm, settings.exclusions),
   );
   const total = weekendOff ? 0 : slots.length;
-  const recorded = logs.filter((l) => !l.skipped && l.categoryId).length;
+  const recorded = logs.filter((l) => !l.skipped && l.entries.length > 0).length;
   const percent = total > 0 ? Math.round((recorded / total) * 100) : 0;
 
   return (

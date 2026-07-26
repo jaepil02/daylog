@@ -5,8 +5,9 @@
 // **쓰기 경로는 upsert_work_log RPC 하나다**(db_migration/0500_rpc_onboarding_worklog.sql §2).
 // 신 스키마의 기록은 work_logs(30분 슬롯) + work_log_entries(그 슬롯의 항목들) 두 테이블이라
 // 직접 테이블 upsert로는 두 테이블을 한 트랜잭션에서 원자 교체할 수 없고, 보관 카테고리 검증
-// (log.category_archived)도 그 RPC 안에만 있다. 이번 이식은 **단일 엔트리 유지**라
-// p_entries에 항목 1개짜리 배열을 싣는다(건너뜀은 0개).
+// (log.category_archived)도 그 RPC 안에만 있다. p_entries에는 **항목 배열 전체**를 싣는다
+// (2026-07-27 다중 항목 전환 — 동시 진행 업무를 항목 N개로 기록한다. 건너뜀은 0개).
+// 배열 순서가 곧 sort_order다(0500 ⑥ — sort_order 필드를 따로 보내지 않는다).
 //
 // work_logs.logged_at 은 UTC timestamptz 이므로 쓰기 시 currentTimezone()으로 사용자 시간대를
 // 얻어 localSlotToUtc(loggedAt, tz)로 환산한다.
@@ -19,8 +20,15 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { currentTimezone, requireUserId, toApiError } from "@/lib/data/session";
 import { getQueryClient, invalidateAll } from "@/lib/query/provider";
 import { localSlotToUtc } from "@/lib/data/mappers";
-import { ApiError, type WorkLog } from "@/lib/types";
+import { ApiError, type WorkLog, type WorkLogEntry } from "@/lib/types";
 import type { Json } from "@/lib/supabase/types";
+
+/** 쓰기 입력 항목 — id·sortOrder 없이 (카테고리·메모·태스크)만 받는다(순서 = 배열 순서) */
+export interface WorkLogEntryInput {
+  categoryId: string;
+  memo?: string | null;
+  taskId?: string | null;
+}
 
 /** work_log_entries_memo_len_chk (<=500)과 동일 상한 — 선검증용 */
 const MEMO_MAX = 500;
@@ -46,6 +54,43 @@ function assertMemo(memo?: string | null) {
       "메모는 500자 이하여야 합니다.",
     );
   }
+}
+
+/**
+ * 기록 항목 배열 선검증 — 항목 1개 이상, 메모 상한, **같은 태스크 중복 연결 금지**.
+ * 항목 수 상한(app_settings.max_entries_per_slot)은 DB 트리거가 정본이라 여기 상수를
+ * 두지 않는다(log.entry_limit_exceeded로 되돌아온다) — UI는 useAppSettings로 선차단한다.
+ */
+function assertEntries(entries: WorkLogEntryInput[]) {
+  if (entries.length === 0) {
+    throw new ApiError(
+      "common.validation_failed",
+      400,
+      "기록 항목이 1개 이상 필요합니다.",
+    );
+  }
+  entries.forEach((e) => assertMemo(e.memo));
+  const taskIds = entries
+    .map((e) => e.taskId)
+    .filter((t): t is string => Boolean(t));
+  if (new Set(taskIds).size !== taskIds.length) {
+    throw new ApiError(
+      "log.duplicate_task_entry",
+      409,
+      "같은 태스크를 한 슬롯에 두 번 연결할 수 없습니다.",
+    );
+  }
+}
+
+/** 입력 항목 → 낙관적 표현 항목(임시 id·배열 순서 = sortOrder) */
+function optimisticEntries(entries: WorkLogEntryInput[]): WorkLogEntry[] {
+  return entries.map((e, i) => ({
+    id: `optimistic-entry:${i}`,
+    categoryId: e.categoryId,
+    memo: e.memo?.trim() || null,
+    taskId: e.taskId ?? null,
+    sortOrder: i,
+  }));
 }
 
 // ── 에러 정제 ───────────────────────────────────────────────────────────────
@@ -80,7 +125,23 @@ const LOG_ERROR_TEXT: Record<string, { status: number; message: string }> = {
 };
 
 function refineLogError(error: unknown): ApiError {
-  const api = error instanceof ApiError ? error : toApiError(error);
+  const api =
+    error instanceof ApiError
+      ? error
+      : toApiError(error, {
+          // 복합 FK (user_id, task_id) → tasks(user_id, id) 위반 = 타인 담당 태스크 연결 시도.
+          // UI가 목록을 본인 담당으로 좁혀 정상 경로에서는 안 나오지만(SlotEditDialog),
+          // 캐시가 낡았거나 직전 재배정과 경합하면 여기로 온다 — 기본 문안
+          // "참조 대상을 찾을 수 없습니다"는 원인을 숨기므로 행동 가능한 문구로 좁힌다.
+          byConstraint: {
+            work_log_entries_task_fk: () =>
+              new ApiError(
+                "log.task_not_yours",
+                422,
+                "본인 담당 태스크만 기록에 연결할 수 있습니다.",
+              ),
+          },
+        });
   const known = LOG_ERROR_TEXT[api.code];
   if (!known) return api;
   // message === code 인 경우만 RAISE 원문이다 — 호출부가 지정한 문안은 보존한다.
@@ -124,18 +185,14 @@ function applyPatch(list: WorkLog[], patch: LogPatch): WorkLog[] {
 /** 대상 슬롯의 낙관적 표현. 신규 슬롯은 임시 id(서버 값은 재조회로 교체). */
 function optimisticLog(input: {
   loggedAt: string;
-  categoryId: string | null;
-  memo?: string | null;
-  taskId?: string | null;
+  entries: WorkLogEntryInput[];
   skipped: boolean;
 }): WorkLog {
   return {
     id: `optimistic:${input.loggedAt}`,
     loggedAt: input.loggedAt,
-    categoryId: input.categoryId,
-    memo: input.memo?.trim() || null,
-    taskId: input.taskId ?? null,
     skipped: input.skipped,
+    entries: input.skipped ? [] : optimisticEntries(input.entries),
   };
 }
 
@@ -180,27 +237,23 @@ function rollbackLogs(snapshot: LogCacheSnapshot | null): void {
 /**
  * 슬롯 1개 원자 교체 — upsert_work_log(p_logged_at, p_skipped, p_entries).
  *
- * 이번 이식은 단일 엔트리라 항목 배열의 길이는 0(건너뜀) 또는 1이다. sort_order는 넘기지
- * 않는다 — RPC가 배열 순서를 표시 순서로 쓴다(0500 ⑥). 반환은 슬롯 id다.
+ * p_entries는 항목 배열 전체다(전량 DELETE 후 재삽입 — 부분 수정 경로 없음). sort_order는
+ * 넘기지 않는다 — RPC가 배열 순서를 표시 순서로 쓴다(0500 ⑥). 반환은 슬롯 id다.
  */
 async function callUpsertWorkLog(input: {
   /** 사용자 시간대 벽시계 "YYYY-MM-DDTHH:mm:00" */
   loggedAt: string;
   tz: string;
   skipped: boolean;
-  categoryId?: string | null;
-  memo?: string | null;
-  taskId?: string | null;
+  entries: WorkLogEntryInput[];
 }): Promise<string> {
   const entries: Json = input.skipped
     ? []
-    : [
-        {
-          category_id: input.categoryId ?? null,
-          task_id: input.taskId ?? null,
-          memo: input.memo?.trim() || null,
-        },
-      ];
+    : input.entries.map((e) => ({
+        category_id: e.categoryId,
+        task_id: e.taskId ?? null,
+        memo: e.memo?.trim() || null,
+      }));
   const { data, error } = await getSupabaseBrowserClient().rpc(
     "upsert_work_log",
     {
@@ -216,26 +269,23 @@ async function callUpsertWorkLog(input: {
 export interface UpsertLogInput {
   /** "YYYY-MM-DDTHH:mm:00" (사용자 시간대 벽시계) */
   loggedAt: string;
-  categoryId: string;
-  memo?: string | null;
-  taskId?: string | null;
+  /** 슬롯의 항목 전체(1개 이상) — 배열 순서가 표시 순서다 */
+  entries: WorkLogEntryInput[];
 }
 
-/** 단일 슬롯 기록 upsert (F-LOG-02) — 보관 카테고리·FK 위반은 RPC·DB가 강제한다 */
+/** 단일 슬롯 기록 upsert (F-LOG-02·04) — 보관 카테고리·항목 상한은 RPC·DB가 강제한다 */
 export async function upsertWorkLog(input: UpsertLogInput): Promise<WorkLog> {
   await requireUserId();
   const tz = currentTimezone();
   assertSlotBoundary(input.loggedAt);
-  assertMemo(input.memo);
+  assertEntries(input.entries);
 
   const snapshot = beginOptimisticLogs([
     {
       type: "upsert",
       log: optimisticLog({
         loggedAt: input.loggedAt,
-        categoryId: input.categoryId,
-        memo: input.memo,
-        taskId: input.taskId,
+        entries: input.entries,
         skipped: false,
       }),
     },
@@ -245,21 +295,17 @@ export async function upsertWorkLog(input: UpsertLogInput): Promise<WorkLog> {
       loggedAt: input.loggedAt,
       tz,
       skipped: false,
-      categoryId: input.categoryId,
-      memo: input.memo,
-      taskId: input.taskId,
+      entries: input.entries,
     });
     await invalidateAll();
     // RPC 반환은 슬롯 id뿐이라 행 매퍼(dbToWorkLog)를 쓸 수 없다. 방금 보낸 입력이 곧
-    // 저장된 값이므로(엔트리 1개 원자 교체) 그것으로 도메인 객체를 조립한다 —
-    // 서버 정본은 뒤따르는 invalidateAll 재조회가 가져온다.
+    // 저장된 값이므로(항목 배열 원자 교체) 그것으로 도메인 객체를 조립한다 —
+    // 서버 정본(항목 id 포함)은 뒤따르는 invalidateAll 재조회가 가져온다.
     return {
       id,
       loggedAt: input.loggedAt,
-      categoryId: input.categoryId,
-      memo: input.memo?.trim() || null,
-      taskId: input.taskId ?? null,
       skipped: false,
+      entries: optimisticEntries(input.entries),
     };
   } catch (e) {
     rollbackLogs(snapshot);
@@ -268,7 +314,7 @@ export async function upsertWorkLog(input: UpsertLogInput): Promise<WorkLog> {
 }
 
 /**
- * 연속 구간 일괄 입력 (F-LOG-03).
+ * 연속 구간 일괄 입력 (F-LOG-03) — 같은 항목 배열을 구간의 모든 슬롯에 넣는다.
  *
  * **슬롯당 RPC 1회다** — upsert_work_log는 슬롯 하나를 대상으로 하고 다중 슬롯을 받는 RPC가
  * 없다(db_migration의 앱 RPC 14종 전수 확인). 따라서 구간 입력은 더 이상 한 트랜잭션이
@@ -277,26 +323,17 @@ export async function upsertWorkLog(input: UpsertLogInput): Promise<WorkLog> {
  */
 export async function upsertWorkLogRange(input: {
   loggedAts: string[];
-  categoryId: string;
-  memo?: string | null;
-  taskId?: string | null;
+  entries: WorkLogEntryInput[];
 }): Promise<void> {
   await requireUserId();
   const tz = currentTimezone();
   input.loggedAts.forEach(assertSlotBoundary);
-  assertMemo(input.memo);
-  const memo = input.memo?.trim() || null;
+  assertEntries(input.entries);
 
   const snapshot = beginOptimisticLogs(
     input.loggedAts.map((loggedAt) => ({
       type: "upsert" as const,
-      log: optimisticLog({
-        loggedAt,
-        categoryId: input.categoryId,
-        memo,
-        taskId: input.taskId,
-        skipped: false,
-      }),
+      log: optimisticLog({ loggedAt, entries: input.entries, skipped: false }),
     })),
   );
   try {
@@ -306,9 +343,7 @@ export async function upsertWorkLogRange(input: {
           loggedAt,
           tz,
           skipped: false,
-          categoryId: input.categoryId,
-          memo,
-          taskId: input.taskId,
+          entries: input.entries,
         }),
       ),
     );
@@ -361,10 +396,10 @@ export async function skipSlot(loggedAt: string): Promise<void> {
   assertSlotBoundary(loggedAt);
 
   const snapshot = beginOptimisticLogs([
-    { type: "upsert", log: optimisticLog({ loggedAt, categoryId: null, skipped: true }) },
+    { type: "upsert", log: optimisticLog({ loggedAt, entries: [], skipped: true }) },
   ]);
   try {
-    await callUpsertWorkLog({ loggedAt, tz, skipped: true });
+    await callUpsertWorkLog({ loggedAt, tz, skipped: true, entries: [] });
     await invalidateAll();
   } catch (e) {
     rollbackLogs(snapshot);

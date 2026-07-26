@@ -697,8 +697,11 @@ function TaskDetailBody({
                   <>
                     <ul className="task-detail__logs">
                       {pagedLogs.items.map((log) => {
-                        const category = log.categoryId
-                          ? categoryById.get(log.categoryId)
+                        // useTaskLogs가 이 태스크 항목만 !inner 임베드하므로 entries[0]이
+                        // 곧 이 태스크의 항목이다(같은 슬롯의 다른 동시 진행 항목은 안 온다)
+                        const entry = log.entries[0];
+                        const category = entry?.categoryId
+                          ? categoryById.get(entry.categoryId)
                           : undefined;
                         return (
                           <li key={log.id} className="task-detail__log">
@@ -709,9 +712,9 @@ function TaskDetailBody({
                               color={category?.color ?? "#78909C"}
                               name={category?.name ?? "미분류"}
                             />
-                            {log.memo ? (
+                            {entry?.memo ? (
                               <span className="task-detail__log-memo">
-                                {log.memo}
+                                {entry.memo}
                               </span>
                             ) : (
                               <span className="task-detail__log-memo task-detail__log-memo--empty">
@@ -741,6 +744,7 @@ function TaskDetailBody({
               currentUserId={profile?.id ?? null}
               isLeader={canManage}
               nameByUserId={nameByUserId}
+              onOpenTask={onOpenTask}
             />
           )}
 

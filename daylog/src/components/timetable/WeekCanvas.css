@@ -572,6 +572,25 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 동시 진행 수 뱃지 — 단일(30분) 카드용. 대표 항목 외 항목 수를 알린다 */
+.tcb-more {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 15px;
+}
+
+/* 동시 진행 표기 — 확장 카드 하단 카테고리 태그 줄에 붙는다 */
+.tcb-cat__more {
+  flex: none;
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
 /* ── 범위 선택 미리보기 ─────────────────────────────── */
 
 .tc-sel {

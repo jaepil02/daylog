@@ -518,6 +518,13 @@
   font-weight: 600;
 }
 
+/* 동시 진행 항목 구분 — 두 번째 항목부터 얇은 구분선으로 나눈다 */
+.wh-tip__entry + .wh-tip__entry {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+}
+
 .wh-tip__cat .m3-cat-dot__name {
   color: inherit;
   font-weight: 600;

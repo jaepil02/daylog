@@ -1,7 +1,8 @@
 // 타임테이블 렌더 모델 — 슬롯 목록 + 일자 기록을 셀 단위로 변환한다.
-// 연속 블록 병합(F-LOG-10): 인접 슬롯이 동일 categoryId+memo+taskId면 하나의 블록.
+// 연속 블록 병합(F-LOG-10): 인접 슬롯의 **항목 배열 전체**(카테고리+메모+태스크, 순서 포함)가
+// 같으면 하나의 블록이다 — 다중 항목 슬롯도 같은 조합이 이어지면 병합된다.
 
-import type { WorkLog } from "@/lib/types";
+import type { WorkLog, WorkLogEntry } from "@/lib/types";
 
 export type DayCell =
   | { kind: "empty"; hm: string; row: number }
@@ -22,12 +23,24 @@ export function mapLogsByHm(logs: WorkLog[]): Map<string, WorkLog> {
   return map;
 }
 
-function sameContent(a: WorkLog, b: WorkLog): boolean {
+function sameEntry(a: WorkLogEntry, b: WorkLogEntry): boolean {
   return (
     a.categoryId === b.categoryId &&
     (a.memo ?? "") === (b.memo ?? "") &&
     (a.taskId ?? null) === (b.taskId ?? null)
   );
+}
+
+function sameContent(a: WorkLog, b: WorkLog): boolean {
+  return (
+    a.entries.length === b.entries.length &&
+    a.entries.every((e, i) => sameEntry(e, b.entries[i]))
+  );
+}
+
+/** 기록된 슬롯 판정 — 건너뜀이 아니고 항목이 1개 이상 */
+export function isRecorded(log: WorkLog): boolean {
+  return !log.skipped && log.entries.length > 0;
 }
 
 /**
@@ -48,7 +61,7 @@ export function buildDayCells(
       i += 1;
       continue;
     }
-    if (log.skipped || !log.categoryId) {
+    if (!isRecorded(log)) {
       cells.push({ kind: "skipped", hm, row: i + 1, log });
       i += 1;
       continue;
@@ -57,7 +70,7 @@ export function buildDayCells(
     let j = i + 1;
     while (j < slots.length) {
       const next = byHm.get(slots[j]);
-      if (!next || next.skipped || !next.categoryId) break;
+      if (!next || !isRecorded(next)) break;
       if (!sameContent(log, next)) break;
       hms.push(slots[j]);
       j += 1;
@@ -75,7 +88,7 @@ export function findPrevRecorded(
 ): WorkLog | null {
   let best: WorkLog | null = null;
   for (const log of logs) {
-    if (log.skipped || !log.categoryId) continue;
+    if (!isRecorded(log)) continue;
     if (log.loggedAt >= beforeIso) continue;
     if (!best || log.loggedAt > best.loggedAt) best = log;
   }
