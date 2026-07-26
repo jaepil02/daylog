@@ -120,6 +120,33 @@ export async function verifyInviteToken(
   } = await supabase.auth.getUser();
   if (user) return;
 
+  // implicit 플로우 폴백 — GoTrue /verify가 토큰을 쿼리가 아니라 **URL 해시**
+  // (#access_token=…&refresh_token=…)로 실어 보내는 경우(2026-07-27 프로덕션 실측).
+  // detectSessionInUrl은 클라이언트 생성 시 1회만 돌므로, 로그인 화면을 경유해 라우트가
+  // 바뀐 뒤 남은 해시는 여기서 직접 세션으로 소비한다.
+  if (
+    typeof window !== "undefined" &&
+    window.location.hash.includes("access_token=")
+  ) {
+    const p = new URLSearchParams(window.location.hash.slice(1));
+    const accessToken = p.get("access_token");
+    const refreshToken = p.get("refresh_token");
+    if (accessToken && refreshToken) {
+      const { error } = await supabase.auth.setSession({
+        access_token: accessToken,
+        refresh_token: refreshToken,
+      });
+      // 성공·실패와 무관하게 토큰을 URL에 남기지 않는다(북마크·히스토리 잔존 방지)
+      window.history.replaceState(
+        null,
+        "",
+        window.location.pathname + window.location.search,
+      );
+      if (!error) return;
+      throw new ApiError("auth.invalid_credentials", 401, INVITE_LINK_INVALID);
+    }
+  }
+
   if (params.tokenHash) {
     const { error } = await supabase.auth.verifyOtp({
       token_hash: params.tokenHash,

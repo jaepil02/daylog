@@ -48,9 +48,14 @@ export function useAuthGuard(
       let target: string | null = null;
       if (kind === "guest") {
         if (user) {
+          // 미온보딩 세션이 **로그인 화면에서** 발견되는 경로는 사실상 하나다 — 초대·복구
+          // 링크의 해시 토큰을 클라이언트가 세션으로 소비한 직후다(서버 세션이 있었다면
+          // proxy가 렌더 전에 /onboarding으로 보냈다). 이때 /onboarding으로 보내면
+          // **비밀번호 설정을 건너뛰게 되므로** 초대 수락 화면으로 보낸다(2026-07-27).
+          // 이미 비밀번호가 있는 사용자여도 /invite는 세션 확인 후 안전하게 진행된다.
           target = onboarded
             ? (safeInternalPath(redirectTo) ?? "/dashboard")
-            : "/onboarding";
+            : "/invite";
         }
       } else if (!user) {
         target = "/login";

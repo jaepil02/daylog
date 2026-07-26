@@ -32,8 +32,15 @@ const PUBLIC_PATHS = new Set([
  * 복구 링크는 클릭 시점에 세션을 만든 뒤 새 비밀번호를 받는다 — 인증됐다는 이유로
  * /dashboard로 되돌리면 재설정 화면에 도달할 수 없어 F-AUTH-05가 성립하지 않는다.
  * /forgot-password도 인증·미인증 모두 허용한다(AUTH-FORGOT 접근권한 명세).
+ * /invite도 같다 — 초대 링크 토큰이 세션을 먼저 만든 뒤 비밀번호를 설정하는 화면이라,
+ * 미온보딩 세션을 /onboarding으로 튕기면 비밀번호 설정을 건너뛴다(2026-07-27).
+ * 온보딩 완료자의 /invite 진입은 화면 스스로 /dashboard로 되돌린다(InviteAccept).
  */
-const AUTHED_PUBLIC_PATHS = new Set(["/reset-password", "/forgot-password"]);
+const AUTHED_PUBLIC_PATHS = new Set([
+  "/reset-password",
+  "/forgot-password",
+  "/invite",
+]);
 /** 제거된 경로 — 랜딩·회원가입. 진입 시 인증 상태에 따라 리다이렉트로 흡수(404 방지) */
 const REMOVED_PATHS = new Set(["/", "/signup"]);
 

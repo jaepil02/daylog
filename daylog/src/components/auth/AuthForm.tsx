@@ -5,7 +5,7 @@
 // 로그인 성공: onboarded ? (redirectTo | /dashboard) : /onboarding.
 // 실패는 서버 단일 문구(auth.invalid_credentials) 그대로 노출한다(이메일 열거 방지).
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { login } from "@/lib/data/mutations/auth";
@@ -32,6 +32,26 @@ export function AuthForm({ redirectTo }: AuthFormProps) {
   const toast = useToast();
   const { ready } = useAuthGuard("guest", redirectTo);
   const safeRedirect = safeInternalPath(redirectTo);
+
+  // Supabase 메일 링크의 implicit 폴백 복구 — redirect_to가 Auth 허용 목록에 없으면
+  // GoTrue가 토큰·오류를 **URL 해시**에 실어 Site URL로 보내고, 서버 리다이렉트가 해시를
+  // 끌고 로그인까지 온다(2026-07-27 프로덕션 실측). 해시는 서버(proxy)가 볼 수 없으므로
+  // 여기(클라이언트)가 마지막 안전망이다 — 전용 화면으로 해시를 보존해 넘긴다.
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (hash.length < 2) return;
+    const p = new URLSearchParams(hash.slice(1));
+    if (
+      !p.has("access_token") &&
+      !p.has("token_hash") &&
+      !p.has("error") &&
+      !p.has("error_code")
+    ) {
+      return;
+    }
+    const dest = p.get("type") === "recovery" ? "/reset-password" : "/invite";
+    router.replace(dest + hash);
+  }, [router]);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
