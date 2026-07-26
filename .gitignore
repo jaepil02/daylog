@@ -1,3 +1,4 @@
 reference/
 .omc/
 .DS_Store
+.playwright-mcp/
