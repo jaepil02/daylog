@@ -31,7 +31,7 @@
 | 3 | 변이 | acceptInvite — 초대 수락·비밀번호 설정 | 유효 초대 링크 보유자 | F-AUTH-07 |
 | 4 | 변이 | requestPasswordReset — 재설정 메일 요청 | 비인증·전 역할 | F-AUTH-05 |
 | 5 | 변이 | setNewPassword — 재설정 링크로 비밀번호 설정 | 유효 재설정 링크 보유자 | F-AUTH-05 |
-| 6 | **RPC** | **complete_onboarding**(p_display_name, p_timezone, p_work_start, p_work_end) | 본인 | F-ONB-01·02·04 |
+| 6 | **RPC** | **complete_onboarding**(p_display_name, p_timezone, p_work_start, p_work_end, **p_disclosure_ack**) | 본인 | F-ONB-01·02·04 |
 | 7 | 조회 | useProfile — 본인 프로필 조회 | 본인 | F-AUTH-12 · F-ONB-02 |
 | 8 | 조회(파생) | 세션·온보딩 게이트 판정 | 전 역할 | F-AUTH-03 · F-ONB-02 |
 | 9 | 조회(파생) | RLS 소유자 격리 계약 | 전 역할 | F-AUTH-04 |
@@ -107,7 +107,8 @@ complete_onboarding(
   p_display_name text,
   p_timezone     text,
   p_work_start   time,
-  p_work_end     time
+  p_work_end     time,
+  p_disclosure_ack boolean   -- DEFAULT를 두지 않는다: 생략이 곧 우회가 되지 않게 한다
 ) RETURNS void
 ```
 
@@ -117,8 +118,8 @@ complete_onboarding(
 | 권한 | 본인 고정 — 대상 지정 인자가 없다 |
 | 처리 | profiles(표시명·시간대·개인 기본 근무시간·onboarded_at·disclosure_ack_at) · notification_settings · mail_settings를 **한 트랜잭션으로 upsert**한다 |
 | 출력 | void. 성공 후 프로필 캐시를 무효화하고 /dashboard로 보낸다 |
-| 멱등 | 재호출해도 상태가 깨지지 않는다. 이미 완료된 계정의 재요청은 onb.already_completed(409)로 거부한다 |
-| 실패 | onb.disclosure_required(403) — 열람 범위 고지 미확인 · common.validation_failed(400) — 표시명 길이·근무시간 역전 · onb.seed_failed(500) — 부분 실패 시 전량 롤백 |
+| 멱등 | 재호출해도 상태가 깨지지 않는다 — onboarded_at·disclosure_ack_at은 최초값을 보존하고 나머지는 갱신한다. **이미 완료된 계정의 재요청도 거부하지 않는다**: 거부하면 같은 절이 규정한 "시드가 유실된 계정에서도 초기 확인이 성립한다"는 복구 경로가 닫히고, 정상 경로에서는 라우트 가드가 완료자를 /onboarding에서 이미 되돌리므로 409를 표시할 화면이 없다. onb.already_completed는 이 표면에서 쓰지 않는다 |
+| 실패 | onb.disclosure_required(403) — p_disclosure_ack이 true가 아닌 완료 요청(NULL 포함). **어떤 쓰기보다 먼저 판정**해 거부된 요청이 profiles를 건드리지 않게 한다 · common.validation_failed(400) — 표시명 길이·근무시간 역전 · onb.seed_failed(500) — 부분 실패 시 전량 롤백 |
 | 낙관적 갱신 | 적용하지 않는다 |
 
 - **세 테이블을 한 RPC로 묶는 이유**: 브라우저 클라이언트의 연속 write는 각각 개별 트랜잭션이라 두 번째에서 실패하면 표시명만 저장되고 알림 설정이 없는 계정이 남는다. 그 상태에서는 효율 분모의 제외 시간대 입력이 비어 기록률이 잘못 나온다.
@@ -172,7 +173,7 @@ complete_onboarding(
 | auth.onboarding_required | 403 | 초기 확인 미완료 상태의 보호 자원 접근 |
 | auth.account_deactivated | 403 | 비활성 계정의 인증 이후 표면 접근 |
 | auth.reset_link_invalid | 400 | 만료·사용 완료된 초대·재설정 링크 |
-| onb.already_completed | 409 | 이미 완료된 초기 확인의 재완료 요청 |
+| onb.already_completed | 409 | **발생하지 않는다** — 재완료를 거부하지 않는다(§6 멱등). 등재만 유지한다 |
 | onb.disclosure_required | 403 | 열람 범위 고지 미확인 상태의 완료 시도 |
 | onb.seed_failed | 500 | 초기 확인 원자 처리의 부분 실패 — 전량 롤백 후 반환 |
 | common.validation_failed | 400 | 표시명 길이·근무시간 역전·비밀번호 정책 미달 |

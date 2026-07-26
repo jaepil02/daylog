@@ -101,7 +101,7 @@ RLS가 표현하지 못하는 컬럼 권한은 트리거가 강제한다. 판정
 
 - **RLS 비활성 상태로 개발하지 않는다.** 나중에 켜면 그 시점에 대규모 수정이 발생하고, 그때까지 만든 화면·쿼리가 정책 없는 접근을 전제하게 된다.
 - 마이그레이션은 **헬퍼(0200) → 정책·활성화(0210) → 트리거 함수(0300) → 트리거(0310)** 를 **단일 배치로 연속 적용**하고 중간에 애플리케이션 트래픽을 받지 않는다 — 0210이 tasks 팀 확장을 열지만 컬럼 가드는 0310이 처음 세우므로, 사이에 간격을 두면 **리더 전용 6컬럼**이 무방비인 창이 생긴다.
-- 적용 후 검수 기준: RLS 미활성 테이블 0개 · **정책 총수 62개** · work_logs·work_log_entries의 정책이 소유자 4개씩이고 헬퍼 호출이 하나도 없을 것 · security definer 함수 **16종** · private 스키마의 anon 권한 0 · calc_efficiency_core의 authenticated execute 권한 0 · public.calc_efficiency의 인자 2개 · **tasks_insert 정책 표현식에 본인 분기가 남아 있지 않을 것** · **tasks_insert 정책 표현식에 "타인 배정 시 team_id 필수" 조건이 있을 것**(개인 태스크는 user_id = auth.uid()일 때만 통과) · **tasks_column_guard 본문의 잠금 컬럼이 6종일 것**(start_date · due_date 포함) · task_comments·task_attachments의 UPDATE 정책 0개.
+- 적용 후 검수 기준: RLS 미활성 테이블 0개 · **정책 총수 62개** · work_logs·work_log_entries의 정책이 소유자 4개씩이고 헬퍼 호출이 하나도 없을 것 · security definer 함수 **17종** · private 스키마의 anon 권한 0 · calc_efficiency_core의 authenticated execute 권한 0 · **public.calc_efficiency가 definer이고 인자 2개이며 authenticated 호출이 42501 없이 성립** · **tasks_insert 정책 표현식에 본인 분기가 남아 있지 않을 것** · **tasks_insert 정책 표현식에 "타인 배정 시 team_id 필수" 조건이 있을 것**(개인 태스크는 user_id = auth.uid()일 때만 통과) · **tasks_column_guard 본문의 잠금 컬럼이 6종일 것**(start_date · due_date 포함) · task_comments·task_attachments의 UPDATE 정책 0개.
 
 ---
 

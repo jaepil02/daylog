@@ -6,6 +6,7 @@
 > **개정일**: 2026-07-26 — 결정0726 반영. 테이블 22개 · RLS 정책 62개 · 마이그레이션 27개 · Storage 버킷 2종 · set_updated_at 12/10으로 갱신
 > **개정일**: 2026-07-26 — 배분 분 폐기. 단위 규약을 점유 분·투입 분 2축 + 동시 진행 밀도로 바꾸고, 효율 가중치를 6축 15/15/22/18/18/12로, 슬롯 항목 상한 기본값을 6으로 갱신(D-17)
 > **개정일**: 2026-07-26 — 지표 입력 자기 조작 차단. 컬럼 가드 잠금 컬럼을 4 → **6**(+ start_date · due_date)으로, tasks_insert에 타인 배정 시 team_id 필수 조건을 더하고 에러 코드를 **72종**으로 갱신(D-18). **테이블 22 · 정책 62 · 마이그레이션 27 · 트리거 함수 12 · definer 16 · enum 10 · 앱 RPC 14는 전부 그대로다**
+> **개정일**: 2026-07-26 — 실행 의미론 충돌 2건 해소(D-19). **security definer를 16 → 17종**으로 갱신한다(public.calc_efficiency 래퍼가 invoker → definer). PROMOTED_FROM_ISSUE 기록 주체를 RPC → task_activity_log 트리거로 옮긴다. 전사 카테고리 시드 기본 세트를 4 → **5종**(기념일 추가)으로 넓힌다. **테이블 22 · 정책 62 · 마이그레이션 27 · 트리거 함수 12 · enum 10 · 앱 RPC 14는 그대로다**
 
 본 폴더는 DayLog의 데이터베이스 설계 정본이다. **PostgreSQL 17**(Supabase 프로비저닝 기준) 위에 **22개 업무 테이블**(+ Supabase Auth가 관리하는 auth.users)을 두고, 컬럼 명세·제약·RLS 정책·함수·트리거·마이그레이션을 도메인별로 나눠 담는다. 구현 착수 전 설계이므로 전 문서를 설계 시제로 쓴다.
 
@@ -29,14 +30,14 @@
 
 | 구분 | 종수 | 목록 |
 |------|:----:|------|
-| 집계 함수(security invoker) | **6종** | calc_efficiency(본인 전용 래퍼) · stats_category_minutes · stats_task_minutes · week_grid · dashboard_today · wbs_tree |
+| 집계 함수 | **6종** | **calc_efficiency(본인 전용 래퍼 — definer)** · stats_category_minutes · stats_task_minutes · week_grid · dashboard_today · wbs_tree(이상 5종 invoker) |
 | **산출 코어(security definer)** | **1종** | **calc_efficiency_core** — 효율 6축 산식의 유일한 정의처 |
 | 팀 집계(security definer · 메모 미유출 · 감사 기록) | **4종** | team_overview · member_summary · **member_task_entries** · my_access_history |
 | private 헬퍼(security definer) | **5종** | led_team_ids · my_team_ids · is_admin · is_my_member · shares_team |
 | 트리거 함수 | **12종** | set_updated_at · sync_completed_at · auto_start_task · tasks_hierarchy_guard · tasks_column_guard · task_issues_guard · profiles_admin_guard · profiles_last_admin_guard · work_log_entries_limit_guard · timesheets_supersede_guard · team_members_cleanup · task_activity_log |
 | 앱 RPC(security invoker 원칙) | **14종** | complete_onboarding · upsert_work_log · copy_previous_slot · move_task · set_task_dates · add_subtask · reassign_task · promote_issue_to_task · set_leave · delete_leave · set_daily_schedule · claim_ai_usage · claim_mail_send · create_timesheet |
 
-**security definer 전수는 16종으로 한정한다** — private 헬퍼 5종 · 산출 코어 1종 · 팀 집계 4종 · 트리거 함수 5종(tasks_hierarchy_guard · profiles_admin_guard · profiles_last_admin_guard · team_members_cleanup · task_activity_log) · 앱 RPC 1종(reassign_task)이다. 그 밖의 함수·트리거는 전부 invoker이며, 컬럼 가드는 OLD·NEW 튜플만 비교하므로 definer로 둘 근거가 없다. 판정 기준은 "invoker면 판정이 틀리는가" 하나다.
+**security definer 전수는 17종으로 한정한다** — private 헬퍼 5종 · 산출 코어 1종 · **본인 조회 래퍼 1종(calc_efficiency)** · 팀 집계 4종 · 트리거 함수 5종(tasks_hierarchy_guard · profiles_admin_guard · profiles_last_admin_guard · team_members_cleanup · task_activity_log) · 앱 RPC 1종(reassign_task)이다. 그 밖의 함수·트리거는 전부 invoker이며, 컬럼 가드는 OLD·NEW 튜플만 비교하므로 definer로 둘 근거가 없다. 판정 기준은 "invoker면 판정이 틀리는가" 하나다 — **래퍼는 그 기준이 아니라 "invoker면 실행 자체가 불가능한가"로 등재된 예외이며**(코어 execute가 revoke돼 있다), 대상 지정 인자가 없어 권한이 넓어져도 타인을 고를 수 없다(D-19).
 
 **타인 효율 집계는 함수 시그니처로 강제된다**: public.calc_efficiency에는 대상 지정 인자가 없어(본인 전용) 세션에서 타인을 지정할 방법이 없고, 팀원 효율은 검증·감사를 진 팀 집계 definer 2종만 반환한다. 화면 계약이 아니라 스키마가 강제하는 구조다([09_functions_triggers.md](./09_functions_triggers.md)).
 
@@ -116,7 +117,7 @@ NULL 열 표기: **N** = 필수(NOT NULL), **Y** = 선택(nullable). 키 표기:
 | enum | **10종** (정본 [07_constraints_integrity.md](./07_constraints_integrity.md)) |
 | RLS 정책 | **62개** — 정본은 [08_rls_policies.md](./08_rls_policies.md)의 정책 수 요약표다(SELECT 22 · INSERT 17 · UPDATE 15 · DELETE 8). 마이그레이션 검수 기준을 겸한다 |
 | 트리거 함수 | **12종** — 그중 definer는 5종이다. 정본은 [09_functions_triggers.md](./09_functions_triggers.md) |
-| security definer | **16종** — private 헬퍼 5 · 산출 코어 1 · 팀 집계 4 · 트리거 5 · 앱 RPC 1. 정본은 [09_functions_triggers.md](./09_functions_triggers.md) |
+| security definer | **17종** — private 헬퍼 5 · 산출 코어 1 · **본인 조회 래퍼 1** · 팀 집계 4 · 트리거 5 · 앱 RPC 1. 정본은 [09_functions_triggers.md](./09_functions_triggers.md) |
 | 마이그레이션 | **27개 파일** — 기반 2 · 테이블 11 · 인덱스 1 · RLS 2 · 트리거 2 · 함수 3 · RPC 4 · 시드 2. 정본은 [10_migrations_seed.md](./10_migrations_seed.md) |
 | Storage 버킷 | **2종**(avatars · task-files) |
 | 에러 코드 | **72종 · 13도메인** (정본 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md)). 본 폴더는 그 부분집합을 인용한다 |

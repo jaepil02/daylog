@@ -90,7 +90,7 @@
 | 코드 | HTTP | 발생 맥락 |
 |------|:----:|-----------|
 | onb.disclosure_required | 403 | 열람 범위 고지를 확인하지 않은 상태의 온보딩 완료 시도(F-ONB-04) |
-| onb.already_completed | 409 | 이미 완료된 온보딩의 재완료 요청(F-ONB-02) |
+| onb.already_completed | 409 | ~~이미 완료된 온보딩의 재완료 요청(F-ONB-02)~~ — **어떤 표면도 발생시키지 않는다**(complete_onboarding 멱등). 등재만 유지하고 화면 분기·테스트 대상으로 삼지 않는다 |
 | onb.seed_failed | 500 | 발급 시 원자 시드의 부분 실패 — 전량 롤백 후 반환한다(F-ONB-03) |
 
 ### log — 업무 기록 (8종)

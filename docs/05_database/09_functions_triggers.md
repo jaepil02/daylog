@@ -6,8 +6,9 @@
 > **개정일**: 2026-07-26 — 결정0726 반영. task_issues_guard 허용 컬럼에 resolution 추가, tasks_column_guard의 INSERT 분기 재서술. **트리거 함수는 12종 · security definer는 16종 그대로다**
 > **개정일**: 2026-07-26 — tasks_column_guard의 잠금 컬럼을 4 → **6**(+ start_date · due_date)으로 넓히고 set_task_dates가 가드를 그대로 통과함을 명시(D-18). **트리거 함수 12종 · security definer 16종 · 앱 RPC 14종은 전부 그대로다** — 기존 가드 본문의 컬럼 목록만 넓힌다
 > **개정일**: 2026-07-26 — 효율 산식 v3 → **v4**. 배분 분 폐기(동시 진행 전환)에 따라 focus_rate를 슬롯 균등 평균으로, 실투입을 투입 분 합으로 바꾸고 **공수 소화율(throughput_rate)을 6번째 성분으로 신설**해 가중을 15/15/22/18/18/12로 재배분했다. **함수 종수·security 속성은 전부 그대로다**(D-17)
+> **개정일**: 2026-07-26 — **실행 의미론 충돌 2건 해소**(D-19). ① public.calc_efficiency를 invoker → **definer**로 바꾼다 — invoker 본문은 호출자 권한으로 실행되므로 execute가 revoke된 코어를 부를 수 없어 호출이 42501로 실패했다. security definer 전수가 16 → **17종**이 된다. ② PROMOTED_FROM_ISSUE 기록 주체를 promote_issue_to_task RPC → **task_activity_log 트리거**로 옮긴다 — RPC가 invoker라 세션 INSERT 정책이 없는 task_activities에 직접 쓸 수 없었다. **트리거 함수 12종 · 앱 RPC 14종 · 정책 62개는 그대로다**
 
-**집계는 DB에서 수행한다.** 효율 6축 산식의 유일한 정의처는 **private.calc_efficiency_core**(security definer)이며, 본인 조회는 invoker 래퍼 public.calc_efficiency가, 타인 조회는 팀 집계 definer 함수 2종이 코어를 호출한다. 여기에 역할 판정을 위한 private 헬퍼, 상태 자동화·컬럼 가드 트리거, 원자 연산 RPC가 더해진다.
+**집계는 DB에서 수행한다.** 효율 6축 산식의 유일한 정의처는 **private.calc_efficiency_core**(security definer)이며, 본인 조회는 definer 래퍼 public.calc_efficiency가, 타인 조회는 팀 집계 definer 함수 2종이 코어를 호출한다. 여기에 역할 판정을 위한 private 헬퍼, 상태 자동화·컬럼 가드 트리거, 원자 연산 RPC가 더해진다.
 
 **"타인 집계는 definer 경로만"이 화면 계약이 아니라 함수 시그니처로 강제된다** — public.calc_efficiency에 대상 지정 인자가 없으므로 세션에서 타인을 지정할 방법 자체가 없다. D-04를 정책 부재로 표현한 것과 같은 급의 강제력이다.
 
@@ -19,19 +20,22 @@
 
 | 구분 | 종수 | 목록 | security |
 |------|:----:|------|:--------:|
-| 집계 함수 | 6 | calc_efficiency · stats_category_minutes · stats_task_minutes · week_grid · dashboard_today · wbs_tree | invoker |
+| 집계 함수 | 6 | calc_efficiency · stats_category_minutes · stats_task_minutes · week_grid · dashboard_today · wbs_tree | **calc_efficiency만 definer** |
 | **private 산출 코어** | 1 | **calc_efficiency_core** | **definer** |
 | 팀 집계 | 4 | team_overview · member_summary · **member_task_entries** · my_access_history | **definer** |
 | private 헬퍼 | 5 | led_team_ids · my_team_ids · is_admin · is_my_member · shares_team | **definer** |
 | 트리거 함수 | 12 | set_updated_at · sync_completed_at · auto_start_task · tasks_hierarchy_guard · tasks_column_guard · task_issues_guard · profiles_admin_guard · profiles_last_admin_guard · work_log_entries_limit_guard · **timesheets_supersede_guard** · team_members_cleanup · task_activity_log | 5종만 definer |
 | 앱 RPC | 14 | complete_onboarding · upsert_work_log · copy_previous_slot · move_task · set_task_dates · add_subtask · reassign_task · promote_issue_to_task · set_leave · delete_leave · set_daily_schedule · claim_ai_usage · claim_mail_send · create_timesheet | reassign_task만 definer |
 
-**security definer 전수는 16종이다** — private 헬퍼 5 · **산출 코어 1** · 팀 집계 4 · 트리거 5(tasks_hierarchy_guard · profiles_admin_guard · profiles_last_admin_guard · team_members_cleanup · task_activity_log) · RPC 1(reassign_task). 이 표가 security 속성의 정본이다.
+**security definer 전수는 17종이다** — private 헬퍼 5 · **산출 코어 1** · **본인 조회 래퍼 1(calc_efficiency)** · 팀 집계 4 · 트리거 5(tasks_hierarchy_guard · profiles_admin_guard · profiles_last_admin_guard · team_members_cleanup · task_activity_log) · RPC 1(reassign_task). 이 표가 security 속성의 정본이다.
+
+**래퍼가 definer인 것은 편의가 아니라 유일한 성립 형태다**(D-19). 코어의 execute를 authenticated에서 revoke하는 것과 래퍼를 invoker로 두는 것은 **동시에 성립하지 않는다** — invoker 함수의 본문은 호출자 권한(current_user = authenticated)으로 실행되므로 revoke된 코어 호출이 42501로 끊긴다. 코어를 grant하면 세션이 임의 대상 집계를 직접 부를 수 있어 접근 통제가 무너지므로, 남는 선택지는 래퍼를 definer로 두는 것뿐이다. **권한이 넓어져도 대상은 여전히 고를 수 없다** — 래퍼에 대상 지정 인자가 없다는 점이 안전성 근거이며, 그래서 definer 승격이 노출면을 늘리지 않는다.
 
 | definer 대상 | definer가 필요한 이유 |
 |--------------|----------------------|
 | private 헬퍼 5종 | team_members·profiles를 RLS 없이 읽어 **정책 재귀를 끊는다**. 반환이 id 집합·boolean뿐이라 행 내용이 새지 않는다 |
 | **calc_efficiency_core** | 산식이 대상자의 work_logs·work_log_entries를 읽는데 그 행들은 **소유자 본인에게만 열려 있다**(D-04). invoker면 타인 조회가 에러 없이 **0으로 채워진 성분**을 낸다 — 조용히 틀린 값이 나오는 실패 양상이라 화면이 그것을 정상값으로 표시한다 |
+| **calc_efficiency(래퍼)** | 코어의 execute가 authenticated에서 revoke돼 있어 **invoker로는 코어를 호출할 수 없다**(42501). 대상 지정 인자가 없어 definer로 두어도 타인을 지정할 방법이 없으므로 노출면이 늘지 않는다(D-19) |
 | team_overview · member_summary | 위와 같은 이유로 코어를 호출해야 하고, 감사 행 INSERT도 정책 부재 테이블에 써야 한다. 반환 타입에 memo가 없고 감사 행을 남기는 것이 안전성의 근거다 |
 | **member_task_entries** | 코어는 부르지 않지만 **대상 태스크에 연결된 타인 소유 work_log_entries를 직접 읽어야** 하는데 그 행들은 소유자 본인에게만 열려 있다(D-04). invoker면 거부가 아니라 **0행**이 돌아와 "투입 기록이 없는 태스크"로 조용히 오독된다. 감사 행 INSERT도 정책 부재 테이블에 써야 한다. 반환 타입에서 memo를 뺀 것이 안전성의 근거이며 **본인 경로와 memo 하나만 다르다** |
 | my_access_history | 열람자의 표시명을 붙여야 하는데 profiles_select의 shares_team 축에 가려 admin·타 팀 리더가 0행으로 보인다 |
@@ -55,7 +59,7 @@
 
 | 경로 | 함수 | security | 대상 | 감사 |
 |------|------|:--------:|------|:----:|
-| 본인 조회 | **public.calc_efficiency(p_from, p_to)** | invoker 래퍼 | auth.uid() **고정** | — |
+| 본인 조회 | **public.calc_efficiency(p_from, p_to)** | **definer 래퍼** | auth.uid() **고정** | — |
 | 팀원 상세 | **member_summary(p_user_id, p_from, p_to, p_scope)** | definer | 검증된 팀원 | 1행 |
 | 팀 목록 | **team_overview(p_team_id)** | definer | 팀 구성원 전원 | 1인 1행 |
 
@@ -81,6 +85,7 @@ RETURNS TABLE (
   estimate_rate    numeric,          -- 공수 정확도 (가중 18). 모집단 0이면 NULL
   throughput_rate  numeric,          -- 공수 소화율 (가중 12). 모집단 0이면 NULL
   logged_slots     integer,
+  skipped_slots    integer,          -- 분모에서 뺀 건너뜀 슬롯 수(**근무 window 안** 기준). 분모가 왜 줄었는지 드러낸다(R-16)
   total_slots      integer,
   occupied_minutes integer,          -- 점유 분 = logged_slots × 30
   concurrency      numeric           -- 동시 진행 밀도 = Σ항목 수 ÷ logged_slots. 표시 전용(성분 아님)
@@ -114,10 +119,10 @@ $$;
 
 -- 본인 조회 래퍼 — 대상 지정 인자가 없다
 CREATE OR REPLACE FUNCTION public.calc_efficiency(p_from date, p_to date)
-RETURNS TABLE (/* 코어와 동일한 13컬럼 */)
+RETURNS TABLE (/* 코어와 동일한 14컬럼 */)
 LANGUAGE plpgsql
 STABLE
-SECURITY INVOKER          -- 래퍼 자체는 권한을 만들지 않는다
+SECURITY DEFINER          -- 코어 execute revoke를 유지한 채 코어를 부를 수 있는 유일한 형태(D-19)
 SET search_path = ''
 AS $$
 BEGIN
@@ -131,6 +136,7 @@ $$;
 ```
 
 - **래퍼가 대상을 하드코딩한다.** 코어는 definer라 RLS를 우회하므로, 코어를 직접 호출할 수 있는 경로를 세션에 열어 두면 임의 사용자 집계가 노출된다. private 스키마는 authenticated에 usage만 주고 **코어의 execute는 authenticated에서 revoke한다** — 코어를 부를 수 있는 것은 같은 소유자의 래퍼·팀 집계 함수뿐이다. 이것이 헬퍼 5종과 다른 점이며(그쪽은 정책이 직접 호출해야 해서 execute를 grant한다), 반환이 행 집합이라 노출면이 넓기 때문에 권한을 더 좁힌다.
+- **그래서 래퍼는 definer여야 한다**(D-19). "코어 execute revoke"와 "래퍼는 invoker"를 함께 두면 래퍼 본문이 호출자 권한으로 코어를 부르다 42501로 끊긴다 — 두 규정이 동시에 성립하지 않는다. 코어를 grant해 invoker 래퍼를 살리는 방향은 임의 대상 집계를 세션에 여는 것이라 채택할 수 없으므로, 래퍼를 definer로 두고 **대상 지정 인자 부재**를 안전성 근거로 삼는다. definer 승격이 여는 것은 "코어를 부를 권한"뿐이고 "대상을 고를 능력"이 아니다.
 - **권한 판정을 코어에 두지 않는 이유**: 코어에 리더 검증을 넣으면 본인 조회 래퍼에서도 그 검증이 돌아야 하고, 검증 주체가 코어인지 호출자인지가 흐려진다. 접근 통제는 **호출자 셋의 초입 검증**이 전담한다 — 래퍼는 대상을 auth.uid()로 고정하고, 팀 집계 2종은 is_my_member·led_team_ids로 검증한다.
 
 ### 성분·가중치
@@ -332,7 +338,7 @@ GRANT EXECUTE ON FUNCTION private.<fn>(...) TO authenticated;
   - by_category[]: category_id · name · color · minutes · share
   - by_task[]: task_id · title · status · estimated_minutes · actual_minutes
   - **memo 키가 없고 항목 원문을 담는 키도 없다.** 태스크 제목은 담당자가 지은 업무명이라 팀장이 이미 tasks_select로 볼 수 있는 값이고, 기록 메모는 그렇지 않다 — 이 경계가 반환 스키마에 굳어 있다.
-  - **totals는 코어 13컬럼의 성분 6개를 남김없이 싣는다**(D-17). throughput_rate가 빠지면 score가 6축 가중합인데 성분 5개만 노출돼 **팀장이 점수를 분해할 수 없다**. occupied_minutes·concurrency를 함께 싣는 이유는 타임시트 스냅샷이 일자별 점유 분·동시 진행 밀도를 담아야 하는데 확정 경로가 이 함수 하나이기 때문이다([13_timesheets.md](./13_timesheets.md)) — by_day[]의 logged_slots·entry_count로 유도할 수 있더라도 유도식을 소비처에 두면 소비처마다 정의가 갈린다.
+  - **totals는 코어 14컬럼의 성분 6개를 남김없이 싣는다**(D-17). throughput_rate가 빠지면 score가 6축 가중합인데 성분 5개만 노출돼 **팀장이 점수를 분해할 수 없다**. occupied_minutes·concurrency를 함께 싣는 이유는 타임시트 스냅샷이 일자별 점유 분·동시 진행 밀도를 담아야 하는데 확정 경로가 이 함수 하나이기 때문이다([13_timesheets.md](./13_timesheets.md)) — by_day[]의 logged_slots·entry_count로 유도할 수 있더라도 유도식을 소비처에 두면 소비처마다 정의가 갈린다.
 - **이것이 D-04의 구조적 강제 지점이다**: RLS로 행을 열면 memo 컬럼이 따라 열리지만(RLS는 행 단위), 반환 타입에 memo를 넣지 않는 definer 함수만 노출하면 **타입·구조 수준에서 유출 경로가 사라진다**. 이후 누군가 memo를 감추려다 실수할 여지가 없다 — 반환 타입을 바꾸는 것은 함수 시그니처 변경이라 조용히 일어나지 않는다.
 - **반환을 레코드·jsonb 원문으로 확장하면 이 논증이 깨진다.** member_summary가 jsonb를 반환하는 것은 위 5키 구조에 한정되며, 원시 행 배열을 담는 것은 금지한다.
 
@@ -411,7 +417,9 @@ GRANT EXECUTE ON FUNCTION private.<fn>(...) TO authenticated;
   - **이 예외가 필요한 컬럼은 스키마 전체에서 이것 하나뿐이다**: SET NULL 대상이면서 동시에 BEFORE UPDATE 가드가 그 컬럼을 잠그는 조합이 timesheets.created_by에만 있다. tasks.created_by · categories.created_by · task_activities.actor_id · **task_comments.author_id · task_attachments.uploader_id**는 잠그는 가드가 없어 RI 액션이 그대로 통과한다.
 - **auto_start_task가 AFTER인 이유**: work_log_entries 행이 확정된 뒤 tasks를 갱신해야 복합 FK 검사와 순서가 어긋나지 않는다.
 - **work_log_entries_limit_guard가 invoker인 이유**: 읽는 것이 app_settings(전원 읽기)와 대상 슬롯의 work_logs(본인 소유 — 복합 FK가 이미 소유자 일치를 강제하므로 항상 가시)뿐이라 RLS에 가려질 행이 없다.
-- **task_activity_log가 남기는 것**: tasks INSERT → CREATED, status 변경 → STATUS_CHANGED, user_id 변경 → ASSIGNED, due_date → DUE_DATE_CHANGED, estimated_minutes → ESTIMATE_CHANGED, difficulty → DIFFICULTY_CHANGED, task_issues INSERT → ISSUE_REPORTED, OPEN → RESOLVED → ISSUE_RESOLVED. PROMOTED_FROM_ISSUE는 트리거가 아니라 promote_issue_to_task RPC가 직접 기록한다(태스크 생성과 이슈 갱신 둘 다에 걸쳐 있어 어느 한 트리거로 잡히지 않는다).
+- **task_activity_log가 남기는 것**: tasks INSERT → CREATED, status 변경 → STATUS_CHANGED, user_id 변경 → ASSIGNED, due_date → DUE_DATE_CHANGED, estimated_minutes → ESTIMATE_CHANGED, difficulty → DIFFICULTY_CHANGED, task_issues INSERT → ISSUE_REPORTED, OPEN → RESOLVED → ISSUE_RESOLVED, **promoted_task_id NULL → 값 → PROMOTED_FROM_ISSUE**.
+  - **PROMOTED_FROM_ISSUE도 이 트리거가 남긴다**(D-19). 종전 서술은 promote_issue_to_task RPC가 직접 기록하도록 했으나, 그 RPC는 invoker이고 task_activities에는 **사용자 세션 INSERT 정책이 없어**(정책 부재가 곧 설계다) 직접 INSERT가 RLS에 막힌다. 기록 경로를 트리거로 일원화해 "definer 트리거만이 유일한 기록 경로"라는 계약을 유지한다.
+  - 발화 대상 컬럼에 promoted_task_id가 들어가며(0310), 기록되는 task_id는 이슈가 달린 태스크가 아니라 **승격 결과 태스크**다. to_value에 원본 이슈 id를 실어 출처를 되짚게 한다.
   - **제목·설명·정렬 키 변경은 남기지 않는다**: 이력의 목적이 책임 추적이지 전체 감사가 아니며, 정렬 이동까지 남기면 드래그 한 번에 이력이 쌓여 실제 변경이 묻힌다.
   - actor_id는 auth.uid()로 기록하며, NULL(마이그레이션·service role) 경로에서도 이력은 남긴다.
 
@@ -425,7 +433,7 @@ GRANT EXECUTE ON FUNCTION private.<fn>(...) TO authenticated;
 
 | # | 함수 | 시그니처 | security | 역할 | 주요 에러 |
 |---|------|----------|:--------:|------|----------|
-| 1 | **complete_onboarding** | (p_display_name text, p_timezone text, p_work_start time, p_work_end time) RETURNS void | invoker | 최초 로그인 확인 원자 처리 — profiles·notification_settings·mail_settings 생성·갱신 + onboarded_at·disclosure_ack_at 기록 | — (멱등) |
+| 1 | **complete_onboarding** | (p_display_name text, p_timezone text, p_work_start time, p_work_end time, **p_disclosure_ack boolean**) RETURNS void | invoker | 최초 로그인 확인 원자 처리 — profiles·notification_settings·mail_settings 생성·갱신 + onboarded_at·disclosure_ack_at 기록. p_disclosure_ack이 true가 아니면(NULL 포함) 어떤 쓰기보다 먼저 onb.disclosure_required로 거부한다(REQ-ONB-07) | — (멱등) |
 | 2 | **upsert_work_log** | (p_logged_at timestamptz, p_skipped boolean, p_entries jsonb) RETURNS uuid | invoker | **슬롯 + 항목 원자 교체** — 슬롯 upsert 후 항목 전량 교체 | log.invalid_slot 422 · log.entry_limit_exceeded 422 · log.category_archived 422 |
 | 3 | **copy_previous_slot** | (p_logged_at timestamptz) RETURNS uuid | invoker | 직전 슬롯의 항목 구성을 그대로 복제해 이 슬롯에 기록 | common.not_found 404 |
 | 4 | **move_task** | (p_id uuid, p_to_status task_status, p_to_index integer) RETURNS void | invoker | 드래그 이동 — 이웃 sort_key 중간값 1행 갱신 | common.not_found 404 |
@@ -481,10 +489,10 @@ GRANT EXECUTE ON FUNCTION private.<fn>(...) TO authenticated;
 
 ### promote_issue_to_task — 이슈 승격 (미팅 12)
 
-- **처리 순서**: ① 이슈 가시성 확인(invoker RLS로 0행이면 common.not_found 404) ② promoted_task_id가 NOT NULL이면 **team.issue_already_promoted(409)** ③ 이슈의 content 앞부분을 제목(100자 절단)으로, 전문을 설명으로 하는 태스크를 **같은 팀·같은 담당자** 기본값으로 INSERT ④ task_issues.promoted_task_id에 결과 id 기록 ⑤ 새 태스크의 task_activities에 PROMOTED_FROM_ISSUE 행을 기록. 반환은 새 태스크 id다.
+- **처리 순서**: ① 이슈 가시성 확인(invoker RLS로 0행이면 common.not_found 404) ② promoted_task_id가 NOT NULL이면 **team.issue_already_promoted(409)** ③ 이슈의 content 앞부분을 제목(100자 절단)으로, 전문을 설명으로 하는 태스크를 **같은 팀·같은 담당자** 기본값으로 INSERT ④ task_issues.promoted_task_id에 결과 id 기록. 반환은 새 태스크 id다.
 - **이슈를 자동으로 RESOLVED로 바꾸지 않는다**: 태스크가 생겼다는 것과 문제가 해결됐다는 것은 다른 사실이다.
 - 승격 태스크를 지우면 promoted_task_id가 SET NULL로 비워져 **재승격이 다시 가능해진다** — 이력은 남기되 잘못된 승격을 되돌릴 경로를 남긴다.
-- ⑤는 트리거가 아니라 함수가 직접 기록한다. 태스크 INSERT 트리거는 CREATED를 남기므로 같은 태스크에 CREATED와 PROMOTED_FROM_ISSUE 두 행이 생기며, 이것이 의도다(생성 사실과 생성 경위는 다른 정보다).
+- **PROMOTED_FROM_ISSUE 이력은 이 함수가 남기지 않는다**(D-19). ④의 promoted_task_id 갱신이 task_activity_log(definer) 트리거를 발화시켜 기록한다 — 이 RPC는 invoker라 세션 INSERT 정책이 없는 task_activities에 직접 쓸 수 없기 때문이다. 태스크 INSERT 트리거가 남기는 CREATED와 함께 같은 태스크에 두 행이 생기며, 이것이 의도다(생성 사실과 생성 경위는 다른 정보다).
 
 ### set_leave · delete_leave · set_daily_schedule
 

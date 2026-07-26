@@ -125,7 +125,7 @@
 
 | 요구사항ID | 요구사항명 | 설명 | 접근 권한 | 우선순위 |
 |-----------|-----------|------|----------|----------|
-| REQ-ONB-03 | 완료 판정·재진입 차단 | complete_onboarding RPC가 profiles.onboarded_at에 완료 시각을 기록한다. onboarded_at이 NULL인 사용자가 보호 라우트에 접근하면 /onboarding으로 유도하고, 이미 완료한 사용자가 /onboarding에 접근하면 /dashboard로 보낸다. 완료 상태에서의 재완료 요청은 onb.already_completed(409), 미완료 상태의 보호 자원 접근은 auth.onboarding_required(403)로 응답한다. | 본인 | P1 |
+| REQ-ONB-03 | 완료 판정·재진입 차단 | complete_onboarding RPC가 profiles.onboarded_at에 완료 시각을 기록한다. onboarded_at이 NULL인 사용자가 보호 라우트에 접근하면 /onboarding으로 유도하고, 이미 완료한 사용자가 /onboarding에 접근하면 /dashboard로 보낸다. 완료 상태에서의 재완료 요청은 **거부하지 않는다** — RPC가 멱등이며(onboarded_at·disclosure_ack_at은 최초값 보존) 거부하면 시드 유실 계정의 복구 경로가 닫힌다. 완료자가 /onboarding에 접근하는 것은 라우트 가드가 /dashboard로 되돌려 흡수한다. 미완료 상태의 보호 자원 접근은 auth.onboarding_required(403)로 응답한다. | 본인 | P1 |
 
 ---
 
@@ -181,7 +181,7 @@
 | auth.reset_link_invalid | 400 | 만료·사용 완료·변조된 초대·재설정 링크 |
 | auth.onboarding_required | 403 | 최초 확인 미완료 상태의 보호 자원 접근 |
 | onb.disclosure_required | 403 | 열람 범위 고지 미확인 상태의 온보딩 완료 시도 |
-| onb.already_completed | 409 | 이미 완료된 온보딩의 재완료 요청 |
+| onb.already_completed | 409 | **발생하지 않는다** — RPC가 멱등이라 재완료를 거부하지 않는다. 등재만 유지한다 |
 | onb.seed_failed | 500 | 발급 시 원자 시드 부분 실패 — 전량 롤백 후 반환 |
 | team.not_admin | 403 | 관리 경로(발급·비활성화·인수인계)에 비관리자 접근 |
 | team.last_admin_protected | 409 | 마지막 관리자의 권한 해제·비활성화 시도 |

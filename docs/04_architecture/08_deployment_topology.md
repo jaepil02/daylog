@@ -161,7 +161,7 @@ NEXT_PUBLIC_ 접두가 붙은 변수만 클라이언트 번들에 포함된다. 
 
 | # | 항목 | 확인 |
 |:-:|------|------|
-| 1 | 마이그레이션 전량 적용 · 검수 기준 8항 통과 | RLS 미활성 0 · **정책 62** · definer 16 · calc_efficiency 인자 2 등 |
+| 1 | 마이그레이션 전량 적용 · 검수 기준 8항 통과 | RLS 미활성 0 · **정책 62** · definer 17 · calc_efficiency 인자 2 등 |
 | 2 | 조직 시드 성공 | app_settings 1행 · 활성 categories ≥ 1 · profiles.is_admin = true ≥ 1 |
 | 3 | Storage **avatars** 버킷·정책 생성 | SQL 범위 밖이므로 별도 확인 |
 | 4 | Storage **task-files** 버킷 생성 | **public = false**로 생성됐는지 확인 — 공개로 만들면 서명 URL 규약이 무의미해진다 |

@@ -114,7 +114,7 @@
 
 | 코드 | HTTP | 상황 |
 |------|:----:|------|
-| onb.already_completed | 409 | 이미 완료된 온보딩의 재완료 요청(F-ONB-02) |
+| onb.already_completed | 409 | ~~이미 완료된 온보딩의 재완료 요청(F-ONB-02)~~ — **현재 어떤 표면도 발생시키지 않는다.** complete_onboarding은 멱등이라 재호출을 거부하지 않는다([03_auth.md](./03_auth.md) §6 멱등). 코드는 등재만 유지하고 **화면에 이 분기를 만들지 않는다** |
 | onb.disclosure_required | 403 | 열람 범위 고지 미확인 상태의 온보딩 완료 시도(F-ONB-04) |
 | onb.seed_failed | 500 | 발급 시 원자 시드 부분 실패 — 전량 롤백 후 반환(F-ONB-03) |
 

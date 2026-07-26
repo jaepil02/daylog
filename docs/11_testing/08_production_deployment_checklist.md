@@ -49,7 +49,7 @@
 - [ ] **PROD-SCHEMA-01** 마이그레이션 — **26개**가 배포 대상 데이터베이스에 순차 적용돼 있고 미적용분이 0건이다
 - [ ] **PROD-SCHEMA-02** 스키마 — 테이블 **22 + auth.users** · 컬럼 173 · enum **10**
 - [ ] **PROD-SCHEMA-03** RLS — **22개 전량** 활성 · 테이블별 정책 ≥1 · **정책 총수 62**. 정책 표현식에 team_members 직접 서브쿼리가 0건이다
-- [ ] **PROD-SCHEMA-04** 함수 — 집계 invoker 6 · 산출 코어 1 · 팀 집계 definer **4** · private 헬퍼 5 · 트리거 함수 **12** · 앱 RPC 14. **security definer 전수 16종**이며 목록 밖 definer가 0건이다
+- [ ] **PROD-SCHEMA-04** 함수 — 집계 6(그중 calc_efficiency만 definer) · 산출 코어 1 · 팀 집계 definer **4** · private 헬퍼 5 · 트리거 함수 **12** · 앱 RPC 14. **security definer 전수 17종**이며 목록 밖 definer가 0건이다
 - [ ] **PROD-SCHEMA-05** 권한 — **calc_efficiency_core의 authenticated execute 권한 0** · private 스키마의 **anon 권한 0** · public.calc_efficiency **인자 2개**(G-1)
 - [ ] **PROD-SCHEMA-06** 시드 — app_settings 1행 · 전사 공용 카테고리 초기 세트 · **관리자 ≥ 1명**. 관리자가 0명이면 관리 경로가 처음부터 잠긴다
 

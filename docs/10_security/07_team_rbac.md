@@ -88,20 +88,22 @@ definer 헬퍼는 RLS를 적용받지 않고 team_members를 읽는다
 | grant 배제 | anon은 스키마 usage·함수 execute 어느 쪽도 받지 않는다. authenticated만 execute를 받으며, auth.uid()가 NULL이면 빈 집합·false를 반환해 fail-closed다 |
 | **search_path 고정** | 전 definer 함수를 SET search_path = '' 로 선언하고 모든 객체를 스키마 접두로 참조한다 — search_path 하이재킹으로 가짜 team_members를 참조하게 만드는 경로를 없앤다 |
 | 판정 기준 | 판정은 항상 auth.uid() 기준이며, 인자는 "이 대상이 나와 어떤 관계인가"를 되묻는 형태다 — 인자로 받은 사용자를 그대로 소유자로 신뢰하지 않는다 |
-| **목록 한정** | definer 전수를 **16종**으로 고정하고 등재 기준을 **"invoker면 판정이 틀리는가"** 하나로 둔다. 편의를 이유로 넓히지 않는다 |
+| **목록 한정** | definer 전수를 **17종**으로 고정하고 등재 기준을 **"invoker면 판정이 틀리는가"** 로 둔다(예외 1종은 아래 래퍼). 편의를 이유로 넓히지 않는다 |
 
-### definer 전수 16종
+### definer 전수 17종
 
 | 구분 | 종수 | 목록 | definer가 필요한 이유 |
 |------|:----:|------|----------------------|
 | private 헬퍼 | 5 | led_team_ids · my_team_ids · is_admin · is_my_member · shares_team | 정책 재귀를 끊는다. 반환이 id 집합·boolean뿐이다 |
 | **산출 코어** | 1 | calc_efficiency_core | 대상자의 기록이 소유자에게만 열려 있어 invoker면 **0으로 채워진 성분**이 나온다 |
+| **본인 조회 래퍼** | **1** | **calc_efficiency** | 코어 execute가 revoke돼 있어 **invoker면 실행 자체가 불가능하다**(42501). 대상 지정 인자가 없어 노출면은 늘지 않는다(D-19) |
 | 팀 집계 | 4 | team_overview · member_summary · **member_task_entries** · my_access_history | 코어 호출·원시 항목 조회와 감사 INSERT가 정책 부재 테이블을 향한다 |
 | 트리거 | 5 | tasks_hierarchy_guard · profiles_admin_guard · profiles_last_admin_guard · team_members_cleanup · task_activity_log | 각각 가시성 밖 조상 탐색 · 전역 카운트 · 비소속 팀 정리 · 정책 부재 테이블 기록 |
 | RPC | 1 | reassign_task | 팀원 소유 항목의 연결 해제가 본인 전용 쓰기 정책에 막힌다 |
 
 - **컬럼 가드는 전부 invoker**다 — OLD·NEW 튜플만 비교하거나 본인 소유 행만 읽으므로 definer로 둘 근거가 없다.
 - **산출 코어만 grant 계약이 다르다.** 헬퍼 5종은 정책이 직접 호출해야 해서 authenticated에 execute를 grant하지만, 코어는 **행 집합을 반환**해 노출면이 넓으므로 **execute를 revoke**한다. 반환 한정 논증이 성립하지 않는 자리에는 **호출 경로 한정**을 대신 세운다.
+- **래퍼가 유일한 등재 기준 예외다.** 다른 16종은 "invoker면 판정이 틀린다"로 등재됐지만 래퍼는 판정을 하지 않는다 — 코어 revoke와 invoker 래퍼가 **동시에 성립하지 않아서** definer가 된 것이다. 이 예외가 위험하지 않은 근거는 **대상 지정 인자 부재**이며, 인자가 추가되는 순간 근거가 사라지므로 시그니처를 바꾸지 않는다.
 
 ---
 

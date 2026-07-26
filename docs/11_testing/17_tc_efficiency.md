@@ -39,7 +39,7 @@
 
 | TC ID | 유형 | 우선순위 | 선행조건 | 절차 | 기대 UI | 기대 DB / 검증 | 근거 |
 |-------|------|:---:|----------|------|---------|----------------|------|
-| TC-EFF-01-N1 | 정상 | P0 | 손검산 기간 픽스처 | /efficiency 조회 | 점수·등급·**6축 성분** 표시 | 함수 반환의 score·grade·log_rate·focus_rate·plan_rate·due_rate·estimate_rate·**throughput_rate**가 화면 값과 일치. 코어 반환은 **13컬럼**이며 occupied_minutes·concurrency는 표시 전용으로 함께 온다 [DATA-EFF-01] | F-EFF-01·REQ-EFF-01 |
+| TC-EFF-01-N1 | 정상 | P0 | 손검산 기간 픽스처 | /efficiency 조회 | 점수·등급·**6축 성분** 표시 | 함수 반환의 score·grade·log_rate·focus_rate·plan_rate·due_rate·estimate_rate·**throughput_rate**가 화면 값과 일치. 코어 반환은 **14컬럼**이며 skipped_slots·occupied_minutes·concurrency는 표시 전용으로 함께 온다 [DATA-EFF-01] | F-EFF-01·REQ-EFF-01 |
 | TC-EFF-01-N2 | 정상 | P0 | 위와 동일 | 기록 충실도 손검산 | log_rate가 손검산과 일치 | logged_slots ÷ total_slots = 40 ÷ (80 − 5) = **40 ÷ 75 = 0.5333**. 40 ÷ 80으로 계산하면 건너뜀을 분자에서만 뺀 것이라 REQ-QUICK-08 위반이다 | REQ-EFF-01 |
 | TC-EFF-01-N3 | 정상 | P0 | 가중치 4종 카테고리 기록 · 항목 6개 슬롯 포함 | 업무 집중 비중 손검산 | focus_rate가 손검산과 일치 | Σ_슬롯(그 슬롯 항목들의 productivity_weight 평균) ÷ logged_slots — **슬롯 균등 평균**이다. 항목별 투입 분(상수 30)으로 시간 가중 평균을 내면 30이 약분되어 **항목 수 가중**이 되고, 항목 6개 슬롯 하나가 성분을 지배해 자기 채점 여지가 생긴다 | REQ-EFF-01·REQ-GLB-06 |
 | TC-EFF-01-N4 | 정상 | P0 | DONE 6 · 마감 도래 미완료 4 | 계획 이행률 손검산 | plan_rate = 0.6 | 6 ÷ (6 + 4). 분모에 미완료를 포함한다 | REQ-EFF-01 |
@@ -67,7 +67,7 @@
 
 **근거 REQ**: REQ-EFF-04(산식은 PostgreSQL 함수로 구현 · 공개 표면은 security invoker · 클라이언트 원시 데이터 집계 금지 · 성분·가중치·기여 점수·등급을 한 결과로 반환)
 
-> **함수 3계층 구조**: 산식의 유일한 정의처는 **private.calc_efficiency_core(p_user_id, p_from, p_to)**(definer · authenticated execute revoke)이고, 공개 표면은 본인 조회용 **public.calc_efficiency(p_from, p_to)** invoker 래퍼와 타인 조회용 팀 집계 definer 2종(team_overview · member_summary)이다. 래퍼에 **대상 지정 인자가 없는 것**이 이 절의 핵심 검증 대상이다.
+> **함수 3계층 구조**: 산식의 유일한 정의처는 **private.calc_efficiency_core(p_user_id, p_from, p_to)**(definer · authenticated execute revoke)이고, 공개 표면은 본인 조회용 **public.calc_efficiency(p_from, p_to)** definer 래퍼와 타인 조회용 팀 집계 definer 2종(team_overview · member_summary)이다. 래퍼에 **대상 지정 인자가 없는 것**이 이 절의 핵심 검증 대상이다.
 
 | TC ID | 유형 | 우선순위 | 선행조건 | 절차 | 기대 UI | 기대 DB / 검증 | 근거 |
 |-------|------|:---:|----------|------|---------|----------------|------|

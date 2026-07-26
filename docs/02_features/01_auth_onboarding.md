@@ -68,7 +68,7 @@ Supabase Auth 기반 사내 계정 체계다. 자기 회원가입 경로를 두�
 | auth.reset_link_invalid | 400 | 만료·사용 완료된 비밀번호 재설정 링크(F-AUTH-05) |
 | auth.onboarding_required | 403 | 최초 확인 미완료 상태의 보호 자원 접근(F-ONB-02) |
 | onb.disclosure_required | 403 | 열람 범위 고지 미확인 상태의 온보딩 완료 시도(F-ONB-04) |
-| onb.already_completed | 409 | 이미 완료된 온보딩의 재완료 요청(F-ONB-02) |
+| onb.already_completed | 409 | ~~이미 완료된 온보딩의 재완료 요청(F-ONB-02)~~ — **현재 어떤 표면도 발생시키지 않는다**(complete_onboarding 멱등). 등재만 유지하며 화면 분기를 만들지 않는다 |
 | onb.seed_failed | 500 | 발급 시 원자 시드 부분 실패 — 전량 롤백 후 반환(F-ONB-03) |
 | team.not_admin | 403 | 관리 경로(계정 발급·비활성화·인수인계)에 비admin 접근(F-AUTH-06·09·10·12) |
 | team.handover_invalid_target | 422 | 인수자가 부재·비활성·퇴사자 본인(F-AUTH-10) |

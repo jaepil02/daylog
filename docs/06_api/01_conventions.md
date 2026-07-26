@@ -55,7 +55,7 @@
 - **타인 경로를 없애고 화면을 좁히는 것으로 대신하지 않는다.** 타인 경로가 없으면 화면이 두 레이아웃을 조건문으로 만들게 되어 막으려던 조건문이 되돌아온다. 없는 입도를 원시 조회로 채우는 것도 금지다 — 0행이 나오고 화면은 그것을 "기록을 안 한 팀원"으로 그린다.
 - **반환 타입은 memo 컬럼 하나만 다르게 맞춘다.** 그래야 화면이 같은 표 컴포넌트를 쓰고 메모 열의 유무가 데이터에서 결정된다 — 열을 숨기는 로직이 화면에 남지 않는다.
 - 적용 지점: 태스크 상세 투입 내역([06_board_tasks.md](./06_board_tasks.md) #3b·#3c) · 팀원 집계 전반([12_team.md](./12_team.md)).
-- 효율 함수는 3계층이다 — private.calc_efficiency_core(definer · **6축 산식의 유일 정의처**) / public.calc_efficiency(invoker 래퍼 · 본인 전용) / 팀 집계 2종(definer · 코어 호출). 산식을 클라이언트가 다시 구현하지 않는다.
+- 효율 함수는 3계층이다 — private.calc_efficiency_core(definer · **6축 산식의 유일 정의처**) / public.calc_efficiency(definer 래퍼 · 본인 전용) / 팀 집계 2종(definer · 코어 호출). 산식을 클라이언트가 다시 구현하지 않는다.
 
 ---
 
@@ -143,7 +143,7 @@ RLS가 소유자 격리를 DB에서 보장하므로 별도 서버 엔드포인�
 
 ### 집계 함수 10종
 
-**세는 기준은 "세션에서 호출 가능한 함수"다** — private.calc_efficiency_core는 authenticated에서 execute가 revoke돼 세션이 부를 수 없으므로 이 10종에 넣지 않는다. 스키마 축(집계 invoker 6 + 산출 코어 1 + 팀 집계 4 = 11)으로 세는 [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md) · [../04_architecture](../04_architecture/README.md)와 기준이 다를 뿐 대상 함수 집합은 같다.
+**세는 기준은 "세션에서 호출 가능한 함수"다** — private.calc_efficiency_core는 authenticated에서 execute가 revoke돼 세션이 부를 수 없으므로 이 10종에 넣지 않는다. 스키마 축(집계 6 + 산출 코어 1 + 팀 집계 4 = 11)으로 세는 [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md) · [../04_architecture](../04_architecture/README.md)와 기준이 다를 뿐 대상 함수 집합은 같다.
 
 | 구분 | 함수 | security | 대상 | 도메인 문서 |
 |------|------|:--------:|------|------------|
@@ -161,7 +161,7 @@ RLS가 소유자 격리를 DB에서 보장하므로 별도 서버 엔드포인�
 - **private.calc_efficiency_core는 API 표면이 아니다.** execute가 authenticated에서 revoke돼 세션이 직접 호출할 수 없다. 부를 수 있는 것은 public.calc_efficiency 래퍼와 팀 집계 2종뿐이다.
 - **팀 효율 다건 조회용 RPC를 두지 않는다.** 팀 목록 화면의 N명 효율은 team_overview 한 번으로 받는다 — 이미 구성원별 score·grade를 반환하므로 N+1이 없고 감사 행도 함께 남는다.
 - **감사 INSERT를 하는 앞 셋**(team_overview · member_summary · member_task_entries)은 VOLATILE이다. my_access_history는 본인 이력 조회라 감사 행을 남기지 않으므로 이 제약을 받지 않고, 나머지 집계 함수는 STABLE이다.
-- **definer 전수는 16종이다**(private 헬퍼 5 · 산출 코어 1 · 팀 집계 4 · 트리거 5 · 앱 RPC 1). 정본은 [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md)다.
+- **definer 전수는 17종이다**(private 헬퍼 5 · 산출 코어 1 · **본인 조회 래퍼 1** · 팀 집계 4 · 트리거 5 · 앱 RPC 1). 정본은 [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md)다.
 
 ### RPC 호출 규약
 

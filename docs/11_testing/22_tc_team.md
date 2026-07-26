@@ -212,7 +212,7 @@
 | TC-TEAM-10-S1 | 보안 | P0 | M1(팀원) 세션 | reassign_task 호출 | 접근 거부 | team.not_leader(403) — 초입 검증 | REQ-TEAM-14 |
 | TC-TEAM-10-E2 | 오류 | P1 | L1 세션 | 새 담당자를 T2 소속으로 지정 | 오류 통지 | team.not_member(403) — 같은 팀 소속 검증 | REQ-TEAM-14 |
 | TC-TEAM-10-T1 | 상태전이 | P1 | 재지정 완료 | 태스크 이력 확인 | ASSIGNED 항목 표시 | task_activities에 ASSIGNED 1행(definer 트리거) | REQ-TEAM-14·REQ-TASK-04 |
-| TC-TEAM-10-X1 | 엣지 | P1 | — | reassign_task의 security 속성 확인 | — | **definer** — work_log_entries는 본인만 쓰기 정책이라 팀장 세션의 invoker 호출로는 팀원 항목의 task_id를 해제할 수 없다. definer 전수 16종 중 앱 RPC 1종이 이것이다 | REQ-TEAM-14 |
+| TC-TEAM-10-X1 | 엣지 | P1 | — | reassign_task의 security 속성 확인 | — | **definer** — work_log_entries는 본인만 쓰기 정책이라 팀장 세션의 invoker 호출로는 팀원 항목의 task_id를 해제할 수 없다. definer 전수 17종 중 앱 RPC 1종이 이것이다 | REQ-TEAM-14 |
 
 ---
 
@@ -343,7 +343,7 @@
 | TC-TEAM-17-X1 | 엣지 | P0 | **A3(관리자)가 확정한 타임시트 존재** | **A3 계정을 삭제** | 계정이 삭제된다 | **DELETE가 성공한다.** timesheets 행이 **남고** created_by만 NULL이 된다. 실패하면 timesheets_supersede_guard에 **pg_trigger_depth() > 1 예외가 빠진 것**이다 — ON DELETE SET NULL은 RI 액션이 만드는 UPDATE이고 **RI 액션에도 사용자 트리거가 발화**하므로 예외가 없으면 문장 전체가 롤백돼 계정이 지워지지 않는다 | REQ-TEAM-23 |
 | TC-TEAM-17-S4 | 보안 | P0 | A1 세션 | created_by를 **수동으로 NULL화** 시도 | 오류 통지 | **거부** — 사용자의 직접 UPDATE는 pg_trigger_depth() = 1이라 예외에 해당하지 않는다. 예외가 여는 것은 RI 컨텍스트 하나뿐이다 | REQ-TEAM-23 |
 | TC-TEAM-17-S5 | 보안 | P0 | created_by가 NULL인 행 | created_by를 타인 uuid로 UPDATE 시도 | 오류 통지 | 거부 — **NULL → 비NULL(귀속 날조)과 타인 교체는 depth와 무관하게 막는다.** 통과시키는 것은 비NULL → NULL 전이뿐이다 | REQ-TEAM-23 |
-| TC-TEAM-17-X3 | 엣지 | P1 | — | timesheets_supersede_guard의 security 속성 확인 | — | **invoker** — OLD·NEW와 실행 컨텍스트만 보고 테이블을 읽지 않으므로 definer로 둘 근거가 없다. definer 전수 16종에 들지 않는다 | REQ-TEAM-23 |
+| TC-TEAM-17-X3 | 엣지 | P1 | — | timesheets_supersede_guard의 security 속성 확인 | — | **invoker** — OLD·NEW와 실행 컨텍스트만 보고 테이블을 읽지 않으므로 definer로 둘 근거가 없다. definer 전수 17종에 들지 않는다 | REQ-TEAM-23 |
 | TC-TEAM-17-X4 | 엣지 | P1 | — | 같은 조합(SET NULL 대상이면서 가드가 잠그는 컬럼)이 또 있는지 확인 | — | **스키마 전체에서 timesheets.created_by 하나뿐**이다. tasks.created_by·categories.created_by·task_activities.actor_id는 잠그는 가드가 없어 RI 액션이 그대로 통과한다 | REQ-TEAM-23 |
 
 ---

@@ -202,7 +202,7 @@
 
 | 요구사항ID | 요구사항명 | 설명 | 접근 권한 | 우선순위 |
 |-----------|-----------|------|----------|----------|
-| REQ-TASK-08 | 이슈 승격 원자 처리 | promote_issue_to_task RPC가 이슈 본문에서 제목·설명을 가져와 같은 팀·같은 담당자를 기본값으로 새 태스크를 만들고, task_issues.promoted_task_id에 결과를 기록하며 task_activities에 PROMOTED_FROM_ISSUE 행을 남기는 것을 한 트랜잭션으로 처리한다. 이미 승격된 이슈의 재승격은 team.issue_already_promoted(409)로 거부한다. 승격으로 만들어진 태스크가 삭제되면 promoted_task_id는 NULL이 되고 이슈 자체는 남는다. | 본인 / 팀장 | P1 |
+| REQ-TASK-08 | 이슈 승격 원자 처리 | promote_issue_to_task RPC가 이슈 본문에서 제목·설명을 가져와 같은 팀·같은 담당자를 기본값으로 새 태스크를 만들고 task_issues.promoted_task_id에 결과를 기록하는 것을 한 트랜잭션으로 처리하며, 그 기록이 task_activity_log 트리거를 발화시켜 task_activities에 PROMOTED_FROM_ISSUE 행을 남긴다(RPC가 직접 쓰지 않는다 · D-19). 이미 승격된 이슈의 재승격은 team.issue_already_promoted(409)로 거부한다. 승격으로 만들어진 태스크가 삭제되면 promoted_task_id는 NULL이 되고 이슈 자체는 남는다. | 본인 / 팀장 | P1 |
 
 ---
 

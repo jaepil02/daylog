@@ -134,7 +134,7 @@
 | 이력 | mail_logs에 REMINDER 종류로 기록. 당일 성공 이력이 있으면 건너뛴다(멱등) |
 | 실패 | cron.unauthorized(401) · mail.daily_quota_exceeded(429) · mail.send_failed(502) · cron.job_failed(500) |
 
-- **크론이 효율 함수를 호출하지 않는다**: calc_efficiency는 invoker 래퍼라 세션이 없는 크론에서는 대상을 지정할 수 없고, 코어는 execute가 revoke돼 있다. 그래서 판정 로직을 크론이 자체 구현하며, **정의는 [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md)의 분모 window 절에서 가져오고 그 절이 개정되면 같은 변경 단위에서 동반 갱신한다.**
+- **크론이 효율 함수를 호출하지 않는다**: calc_efficiency는 **대상 지정 인자가 없어** 대상을 auth.uid()로 고정하는데 크론에는 세션이 없어 그 값이 NULL이고, 코어는 execute가 revoke돼 있다. 그래서 판정 로직을 크론이 자체 구현하며, **정의는 [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md)의 분모 window 절에서 가져오고 그 절이 개정되면 같은 변경 단위에서 동반 갱신한다.**
 - 이 동반 갱신 의무가 분모 정본을 두 곳에 두는 대가이며, 문서가 그것을 명시적으로 등재한다.
 
 ## 에러 코드

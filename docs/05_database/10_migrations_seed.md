@@ -82,7 +82,7 @@
 
 | 파일 | 역할 |
 |------|------|
-| **0400_efficiency.sql** | **private.calc_efficiency_core**(**6축 15/15/22/18/18/12** · grade 반환 · 격자 스냅 분모 · **security definer** · execute를 authenticated에서 **revoke**) + **public.calc_efficiency(p_from, p_to)** 본인 전용 invoker 래퍼. 대상 지정 인자를 두지 않으며 팀 효율 다건 조회용 별도 함수도 두지 않는다 |
+| **0400_efficiency.sql** | **private.calc_efficiency_core**(**6축 15/15/22/18/18/12** · grade 반환 · 격자 스냅 분모 · **security definer** · execute를 authenticated에서 **revoke**) + **public.calc_efficiency(p_from, p_to)** 본인 전용 definer 래퍼. 대상 지정 인자를 두지 않으며 팀 효율 다건 조회용 별도 함수도 두지 않는다 |
 | **0410_stats_functions.sql** | stats_category_minutes · stats_task_minutes · week_grid · dashboard_today · wbs_tree (전부 invoker · STABLE) |
 | **0420_team_aggregates.sql** | **팀 집계 definer 4종** — team_overview · member_summary · **member_task_entries** · my_access_history. 반환 타입에 memo를 포함하지 않으며 team_access_logs에 감사 행을 기록한다. VOLATILE(감사 INSERT) · grant는 authenticated 전용 |
 
@@ -196,7 +196,7 @@
 |------|------|------|
 | **정책 시드**(0900) | app_settings | id = 1 단일 행. 출근 창 08:30~10:30 · base_work_minutes 450 · break_minutes 60 · grade_a_min 85 · grade_b_min 70 · grade_c_min 55 · **max_entries_per_slot 6** |
 | **전역 카테고리 시드**(0900) | categories | 전사 공용 기본 세트. **사용자별 시드가 아니다** |
-| **달력 시드**(0900) | holidays | 창립기념일 당해·익년 2행(source = COMPANY). 공휴일(source = API)은 시드가 아니라 배치 크론이 채운다 |
+| **달력 시드**(0900) | holidays | 창립기념일 **4월 10일** 당해·익년 2행(source = COMPANY). 공휴일(source = API)은 시드가 아니라 배치 크론이 채운다 |
 | **조직 시드**(0910) | teams · team_members · profiles | 최초 팀 1행 + 지정 이메일 사용자를 그 팀 LEADER로 등재하고 **profiles.is_admin = true**로 승격 |
 
 ### 전역 카테고리 시드 (전사 공용 전환의 결과)
@@ -206,7 +206,7 @@
 | 항목 | 내용 |
 |------|------|
 | 생성 시점 | 마이그레이션 0900. **최초 1회만** 돈다 |
-| 기본 세트 | 일반 업무 · 회의 · 학습 · 기타 4종(sort_order 1~4). 색상은 서로 구분되는 hex #RRGGBB이며 값은 07_screen의 팔레트와 정합한다 |
+| 기본 세트 | 일반 업무 · 회의 · 학습 · **기념일** · 기타 **5종**(sort_order 1~5 — 기타는 목록 맨 뒤 관례를 지켜 5). 색상은 서로 구분되는 hex #RRGGBB이며 값은 07_screen의 팔레트와 정합해야 하나 **그 팔레트에 카테고리 색상 hex가 아직 정의돼 있지 않다** — 시드의 5색은 형식 요건만 충족한 잠정값이며 admin이 설정 화면(F-SET-06)에서 갱신한다 |
 | productivity_weight | 전부 **1.00**(DEFAULT). 값을 정하지 않은 분류가 자동으로 감점 요인이 되면 분류 체계를 정비하지 않은 조직이 구조적으로 낮은 점수를 받는다. 감점이 필요한 분류는 admin이 이후 명시적으로 낮춘다 |
 | created_by | NULL. 시드에는 세션 사용자가 없다 — 컬럼이 nullable인 이유 중 하나다 |
 | 멱등 | 활성 카테고리가 이미 하나라도 있으면 INSERT를 건너뛴다. 재적용이 admin이 정리한 분류 체계를 되살리지 않게 한다 |
@@ -246,7 +246,8 @@
 | **3-d** | **tasks_insert의 WITH CHECK에 타인 배정 시 팀 필수 조건**(user_id = auth.uid() **또는** team_id IS NOT NULL)**이 있다** · **tasks_column_guard 본문이 6컬럼**(difficulty · estimated_minutes · user_id · team_id · **start_date · due_date**)**을 잠근다** | pg_policies.with_check 문자열 검사 · pg_proc.prosrc 검사 |
 | 3-c | **task_comments에 UPDATE·DELETE 정책이, task_attachments에 UPDATE 정책이 0개**다 | pg_policies 집계 |
 | 4 | enum **10종** · 테이블 **22개** | pg_type · information_schema.tables |
-| 5 | security definer 함수가 **16종**이고 목록이 [09_functions_triggers.md](./09_functions_triggers.md)와 일치 | pg_proc.prosecdef 조회 |
+| 5 | security definer 함수가 **17종**이고 목록이 [09_functions_triggers.md](./09_functions_triggers.md)와 일치 | pg_proc.prosecdef 조회 |
+| 5-b | **public.calc_efficiency가 definer**이고, authenticated 세션에서 실제 호출이 42501 없이 성립한다(D-19) | pg_proc.prosecdef · authenticated 롤로 호출 |
 | 6 | private 스키마의 anon 권한 **0** · **calc_efficiency_core의 authenticated execute 권한 0** | information_schema.role_usage_grants · routine_privileges |
 | 6-b | **public.calc_efficiency의 인자가 2개**(대상 지정 인자 부재) · 효율 산식을 구현한 함수가 calc_efficiency_core **하나뿐** | pg_proc.pronargs · prosrc 검사 |
 | 7 | app_settings **1행** · 활성 categories **≥ 1행** · profiles.is_admin = true **≥ 1행** | 시드 판정 쿼리 |

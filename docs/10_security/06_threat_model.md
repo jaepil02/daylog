@@ -51,7 +51,7 @@ DayLog의 고위험 자산은 **사용자 간 데이터 격리** · **업무 기
 | 역할 위변조 | 자기 team_members.role을 LEADER로 UPDATE해 읽기 확장을 획득 | team_members의 INSERT·UPDATE·DELETE를 **관리자 전용**으로 두어 역할 자체를 손댈 수 없게 한다 |
 | **관리 경로 가드 우회** | /api/admin이 service role을 쥐고 있으므로, 판정이 없거나 **service role 생성 뒤에 판정**하면 그 사이로 임의 발급·권한 부여가 통과한다 | 진입 즉시 세션 관리자 판정 → 통과 후에만 service role 생성 → 대상 범위 한정. **요청 본문의 역할 값을 신뢰하지 않는다** |
 | 교차 팀 누출 | 팀 조건 없이 "팀장인가"만 보는 정책으로 타 팀 구성원 데이터 조회 | 헬퍼가 boolean이 아니라 **팀 id 집합**을 반환하고 정책이 소속을 대조한다. 읽기 확장 4종이 **같은 표현식 하나**를 쓴다 |
-| **definer 함수 오용** | 헬퍼를 public에 두어 직접 호출 / 임의 인자를 받게 확장 / search_path 하이재킹 | **private 스키마 + anon grant 배제** 두 겹 · 반환을 id 집합·boolean으로 한정 · **SET search_path = '' + 스키마 접두 참조** · definer 전수를 **16종**으로 고정하고 등재 기준을 "invoker면 판정이 틀리는가" 하나로 둔다 |
+| **definer 함수 오용** | 헬퍼를 public에 두어 직접 호출 / 임의 인자를 받게 확장 / search_path 하이재킹 | **private 스키마 + anon grant 배제** 두 겹 · 반환을 id 집합·boolean으로 한정 · **SET search_path = '' + 스키마 접두 참조** · definer 전수를 **17종**으로 고정하고 등재 기준을 "invoker면 판정이 틀리는가"로 둔다(예외는 calc_efficiency 래퍼 하나 — invoker면 실행 자체가 불가능하며 대상 지정 인자가 없어 노출면이 늘지 않는다 · D-19) |
 | **산출 코어 직접 호출** | private.calc_efficiency_core는 definer라 임의 사용자 집계를 낼 수 있다 | **authenticated execute를 revoke**한다 — 부를 수 있는 것은 본인 래퍼와 팀 집계 2종뿐이다 |
 | **타인 효율 조회** | invoker 함수에 p_user_id를 넘겨 팀원 효율을 조회한다 | **호출 자체를 불가능하게 한다** — public.calc_efficiency에 대상 지정 인자가 없다. 검증이 아니라 시그니처가 막는다 |
 | 컬럼 권한 우회 | 담당자가 tasks.difficulty·estimated_minutes를 올려 자기 효율 점수를 조작 | RLS(행) 위에 **BEFORE UPDATE 컬럼 가드**(team.field_locked 403). 판정 기준은 **변경 전 팀**(OLD.team_id)이다 — NEW 기준이면 팀을 옮기며 권한을 만들어내는 우회가 생긴다 |
@@ -153,7 +153,7 @@ DayLog의 고위험 자산은 **사용자 간 데이터 격리** · **업무 기
 
 | # | 게이트 | 조건 |
 |:-:|--------|------|
-| G-1 | **스키마 계약 실증** | RLS 미활성 테이블 0 · 정책 **62개** · definer **16종** · private 스키마 anon 권한 0 · **calc_efficiency_core의 authenticated execute 권한 0** · **public.calc_efficiency 인자 2개** |
+| G-1 | **스키마 계약 실증** | RLS 미활성 테이블 0 · 정책 **62개** · definer **17종** · private 스키마 anon 권한 0 · **calc_efficiency_core의 authenticated execute 권한 0** · **public.calc_efficiency 인자 2개 + definer + 실제 호출 성립** |
 | G-2 | **기록 비확장 실증 — 강제 지점 5개 전부** | ① work_logs·work_log_entries의 정책이 소유자 4개씩이고 **정책 표현식에 헬퍼 호출이 하나도 없을 것**(팀장·관리자 세션 SELECT가 **0행**) ② 팀 집계 함수 반환 타입·jsonb 키에 memo 부재 ③ **timesheets.data 스냅샷에 memo 키 부재** ④ **calc_efficiency_core의 authenticated execute 권한 0** + 공개 래퍼 인자 2개 ⑤ **member_task_entries의 반환 타입에 memo 컬럼 부재**(day · logged_at · category_id · category_name · color · engaged_minutes 6컬럼) — 본인 경로(work_log_entries 직접 select)와 **컬럼이 memo 하나만 다를 것**. 타인 태스크 상세 화면이 본인 경로를 호출하지 않음도 함께 확인한다 |
 | G-3 | **권한 상승 차단 실증** | 일반 사용자의 is_admin 자기 승격 UPDATE 거부 · 마지막 관리자 강등 거부 · 비관리자의 team_members 쓰기 거부 |
 | G-4 | **관리 경로 가드 실증** | /api/admin 하위 전 경로에서 비관리자 세션이 403 · 판정이 service role 생성보다 **앞선다는 것**을 코드 리뷰로 확인 |

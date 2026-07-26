@@ -223,7 +223,7 @@
 |------|------|
 | 로딩 | 발급 정보·기본값 조회 중 폼 스켈레톤. 제출 중 버튼 비활성 + 진행 표시 |
 | 빈 상태 | 팀 미배정 계정이면 팀·역할 자리에 "관리자가 배정 예정"을 표시하고 완료를 막지 않는다. 발급 시 팀·역할이 항상 지정되므로 예외 경로에서만 나타난다 |
-| 에러 | onb.disclosure_required/403(고지 미확인 완료 시도) · onb.already_completed/409(완료 계정의 재완료 요청) · settings.invalid_work_policy/422 성격의 시각 역전은 common.validation_failed/400으로 사전 차단 · common.not_found/404(프로필 부재) |
+| 에러 | onb.disclosure_required/403(고지 미확인 완료 시도 — p_disclosure_ack이 true가 아닌 호출. 서버가 어떤 쓰기보다 먼저 판정한다) · ~~onb.already_completed/409~~(**발생하지 않는다** — RPC가 멱등이라 재완료를 거부하지 않는다. 분기를 만들지 않는다) · settings.invalid_work_policy/422 성격의 시각 역전은 common.validation_failed/400으로 사전 차단 · common.not_found/404(프로필 부재) |
 | 권한거부 | 미인증 → /login. 완료 사용자 → /dashboard 리다이렉트 |
 
 **데이터 연동**

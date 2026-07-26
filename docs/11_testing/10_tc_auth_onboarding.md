@@ -258,7 +258,7 @@
 
 ## F-ONB-02 온보딩 완료 판정 · 재진입 방지  P1
 
-**근거 REQ**: REQ-ONB-03(완료 시각을 profiles.onboarded_at에 저장 · 미완료 사용자를 초기 확인으로 유도 · 완료 사용자의 /onboarding 재접근은 /dashboard로 · 미완료 상태의 보호 자원 접근은 auth.onboarding_required(403) · 재완료 요청은 onb.already_completed(409))
+**근거 REQ**: REQ-ONB-03(완료 시각을 profiles.onboarded_at에 저장 · 미완료 사용자를 초기 확인으로 유도 · 완료 사용자의 /onboarding 재접근은 /dashboard로 · 미완료 상태의 보호 자원 접근은 auth.onboarding_required(403) · **재완료 요청은 거부하지 않는다 — RPC가 멱등이다**)
 
 | TC ID | 유형 | 우선순위 | 선행조건 | 절차 | 기대 UI | 기대 DB / 검증 | 근거 |
 |-------|------|:---:|----------|------|---------|----------------|------|
@@ -266,7 +266,7 @@
 | TC-ONB-02-N2 | 정상 | P1 | 미완료 계정 | 보호 라우트 접근 | /onboarding으로 유도 | onboarded_at NULL 판정 | REQ-ONB-03 |
 | TC-ONB-02-N3 | 정상 | P1 | 완료 계정 | /onboarding 재접근 | /dashboard로 이동 | 재진입 방지 | REQ-ONB-03 |
 | TC-ONB-02-E1 | 오류 | P1 | 미완료 계정 | 보호 자원 API 호출 | 오류 응답 | auth.onboarding_required(403) | REQ-ONB-03 |
-| TC-ONB-02-E2 | 오류 | P1 | 완료 계정 | complete_onboarding 재호출 | 오류 통지 | onb.already_completed(409) | REQ-ONB-03 |
+| TC-ONB-02-E2 | 정상(멱등) | P1 | 완료 계정 | complete_onboarding 재호출(p_disclosure_ack=true) | 오류 없이 성공 | **거부하지 않는다** — onboarded_at·disclosure_ack_at은 **최초값 그대로**이고 표시명·시간대·근무시간만 갱신된다. 시드가 유실된 계정의 복구 경로가 이 멱등성 위에 있다 | REQ-ONB-03 |
 | TC-ONB-02-C1 | 동시성·정합 | P1 | 미완료 계정 | 완료 요청 2건 동시 발생 | 하나만 성공 | onboarded_at이 한 번만 기록된다(멱등) | REQ-ONB-03 |
 | TC-ONB-02-X1 | 엣지 | P1 | 완료 계정 | onboarded_at을 직접 NULL로 UPDATE 시도 | 해당 경로가 없다 | 화면에 되돌리기 경로가 없다 | REQ-ONB-03 |
 
@@ -297,7 +297,7 @@
 | TC-ONB-04-N1 | 정상 | P0 | 온보딩 미완료 계정 | 초기 확인에서 고지 확인 | 확인 반영 | **profiles.disclosure_ack_at 기록** | F-ONB-04·REQ-ONB-06 |
 | TC-ONB-04-X1 | 엣지 | P0 | 위와 동일 | **고지 문안 전수 확인** | 열람 대상 4종 + 집계 지표가 열거된다 | 읽기 확장 4종(tasks · leaves · notification_settings · daily_work_schedules)이 전부 문안에 등장한다 — 목록이 늘면 같은 변경 단위에서 문안을 갱신한다 | REQ-ONB-06·REQ-TEAM-02 |
 | TC-ONB-04-X2 | 엣지 | P0 | 위와 동일 | 문안에서 메모 관련 서술 확인 | **"업무 기록의 메모 원문은 열람 대상이 아니다"** 가 명시된다 | 이 문장이 없으면 사용자가 메모까지 열람된다고 오해한다. D-04 설계와 고지가 일치해야 한다 | REQ-ONB-06 |
-| TC-ONB-04-E1 | 오류 | P0 | 고지 미확인 상태 | 온보딩 완료 시도 | 오류 통지 | **onb.disclosure_required(403)** · onboarded_at도 disclosure_ack_at도 NULL로 남는다 | REQ-ONB-07 |
+| TC-ONB-04-E1 | 오류 | P0 | 고지 미확인 상태 | 온보딩 완료 시도(p_disclosure_ack=false **및 미지정/NULL 두 경우 모두**) | 오류 통지 | **onb.disclosure_required(403)** · onboarded_at도 disclosure_ack_at도 NULL로 남는다. **화면 비활성화만 확인하고 통과시키지 않는다** — RPC를 직접 호출해 서버가 거부하는지 본다(REQ-ONB-07의 판정 위치가 화면이 아니라 RPC다) | REQ-ONB-07 |
 | TC-ONB-04-C1 | 동시성·정합 | P0 | 완료 성공 | 두 시각 확인 | — | onboarded_at과 disclosure_ack_at이 **함께** 기록된다 — 한쪽만 남으면 고지 게이트가 통과된 근거가 불완전하다 | REQ-ONB-06·REQ-ONB-07 |
 | TC-ONB-04-N2 | 정상 | P2 | 완료 계정 | 설정 화면에서 고지 상시 확인 | 같은 문안 표시 | 상시 고지는 F-SET-10 소관이며 문안이 동일해야 한다 | REQ-ONB-06·REQ-SET-14 |
 | TC-ONB-04-S1 | 보안 | P0 | 고지 미확인 계정 | 보호 자원 접근 | 초기 확인으로 유도 | 완료 처리가 안 됐으므로 auth.onboarding_required(403) | REQ-ONB-07·REQ-ONB-03 |
@@ -328,7 +328,7 @@
 - **기능 16/16 매핑 · 누락 0** — F-AUTH-01~12 · F-ONB-01~04 전수가 ≥1 TC를 갖는다.
 - **REQ 26/26 매핑 · 누락 0** — REQ-AUTH-01~19 · REQ-ONB-01~07 전수가 근거 REQ 줄에 등장한다.
 - 도메인 TC 정의 수 **133**.
-- **에러 코드 커버**: auth.invalid_credentials(401 — TC-AUTH-01-S1~S3) · auth.unauthenticated(401 — TC-AUTH-03-E1) · auth.email_already_registered(409 — TC-AUTH-06-E1·E2) · auth.account_deactivated(403 — TC-AUTH-09-E1) · auth.invite_failed(502 — TC-AUTH-06-E3) · auth.reset_link_invalid(400 — TC-AUTH-05-E1~E3 · TC-AUTH-07-E1·E2) · auth.onboarding_required(403 — TC-ONB-02-E1) · onb.disclosure_required(403 — TC-ONB-04-E1) · onb.already_completed(409 — TC-ONB-02-E2) · onb.seed_failed(500 — TC-ONB-03-C1) · team.not_admin(403 — TC-AUTH-06-S1·TC-AUTH-12-S2) · team.last_admin_protected(409 — TC-AUTH-09-E2·TC-AUTH-12-E1) · team.handover_invalid_target(422 — TC-AUTH-10-E1~E3) · common.not_found(404 — TC-AUTH-04-S6) · common.validation_failed(400 — TC-AUTH-01-B1) · common.invalid_pagination(400 — TC-AUTH-11-B1). **도메인 에러 코드 전수 커버**.
+- **에러 코드 커버**: auth.invalid_credentials(401 — TC-AUTH-01-S1~S3) · auth.unauthenticated(401 — TC-AUTH-03-E1) · auth.email_already_registered(409 — TC-AUTH-06-E1·E2) · auth.account_deactivated(403 — TC-AUTH-09-E1) · auth.invite_failed(502 — TC-AUTH-06-E3) · auth.reset_link_invalid(400 — TC-AUTH-05-E1~E3 · TC-AUTH-07-E1·E2) · auth.onboarding_required(403 — TC-ONB-02-E1) · onb.disclosure_required(403 — TC-ONB-04-E1) · onb.seed_failed(500 — TC-ONB-03-C1) · team.not_admin(403 — TC-AUTH-06-S1·TC-AUTH-12-S2) · team.last_admin_protected(409 — TC-AUTH-09-E2·TC-AUTH-12-E1) · team.handover_invalid_target(422 — TC-AUTH-10-E1~E3) · common.not_found(404 — TC-AUTH-04-S6) · common.validation_failed(400 — TC-AUTH-01-B1) · common.invalid_pagination(400 — TC-AUTH-11-B1). **발생 가능한 도메인 에러 코드 전수 커버**. onb.already_completed(409)는 등재돼 있으나 **어떤 표면도 발생시키지 않아** 커버 대상이 아니다(complete_onboarding 멱등).
 - **상위 게이트 연결**: G-1(TC-AUTH-04-S1) · G-3 권한 상승 차단(TC-AUTH-12-S2·E1) · G-4 관리 경로 가드(TC-AUTH-06-S2·S4) · G-5 교차 계정 10항(TC-AUTH-04-S2~S9) · G-10 시크릿(TC-AUTH-06-S3) · G-11 인증 표면(TC-AUTH-01-S4 · TC-AUTH-05-S1 · TC-AUTH-03-S1) · T-14·T-15(TC-AUTH-12-S2·E1).
 - **AC 연결**: **AC-01**(계정 확보 → 초기 확인 → 기록 1건 — TC-AUTH-06-N1 → TC-AUTH-07-N1 → TC-ONB-01-N1 → TC-ONB-04-N1 → [12](./12_tc_worklog.md) TC-LOG-02-N1. 완료 후 7개 테이블 생성 행을 확인한다) · **AC-09**(TC-AUTH-04-S1~X1).
 - **잔여 위험 연결**: R-2(TC-AUTH-12-X3) · R-4(TC-AUTH-07-X2) · R-5(TC-AUTH-10-X2) · R-6(TC-AUTH-09-S2) · R-7(TC-AUTH-09-X1) · R-9(TC-AUTH-06-X2). 이 중 R-5·R-7·R-9는 **"공격자 없는 위험"** 이라 운영 중 조용히 발생한다.

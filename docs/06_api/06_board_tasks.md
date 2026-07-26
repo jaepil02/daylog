@@ -344,7 +344,7 @@ promote_issue_to_task(p_issue_id uuid) RETURNS uuid   -- 새 태스크 id
 | 항목 | 내용 |
 |------|------|
 | 계층 | 원자·복합 연산(앱 RPC 8번 · security invoker) |
-| 처리 | ① 이슈 가시성 확인 ② promoted_task_id가 이미 있으면 거부 ③ content 앞부분을 제목(100자 절단)·전문을 설명으로 하는 태스크를 **같은 팀·같은 담당자** 기본값으로 INSERT ④ task_issues.promoted_task_id 기록 ⑤ 새 태스크에 PROMOTED_FROM_ISSUE 이력 행 기록 |
+| 처리 | ① 이슈 가시성 확인 ② promoted_task_id가 이미 있으면 거부 ③ content 앞부분을 제목(100자 절단)·전문을 설명으로 하는 태스크를 **같은 팀·같은 담당자** 기본값으로 INSERT ④ task_issues.promoted_task_id 기록 — **④가 task_activity_log 트리거를 발화시켜 새 태스크에 PROMOTED_FROM_ISSUE 이력을 남긴다**(RPC가 직접 쓰지 않는다 · D-19) |
 | 출력 | 새 태스크 id. 화면은 그 태스크 상세로 이동한다 |
 | 실패 | team.issue_already_promoted(409) · common.not_found(404) |
 | 상태 | **이슈를 자동으로 RESOLVED로 바꾸지 않는다** — 태스크가 생겼다는 것과 문제가 해결됐다는 것은 다른 사실이다 |

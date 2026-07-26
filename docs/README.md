@@ -7,6 +7,7 @@
 > **개정일**: 2026-07-26 — 태스크 생성·삭제를 팀장·관리자로 한정하고 팀원 협업 표면(댓글·첨부·이슈 처리 내용)을 신설한 D-16 반영
 > **개정일**: 2026-07-26 — 배분 분 폐기·동시 진행 2축(투입 분·점유 분) 전환, 효율 6축(공수 소화율 신설)과 REQ 242·의사결정 17·ADR 28 반영(D-17)
 > **개정일**: 2026-07-26 — 지표 입력 자기 조작 차단. 컬럼 가드를 6컬럼으로 넓히고(+ start_date · due_date) 타인 배정 시 team_id를 필수로 하며 에러 72·의사결정 18·ADR 29 반영(D-18)
+> **개정일**: 2026-07-26 — 실행 의미론 충돌 2건 해소(D-19 · ADR-30). 효율 래퍼를 definer로 승격해 **security definer 17**, PROMOTED_FROM_ISSUE 기록을 트리거로 일원화, 전사 카테고리 시드 5종(기념일 추가) · 창립기념일 4월 10일 · 메일 상한 5·500 확정
 
 본 문서군은 DayLog를 **설계 → 구현 → 검증 → 배포**까지 끌고 갈 수 있도록 목적별로 나눈 정본이다. 현재는 **구현 착수 전**이며, 본 문서가 스키마·API·화면·보안·테스트의 정본이자 이후 구현의 정합 기준이 된다.
 
@@ -52,9 +53,9 @@
 | 기능 출처 | 5종 — 명세(feature-list.md) · 결정0725(2026-07-25 확정 의사결정 15건) · 미팅0724(0724_meet.md 13항) · 편의(핵심 흐름 보완으로 존치가 승인된 5종) · 결정0726(2026-07-26 확정 의사결정 중 기능을 신설한 D-16 — D-17·D-18은 기능을 신설하지 않는다) |
 | 요구사항 | 243개 + AC 11개 — 접두사 17종(기능 14 + 횡단 3: REQ-GLB · REQ-NFR · REQ-TEC). AI 13 · AUTH 20 · BOARD 26 · CMN 11 · DASH 8 · EFF 16 · GLB 20 · LOG 26 · MAIL 10 · NFR 7 · ONB 7 · QUICK 12 · SET 15 · TASK 14 · TEAM 24 · TEC 8 · WEEK 6 (정본 [03_requirements/README.md](./03_requirements/README.md)) |
 | 에러 코드 | 72종 · 13도메인 — common · auth · onb · log · quick · board · task · ai · efficiency · settings · mail · cron · team (전수 정본 [09_glossary/02_error_codes.md](./09_glossary/02_error_codes.md)) |
-| 데이터 모델 | 컬럼 173 · RLS 정책 62 · 트리거 함수 12 · **security definer 16** · 마이그레이션 27 (정본 [05_database/README.md](./05_database/README.md)) |
-| 함수 구성 | 집계 invoker 6 · 산출 코어 1(private · 세션 실행 권한 없음) · 팀 집계 definer 4 · private 헬퍼 5 · 앱 RPC 14 (정본 [05_database/09_functions_triggers.md](./05_database/09_functions_triggers.md)) |
-| 기술결정 | **ADR 29건** (정본 [04_architecture/09_decision_records.md](./04_architecture/09_decision_records.md)) |
+| 데이터 모델 | 컬럼 173 · RLS 정책 62 · 트리거 함수 12 · **security definer 17** · 마이그레이션 27 (정본 [05_database/README.md](./05_database/README.md)) |
+| 함수 구성 | 집계 6(그중 calc_efficiency만 definer · 나머지 5 invoker) · 산출 코어 1(private · 세션 실행 권한 없음) · 팀 집계 definer 4 · private 헬퍼 5 · 앱 RPC 14 (정본 [05_database/09_functions_triggers.md](./05_database/09_functions_triggers.md)) |
+| 기술결정 | **ADR 30건** (정본 [04_architecture/09_decision_records.md](./04_architecture/09_decision_records.md)) |
 | 화면 | 22본 + 메일 리포트는 SET-MAIN 내 섹션(화면 코드 없음) |
 | 테이블 | 22개 + Supabase 관리 auth.users |
 | enum | 10종 |
@@ -90,7 +91,7 @@
 | 카테고리 | 전사 공용 단일 세트다 — 소유자가 없고 인증 사용자 전원이 읽으며 관리자만 쓴다. productivity_weight(0~1)가 업무 집중 비중 산출의 입력이다 |
 | 근무 window | 자율출근제 — 그날의 daily_work_schedules 우선, 미설정일은 개인 기본값(profiles.work_start~work_end). 전사 정책값(출근 창·기준 근무·휴게)은 app_settings 단일 행이며 관리자가 바꾼다. 출근 창은 소프트 제약이라 창 밖 입력을 허용하고 구분 표시만 한다. 휴게 시간은 퇴근 시각 자동 계산 전용이며 효율 분모 성분이 아니다 |
 | 효율 분모 | 근무 window의 30분 슬롯 − 제외 시간대(notification_settings.exclusions) − 주말(exclude_weekends) − 공휴일(holidays) − 휴가(leaves 종일 0·반차 반일). 이 분모가 기록 의무 범위·효율·대시보드 기록률·주간 히트맵·미기록 리마인더 대상·메일 리포트 기록률 · 빠른 기록 질의 대상 판정의 **단일 정본**이며 소비처는 참조만 하고 재정의하지 않는다 |
-| 효율 산식 | 성과 중심 6축 — 기록 충실도 15 · 업무 집중 비중 15 · 계획 이행률 22 · 납기 준수율 18 · 공수 정확도 18 · 공수 소화율 12. NULL 성분은 가용 가중치로 재정규화하고 기간 내 기록 슬롯 < 4면 점수를 NULL로 반환한다. 표시는 A/B/C/D 절대평가 등급이며 컷오프는 app_settings에 둔다. 산식은 PostgreSQL 함수 **3계층**이다 — 유일한 정의처는 private 스키마의 security definer 산출 코어이며 세션 실행 권한을 회수하고, 공개 표면은 **대상 지정 인자가 없는 본인 전용 invoker 래퍼**와 열람 감사를 남기는 definer 팀 집계 2종뿐이다. 업무 기록에 팀 읽기 확장이 없어 invoker 함수로 타인을 지정하면 거부가 아니라 **성분 0**이 반환되므로, 인자를 두지 않아 잘못된 호출을 시그니처 수준에서 막는다 |
+| 효율 산식 | 성과 중심 6축 — 기록 충실도 15 · 업무 집중 비중 15 · 계획 이행률 22 · 납기 준수율 18 · 공수 정확도 18 · 공수 소화율 12. NULL 성분은 가용 가중치로 재정규화하고 기간 내 기록 슬롯 < 4면 점수를 NULL로 반환한다. 표시는 A/B/C/D 절대평가 등급이며 컷오프는 app_settings에 둔다. 산식은 PostgreSQL 함수 **3계층**이다 — 유일한 정의처는 private 스키마의 security definer 산출 코어이며 세션 실행 권한을 회수하고, 공개 표면은 **대상 지정 인자가 없는 본인 전용 definer 래퍼**와 열람 감사를 남기는 definer 팀 집계 2종뿐이다. 업무 기록에 팀 읽기 확장이 없어 invoker 함수로 타인을 지정하면 거부가 아니라 **성분 0**이 반환되므로, 인자를 두지 않아 잘못된 호출을 시그니처 수준에서 막는다 |
 | LLM | 서버 경유만(Route Handler, Node 런타임). Zod 구조화 출력(generateObject). 1일 상한 서버 강제. 모델명은 env로 분리하고 코드에 하드코딩하지 않는다 |
 | 집계 | DB에서 수행한다. 클라이언트 집계를 두지 않는다 |
 | 조회 | 주간 등 기간 조회는 단일 범위 쿼리(N+1 금지). 대량 목록은 페이지네이션한다 |

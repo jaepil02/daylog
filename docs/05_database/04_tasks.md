@@ -129,7 +129,7 @@ work_log_entries가 (user_id, task_id) → tasks(user_id, id) **복합 FK**로 �
 
 #### 이슈 → 태스크 승격 (promote_issue_to_task · 미팅 12)
 
-이슈를 읽고 별도 태스크로 만드는 경로다. RPC는 ① 이슈 가시성·권한 확인 ② 이슈 content 앞부분을 제목으로, 전문을 설명으로 하는 태스크를 **같은 팀·같은 담당자 기본값**으로 생성 ③ task_issues.promoted_task_id에 결과 id 기록 ④ 새 태스크의 task_activities에 PROMOTED_FROM_ISSUE 행 기록 순으로 처리한다.
+이슈를 읽고 별도 태스크로 만드는 경로다. RPC는 ① 이슈 가시성·권한 확인 ② 이슈 content 앞부분을 제목으로, 전문을 설명으로 하는 태스크를 **같은 팀·같은 담당자 기본값**으로 생성 ③ task_issues.promoted_task_id에 결과 id 기록 순으로 처리한다. **PROMOTED_FROM_ISSUE 이력은 RPC가 아니라 ③이 발화시키는 task_activity_log 트리거가 남긴다**(D-19) — RPC가 invoker라 세션 INSERT 정책이 없는 task_activities에 직접 쓸 수 없기 때문이다.
 
 - **이미 승격된 이슈의 재승격은 거부한다**(team.issue_already_promoted 409). promoted_task_id가 NOT NULL이면 즉시 실패하며, 승격 태스크를 지우면 컬럼이 SET NULL로 비워져 재승격이 다시 가능해진다 — 이력은 남기되 잘못된 승격을 되돌릴 경로를 남긴다.
 - 승격이 이슈를 자동으로 RESOLVED로 바꾸지는 않는다. 태스크가 생겼다는 것과 문제가 해결됐다는 것은 다른 사실이며, 해결 처리는 별도 UPDATE다.
@@ -154,7 +154,7 @@ work_log_entries가 (user_id, task_id) → tasks(user_id, id) **복합 FK**로 �
 - SELECT는 **대상 태스크의 가시성을 상속**한다: EXISTS로 tasks를 조회해 invoker RLS가 걸린 결과가 0행이면 이력도 보이지 않는다. 부속 자원의 노출 폭은 대상이 정하고 부속이 스스로 넓히거나 좁히지 않는다.
 - **from_value·to_value를 text로 두는 이유**: 대상 컬럼이 enum(status)·uuid(user_id)·date(due_date)·integer(estimated_minutes)·smallint(difficulty)로 제각각이라 타입별 컬럼을 두면 컬럼이 다섯 벌 생기고 대부분이 NULL이 된다. 표시 전용 값이므로 문자열 표현으로 통일하고, 표시명(담당자 이름 등) 해석은 조회 계층이 uuid를 profiles와 조인해 수행한다.
 - 인덱스: (task_id, created_at)이 태스크 상세의 이력 섹션 시간순 조회와 CASCADE 탐색을 함께 받친다.
-- **어떤 변경을 남기는가**: tasks의 status · user_id · due_date · estimated_minutes · difficulty 5컬럼 변경과 INSERT(CREATED), task_issues의 INSERT(ISSUE_REPORTED) · OPEN→RESOLVED(ISSUE_RESOLVED), promote_issue_to_task(PROMOTED_FROM_ISSUE)다. 제목·설명·정렬 키 변경은 남기지 않는다 — 이력의 목적이 "누가 무엇을 언제 바꿨는가"의 **책임 추적**이지 전체 감사가 아니며, 정렬 이동까지 남기면 드래그 한 번에 이력이 쌓여 실제 변경이 묻힌다.
+- **어떤 변경을 남기는가**: tasks의 status · user_id · due_date · estimated_minutes · difficulty 5컬럼 변경과 INSERT(CREATED), task_issues의 INSERT(ISSUE_REPORTED) · OPEN→RESOLVED(ISSUE_RESOLVED) · **promoted_task_id NULL→값(PROMOTED_FROM_ISSUE)** 이다. 넷 모두 task_activity_log 트리거가 남기며 **RPC가 직접 쓰는 경로는 없다**(D-19). 제목·설명·정렬 키 변경은 남기지 않는다 — 이력의 목적이 "누가 무엇을 언제 바꿨는가"의 **책임 추적**이지 전체 감사가 아니며, 정렬 이동까지 남기면 드래그 한 번에 이력이 쌓여 실제 변경이 묻힌다.
 
 ---
 

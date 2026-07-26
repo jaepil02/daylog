@@ -168,7 +168,7 @@ RLS는 행 단위만 표현하므로 컬럼 권한은 BEFORE UPDATE 트리거로
 | 컬럼 가드 | RLS로 표현할 수 없는 컬럼 권한은 BEFORE UPDATE 트리거로 강제한다 |
 | 불변식 가드 | 관리자 최소 1명은 정책이 아니라 트리거가 지킨다 — 마지막 관리자의 강등·제명을 거부한다 |
 | 이력 불변 | task_activities·team_access_logs·ai_usage_logs·mail_logs는 append-only이며 사용자 세션 쓰기·삭제 경로를 두지 않는다. task_comments는 INSERT만 열고 UPDATE·DELETE 정책을 두지 않아 댓글 사후 위조·삭제 경로가 없다 |
-| 효율 함수 3계층 | 산식의 유일한 정의처는 private.calc_efficiency_core(definer)이며 세션 실행 권한을 회수한다. 공개 표면은 본인 전용 invoker 래퍼 calc_efficiency(p_from, p_to)와 팀 집계 definer 2종뿐이고, 래퍼에 대상 지정 인자가 없어 타인 조회가 시그니처 수준에서 불가능하다 |
+| 효율 함수 3계층 | 산식의 유일한 정의처는 private.calc_efficiency_core(definer)이며 세션 실행 권한을 회수한다. 공개 표면은 본인 전용 definer 래퍼 calc_efficiency(p_from, p_to)와 팀 집계 definer 2종뿐이고, 래퍼에 대상 지정 인자가 없어 타인 조회가 시그니처 수준에서 불가능하다 |
 | service role | 크론·계정 관리 경로 전용이다. 클라이언트 번들에 키를 노출하지 않는다 |
 
 ---

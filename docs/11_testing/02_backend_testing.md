@@ -47,7 +47,8 @@
 - [ ] **DATA-FN-03** 산출 코어 — **private.calc_efficiency_core(p_user_id, p_from, p_to)** 가 definer · STABLE · SET search_path = '' 이고 **authenticated execute 권한이 0**이다(T-29 · G-1). private 스키마는 authenticated에 usage만 준다
 - [ ] **DATA-FN-04** 팀 집계 definer **4종** — team_overview · member_summary · **member_task_entries** · my_access_history. 앞 셋은 VOLATILE(감사 INSERT)이며 grant는 authenticated 전용
 - [ ] **DATA-FN-05** private 헬퍼 **5종** — led_team_ids · my_team_ids · is_admin · is_my_member · shares_team. 전부 LANGUAGE sql · STABLE · SECURITY DEFINER · SET search_path = ''. **anon은 스키마 usage·함수 execute 어느 쪽도 받지 않는다**
-- [ ] **DATA-FN-06** **security definer 전수 16종** — 헬퍼 5 · 코어 1 · 팀 집계 4 · 트리거 5(tasks_hierarchy_guard · profiles_admin_guard · profiles_last_admin_guard · team_members_cleanup · task_activity_log) · 앱 RPC 1(reassign_task). **이 목록 밖의 definer 함수가 0건**이다(G-1)
+- [ ] **DATA-FN-06** **security definer 전수 17종** — 헬퍼 5 · 코어 1 · **본인 조회 래퍼 1(calc_efficiency)** · 팀 집계 4 · 트리거 5(tasks_hierarchy_guard · profiles_admin_guard · profiles_last_admin_guard · team_members_cleanup · task_activity_log) · 앱 RPC 1(reassign_task). **이 목록 밖의 definer 함수가 0건**이다(G-1)
+- [ ] **DATA-FN-07** **calc_efficiency 실호출 성립** — authenticated 롤 세션에서 public.calc_efficiency(p_from, p_to)를 실제로 호출해 42501이 나지 않는다(ADR-30). 정적 권한 조회만으로는 이 결함이 잡히지 않으므로 **실행까지 확인한다**
 - [ ] **DATA-FN-07** 트리거 함수 **12종** — set_updated_at · sync_completed_at · auto_start_task · tasks_hierarchy_guard · tasks_column_guard · task_issues_guard · profiles_admin_guard · profiles_last_admin_guard · work_log_entries_limit_guard · timesheets_supersede_guard · team_members_cleanup · task_activity_log
 - [ ] **DATA-FN-08** 앱 RPC **14종** — complete_onboarding · upsert_work_log · copy_previous_slot · move_task · set_task_dates · add_subtask · reassign_task · promote_issue_to_task · set_leave · delete_leave · set_daily_schedule · claim_ai_usage · claim_mail_send · create_timesheet. **reassign_task만 definer**
 - [ ] **DATA-FN-09** set_updated_at 부착 대상 **12개** — profiles · notification_settings · mail_settings · categories · work_logs · work_log_entries · tasks · ai_summaries · leaves · teams · daily_work_schedules · app_settings. **배제 8개** — ai_usage_logs · mail_logs · task_activities · team_access_logs · holidays · team_members · task_issues · timesheets. 12 + 8 = 20으로 전 테이블이 남김없이 분류된다
@@ -108,7 +109,7 @@
 
 ## 효율 (DATA-EFF-*)
 
-- [ ] **DATA-EFF-01** 산출 대조 — calc_efficiency(p_from, p_to) 반환의 score · grade · log_rate · focus_rate · plan_rate · due_rate · estimate_rate · **throughput_rate** · logged_slots · total_slots · **occupied_minutes** · **concurrency**가 화면 표시값과 일치한다. 코어 반환은 **13컬럼**이다
+- [ ] **DATA-EFF-01** 산출 대조 — calc_efficiency(p_from, p_to) 반환의 score · grade · log_rate · focus_rate · plan_rate · due_rate · estimate_rate · **throughput_rate** · logged_slots · **skipped_slots** · total_slots · **occupied_minutes** · **concurrency**가 화면 표시값과 일치한다. 코어 반환은 **14컬럼**이다
 - [ ] **DATA-EFF-02** 손검산 — **6축** 각각을 픽스처 기준으로 손계산해 반환값과 대조한다. 기록 충실도 = logged_slots ÷ total_slots(건너뜀이 분자·분모 양쪽에서 빠진다) · 업무 집중 비중 = Σ_슬롯(그 슬롯 항목들의 productivity_weight 평균) ÷ logged_slots(**슬롯 균등 평균** — 시간 가중이 아니다) · 계획 이행률 = DONE ÷ (DONE + 마감 도래 미완료) · 납기 준수율 = due 보유 DONE 중 완료일 ≤ due 비율 · 공수 정확도 = min(1.0, Σ(task_score × difficulty) ÷ Σ(difficulty))이며 실투입은 **투입 분 합**(기간으로 자르지 않는다) · 공수 소화율 = min(1.0, Σ_task min(**기간 내** 투입 분, estimated_minutes) ÷ 점유 분)이며 점유 분 = logged_slots × 30
 - [ ] **DATA-EFF-03** 재정규화 — 모집단 0인 성분이 NULL이고 **가중치 합에서도 빠진다**. 태스크 계열 **네 성분**(plan · due · estimate · throughput)이 전부 NULL이면 score = 100 × (15·log + 15·focus) ÷ **30**
 - [ ] **DATA-EFF-04** 표본 게이트 — 기록 슬롯 4개는 통과하고 3개는 **score · grade가 NULL**이다. 판정이 화면이 아니라 함수 안에 있다

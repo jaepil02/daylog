@@ -73,7 +73,7 @@
 | 기능 | **150개** — AUTH 12 · ONB 4 · DASH 6 · LOG 17 · QUICK 9 · WEEK 5 · BOARD 17 · TASK 9 · AI 11 · EFF 11 · SET 11 · MAIL 9 · CMN 11 · TEAM 18 / P0 62 · P1 70 · P2 18 |
 | 요구사항 | **243개 + AC 11개** — 접두사 17종(기능 14 + 횡단 3: GLB 20 · NFR 7 · TEC 8) |
 | 화면 | **22본** + 메일 리포트는 SET-MAIN 내 섹션(화면 코드 없음) |
-| 데이터 모델 | 테이블 **22** + auth.users · 컬럼 173 · RLS 정책 **62** · 트리거 함수 **12** · security definer **16** · enum **10** · 마이그레이션 **27** · Storage 버킷 **2**(avatars · task-files) |
+| 데이터 모델 | 테이블 **22** + auth.users · 컬럼 173 · RLS 정책 **62** · 트리거 함수 **12** · security definer **17** · enum **10** · 마이그레이션 **27** · Storage 버킷 **2**(avatars · task-files) |
 | 에러 코드 | **72종 · 13 네임스페이스** — common · auth · onb · log · quick · board · task · ai · efficiency · settings · mail · cron · team |
 | 기술결정 | ADR **29건** |
 | 컬럼 가드 | tasks_column_guard의 잠금 컬럼 **6종** — difficulty · estimated_minutes · user_id · team_id · **start_date · due_date**. 팀 태스크에서 그 팀 팀장·관리자만 변경한다(team.field_locked 403). 개인 태스크는 가드 미발화이며 tasks_insert가 **타인 배정 시 team_id를 필수**로 해 개인 태스크가 본인 담당으로만 생기게 한다(D-18) |

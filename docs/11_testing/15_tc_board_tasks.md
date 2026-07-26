@@ -415,7 +415,7 @@
 |-------|------|:---:|----------|------|---------|----------------|------|
 | TC-TASK-06-N1 | 정상 | P1 | OPEN 이슈 | 태스크로 승격 | 새 태스크 생성 + 이슈에 승격 표시 | tasks 1행(**같은 팀·같은 담당자**) · 제목은 본문 100자 절단 · 설명은 전문 · task_issues.promoted_task_id 기록 | F-TASK-06·REQ-TASK-08 |
 | TC-TASK-06-C1 | 동시성·정합 | P1 | 위와 동일 | 세 변경을 한 번에 확인 | — | 태스크 생성 · promoted_task_id 기록 · 이력 행이 **한 트랜잭션**이다. 부분 반영이 남으면 실패다 | REQ-TASK-08 |
-| TC-TASK-06-T1 | 상태전이 | P1 | 승격 완료 | 새 태스크 이력 확인 | CREATED와 PROMOTED_FROM_ISSUE **둘 다** | 생성 사실과 생성 경위는 다른 정보다 — 두 행이 생기는 것이 의도다. PROMOTED_FROM_ISSUE는 트리거가 아니라 RPC가 직접 기록한다 | REQ-TASK-08·REQ-TASK-04 |
+| TC-TASK-06-T1 | 상태전이 | P1 | 승격 완료 | 새 태스크 이력 확인 | CREATED와 PROMOTED_FROM_ISSUE **둘 다** | 생성 사실과 생성 경위는 다른 정보다 — 두 행이 생기는 것이 의도다. **둘 다 task_activity_log 트리거가 남기며 RPC가 직접 쓰는 경로는 없다**(ADR-30) — PROMOTED_FROM_ISSUE는 promoted_task_id의 NULL → 값 전이로 발화한다 | REQ-TASK-08·REQ-TASK-04 |
 | TC-TASK-06-X1 | 엣지 | P1 | 승격 완료 | 원 이슈 상태 확인 | **OPEN 유지** | 자동으로 RESOLVED로 바꾸지 않는다 — 태스크가 생겼다는 것과 문제가 해결됐다는 것은 다른 사실이다 | REQ-TASK-08 |
 | TC-TASK-06-E1 | 오류 | P1 | **이미 승격된 이슈** | 재승격 시도 | 오류 통지 | **team.issue_already_promoted(409)** | REQ-TASK-08 |
 | TC-TASK-06-X2 | 엣지 | P1 | 승격 태스크 삭제 | 원 이슈 확인 후 재승격 | 재승격이 가능해진다 | promoted_task_id가 SET NULL로 비워진다 — 이력은 남기되 잘못된 승격을 되돌릴 경로를 남긴다 | REQ-TASK-08 |

@@ -4,12 +4,14 @@
 > **작성일**: 2026-07-25
 > **원천**: [../02_features/08_efficiency.md](../02_features/08_efficiency.md)(F-EFF-01~11) · .omc/handoffs/design_contract.md(8절 효율 산식 v4 · D-08) · [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md)(calc_efficiency_core · calc_efficiency · stats_* · 분모 window 정본) · [../../0724_meet.md](../../0724_meet.md)(9번 A~D 등급)
 > **개정일**: 2026-07-26 — 효율 산식 v3 → **v4**. 5축 → **6축**(공수 소화율 throughput_rate 신설)으로 가중을 15/15/22/18/18/12로 재배분하고, calc_efficiency 반환을 **13컬럼**(throughput_rate · occupied_minutes · concurrency 추가)으로, 실투입을 **투입 분 합**으로 고쳤다(D-17)
+>
+> **개정일**: 2026-07-26(2차) — 반환을 **skipped_slots를 더해 14컬럼**으로 고쳤다. 분모 window 절이 본래 요구하던 컬럼인데 RETURNS TABLE에서 빠져 있었고, 없으면 EFF-STATS가 분모 구성 요약을 채울 수 없다. 같은 변경에서 **member_summary의 skipped_slots도 코어 반환을 그대로 싣도록** 고쳤다 — 자체 계수는 근무 window 밖 건너뜀까지 세어 같은 사람·기간인데 표면마다 값이 갈린다.
 
 효율 산식의 정의처는 **private.calc_efficiency_core 하나**이며 **성과 중심 6축**이다(v4 · D-17). 그것을 부르는 경로가 셋이고 각 경로가 대상과 감사 책임을 진다.
 
 | 경로 | 함수 | security | 대상 | 감사 | 소유 문서 |
 |------|------|:--------:|------|:----:|----------|
-| 본인 조회 | **public.calc_efficiency(p_from, p_to)** | invoker 래퍼 | **auth.uid() 고정** | — | 본 문서 |
+| 본인 조회 | **public.calc_efficiency(p_from, p_to)** | definer 래퍼 | **auth.uid() 고정** | — | 본 문서 |
 | 팀원 상세 | member_summary(p_user_id, p_from, p_to, **p_scope = EFFICIENCY**) | definer | 검증된 팀원 | 1행 | [12_team.md](./12_team.md) |
 | 팀 목록 | team_overview(p_team_id) | definer | 팀 구성원 전원 | 1인 1행 | [12_team.md](./12_team.md) |
 
@@ -22,7 +24,7 @@
 | 항목 | 규칙 |
 |------|------|
 | 산출 위치 | DB 함수에서 수행한다(F-EFF-02). 클라이언트가 산식을 다시 구현하지 않는다 |
-| security | 코어만 definer이고 **public.calc_efficiency는 invoker 래퍼**다. 래퍼 자체는 권한을 만들지 않는다 |
+| security | 코어와 **public.calc_efficiency 래퍼가 모두 definer**다(ADR-30) — 코어 execute가 authenticated에서 revoke돼 있어 invoker 래퍼로는 코어를 부를 수 없다. 래퍼가 권한을 넓혀도 **대상 지정 인자가 없어** 타인을 고를 수 없다 |
 | **분모 window** | 근무 window(daily_work_schedules 우선 · profiles 폴백)를 30분 격자로 스냅해 슬롯을 전개한 뒤 제외 시간대·주말·공휴일·휴가(FULL 0 · HALF 반일)를 뺀다. **휴게 시간은 분모 성분이 아니다** — 퇴근 시각 자동 계산 전용이다 |
 | 분모 소비처 | 효율 · 대시보드 기록률 · 주간 히트맵 · 미기록 리마인더 대상 판정 · 메일 리포트 기록률 · 빠른 기록 질의 대상 판정 **여섯**이 참조만 하고 재정의하지 않는다(F-EFF-03) |
 | 가중치 | 기록 충실도 15 · 업무 집중 비중 15 · 계획 이행률 22 · 납기 준수율 18 · 공수 정확도 18 · **공수 소화율 12** = 100(**6축**) |
@@ -73,11 +75,11 @@ RETURNS TABLE (
 
 | 항목 | 내용 |
 |------|------|
-| 계층 | 원자·복합 연산(집계 함수 · **security invoker 래퍼** · STABLE) |
+| 계층 | 원자·복합 연산(집계 함수 · **security definer 래퍼** · STABLE) |
 | 쿼리 키 | **['efficiency', from, to]** — 3원소 고정. 대상자 자리가 존재하지 않는다 |
 | 권한 | **본인 고정**. 대상 지정 인자가 없어 세션에서 타인을 지정할 방법이 없다 |
 | 반환 행 | 일자별 행 + 기간 합계 행 1개(day IS NULL). 정렬은 (day IS NULL), day |
-| 반환 컬럼 수 | **13컬럼**이며 정본은 [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md)의 calc_efficiency_core 시그니처다. 래퍼는 코어와 같은 13컬럼을 그대로 흘려보낸다 |
+| 반환 컬럼 수 | **14컬럼**이며 정본은 [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md)의 calc_efficiency_core 시그니처다. 래퍼는 코어와 같은 14컬럼을 그대로 흘려보낸다. skipped_slots는 **분모에서 뺀 건너뜀 슬롯 수**(근무 window 안 기준)이며 EFF-STATS의 분모 구성 요약이 이 값을 쓴다 |
 | 실패 | auth.unauthenticated(401) · efficiency.invalid_period(422) — 시작 > 종료·허용 범위 초과 · efficiency.future_period(422) |
 
 **응답 예시(발췌)**

@@ -148,7 +148,7 @@ DayLog의 데이터 접근은 **4계층**이다. 조회는 TanStack Query + Supa
 | 에러 코드 | **13도메인 72종**(정본 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md) · 본 폴더 [02_errors.md](./02_errors.md)는 미러) |
 | 앱 RPC | **14종**(definer 예외 reassign_task 1종) |
 | 집계 함수 | **10종**(invoker 6 · **팀 집계 definer 4**) — **세션에서 호출 가능한 함수 기준**이며 private 산출 코어는 execute revoke라 제외한다(스키마 축으로는 6 + 코어 1 + 팀 집계 4 = 11) |
-| definer 전수 | **16종**(private 헬퍼 5 · 산출 코어 1 · 팀 집계 4 · 트리거 5 · 앱 RPC 1) |
+| definer 전수 | **17종**(private 헬퍼 5 · 산출 코어 1 · **본인 조회 래퍼 1** · 팀 집계 4 · 트리거 5 · 앱 RPC 1) |
 | Route Handler | **9종**(AI 1 · 메일 1 · 크론 3 · 관리자 4) |
 | 완료 기준 | 11항목(AC-01~11) |
 | 역할 | 3단계 — 관리자(ADMIN) ⊃ 팀장(LEADER) ⊃ 팀원(MEMBER) |
