@@ -357,7 +357,9 @@ export function WeekHeatmap({
         <div
           className="wh-grid"
           style={{
-            gridTemplateRows: `auto auto repeat(${slots.length}, var(--wh-cell-h)) auto auto`,
+            // 슬롯 행은 minmax(셀 최소높이, 1fr) — 콘텐츠 영역의 남은 높이를 행이 나눠
+            // 가져 화면 전체를 쓴다(2026-07-27 사용자 요청). 넘치면 wrap이 내부 스크롤.
+            gridTemplateRows: `auto auto repeat(${slots.length}, minmax(var(--wh-cell-h), 1fr)) auto auto`,
           }}
           onMouseLeave={() => setHover(null)}
         >

@@ -8,6 +8,10 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
+  /* 데스크톱 무스크롤 계약의 남은 높이를 받아 화면 전체를 쓴다 — 격자가 세로로 늘어난다.
+     모바일(페이지 스크롤)은 부모가 자연 높이라 flex:1이 사실상 무효과다(회귀 없음). */
+  flex: 1;
+  min-height: 0;
 }
 
 /* ── 인사이트 요약 ──────────────────────────────────── */
@@ -175,6 +179,18 @@
   border-radius: var(--radius-m3-md);
   background: var(--color-surface-container-lowest);
   padding: 12px;
+  /* 남은 높이의 소유자 — 격자가 이 안에서 늘어나고, 확장 로우(24시간)로 최소 높이 합이
+     가용 높이를 넘으면 여기가 내부 스크롤을 갖는다(화면 전체 스크롤 금지의 허용 구획). */
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.wh-grid-wrap > .wh-grid {
+  /* 남으면 채우고(grow), 넘치면 자연 높이 유지(basis auto) → wrap이 스크롤 */
+  flex: 1 0 auto;
 }
 
 .wh-grid {
@@ -314,7 +330,9 @@
 
 .wh-cell {
   position: relative;
-  height: var(--wh-cell-h);
+  /* 행이 1fr로 늘어나면 함께 늘어난다 — 최소만 보장(모바일·행 압축 시 붕괴 방지) */
+  height: auto;
+  min-height: var(--wh-cell-h);
   border-radius: 4px;
   border: none;
   padding: 0;
