@@ -3,7 +3,9 @@
 // WEEK-HEATMAP — 7일×슬롯 히트맵 (F-WEEK-01~03). 타임테이블 화면의 뷰 모드.
 // 패턴 인식에 최적화: 인터랙티브 범례(카테고리 하이라이트), 마지널 집계(일별
 // 합계·시간대 밀도), 리치 즉시 툴팁, 호버 크로스헤어, 연속 블록 시각 연결,
-// 지난주 대비 인사이트. 내비게이션(셀·요일 클릭)은 부모 콜백에 위임한다.
+// 지난주 대비 인사이트.
+// 셀 클릭은 **히트맵을 유지한 채 제자리 편집**(SlotEditDialog)이다 — 뷰를 타임라인으로
+// 강제 전환하지 않는다(2026-07-26 사용자 확정). 요일 헤더 클릭만 타임라인 진입을 부모에 위임한다.
 
 import { useMemo, useState } from "react";
 import type { WorkLog } from "@/lib/types";
@@ -23,6 +25,7 @@ import {
   isExcluded,
   isWeekend,
   slotEndHm,
+  slotIso,
   slotsBetween,
   todayStr,
   weekDates,
@@ -34,17 +37,25 @@ import { CategoryDot } from "@/components/ui/CategoryDot";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { SlotEditDialog } from "./SlotEditDialog";
+import { findPrevRecorded } from "./slotModel";
 import "./WeekHeatmap.css";
 
 interface WeekHeatmapProps {
   /** 월요일 (YYYY-MM-DD) */
   weekStart: string;
-  /** 셀 클릭 → 해당 날·슬롯의 타임라인 진입 (F-WEEK-03) */
-  onCellClick: (date: string, slot: string) => void;
   /** 요일 헤더 클릭 → 해당 날짜의 타임라인 진입 */
   onDayOpen: (date: string) => void;
   /** 빈 상태 CTA → 타임라인 뷰로 전환 */
   onGoTimeline: () => void;
+}
+
+/** 제자리 편집 대상 — 셀 하나(단일 슬롯) */
+interface HeatmapEdit {
+  date: string;
+  hm: string;
+  /** 기존 기록(건너뜀은 새 입력으로 취급) */
+  log: WorkLog | null;
 }
 
 interface HoverInfo {
@@ -65,7 +76,6 @@ function fmtCompact(min: number): string {
 
 export function WeekHeatmap({
   weekStart,
-  onCellClick,
   onDayOpen,
   onGoTimeline,
 }: WeekHeatmapProps) {
@@ -80,6 +90,8 @@ export function WeekHeatmap({
 
   const [selectedCats, setSelectedCats] = useState<Set<string>>(new Set());
   const [hover, setHover] = useState<HoverInfo | null>(null);
+  // 셀 제자리 편집 — 히트맵 뷰를 유지한 채 SlotEditDialog만 띄운다
+  const [edit, setEdit] = useState<HeatmapEdit | null>(null);
   // 24시간 확장 — null이면 자동(근무 외 기록이 있을 때 펼침)
   const [showEarly, setShowEarly] = useState<boolean | null>(null);
   const [showLate, setShowLate] = useState<boolean | null>(null);
@@ -473,7 +485,14 @@ export function WeekHeatmap({
                           bottom: r.bottom,
                         });
                       }}
-                      onClick={() => onCellClick(d, hm)}
+                      onClick={() => {
+                        const log = logMap.get(`${d}|${hm}`) ?? null;
+                        setEdit({
+                          date: d,
+                          hm,
+                          log: log && !log.skipped ? log : null,
+                        });
+                      }}
                     />
                   );
                 })}
@@ -563,6 +582,24 @@ export function WeekHeatmap({
             </p>
           )}
         </div>
+      )}
+
+      {/* 셀 제자리 편집 — 조건부 마운트 + key (폼 초기화 = 마운트, WeekCanvas와 동일 계약).
+          카테고리는 활성만 넘긴다(보관 카테고리는 새 입력 후보가 아님 — SlotEditDialog 계약). */}
+      {edit && (
+        <SlotEditDialog
+          key={`${edit.date}|${edit.hm}|${edit.log?.id ?? "new"}`}
+          date={edit.date}
+          hms={[edit.hm]}
+          initialLog={edit.log}
+          prevLog={findPrevRecorded(
+            (logs ?? []).filter((l) => l.loggedAt.startsWith(edit.date)),
+            slotIso(edit.date, edit.hm),
+          )}
+          categories={(categories ?? []).filter((c) => !c.archivedAt)}
+          tasks={tasks ?? []}
+          onClose={() => setEdit(null)}
+        />
       )}
     </div>
   );

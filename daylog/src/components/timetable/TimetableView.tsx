@@ -3,7 +3,8 @@
 // LOG-DAY / WEEK-HEATMAP 통합 — 타임테이블 (/timetable?date=YYYY-MM-DD&slot=HH:MM)
 // 한 주의 데이터를 타임라인(Tempo 캔버스) 또는 히트맵으로 전환해 본다.
 // date = 내비게이션(URL 정본), view = 표시 선호(localStorage로 기억).
-// 히트맵 셀 클릭 → 해당 날·슬롯의 타임라인으로 진입(?slot= 은 타임라인 강제).
+// 히트맵 셀 클릭은 히트맵을 유지한 채 제자리 편집(WeekHeatmap 내부 SlotEditDialog)이고,
+// ?slot= 진입(대시보드 미기록 링크 등)만 타임라인을 강제한다.
 //
 // URL 쿼리(date·slot)는 useSearchParams로 읽는다 — 클라이언트 컴포넌트에서 page의
 // searchParams prop을 use()로 풀면 소프트 내비게이션(router.replace) 뒤에도 값이 갱신되지
@@ -115,7 +116,7 @@ export function TimetableView() {
    * 쓴다: Date 생성자로 "YYYY-MM-DD"를 직접 파싱하면 UTC로 해석돼 시간대에 따라 하루 밀린다.
    *
    * 날짜만 옮길 때는 ?slot=을 떨군다 — 그 슬롯은 옮기기 전 날짜의 것이라 따라갈 대상이 없다.
-   * 히트맵 셀 클릭처럼 슬롯까지 지정하는 진입만 두 번째 인자를 준다.
+   * 슬롯까지 지정하는 진입(대시보드 미기록 링크 등)만 두 번째 인자를 준다.
    *
    * scroll: false — 날짜 이동은 같은 화면 내 데이터 교체라 스크롤을 맨 위로 되돌리지 않는다.
    */
@@ -127,15 +128,6 @@ export function TimetableView() {
       );
     },
     [router],
-  );
-
-  // 히트맵 셀 클릭 → 그 날·슬롯의 타임라인 편집으로 진입 (일자 전환 + 슬롯 지정)
-  const openSlot = useCallback(
-    (d: string, hm: string) => {
-      setView("timeline");
-      navigate(d, hm);
-    },
-    [navigate],
   );
 
   // 히트맵 요일 헤더 클릭(요일 피커) → 그 날짜의 타임라인으로
@@ -214,7 +206,6 @@ export function TimetableView() {
       ) : (
         <WeekHeatmap
           weekStart={weekStart}
-          onCellClick={openSlot}
           onDayOpen={openDay}
           onGoTimeline={() => changeView("timeline")}
         />
