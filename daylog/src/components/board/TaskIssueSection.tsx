@@ -32,7 +32,11 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { TextArea } from "@/components/ui/TextField";
 import { useToast } from "@/components/ui/Toast";
 import { SectionPager, usePaged } from "@/components/board/SectionPager";
-import { createTaskIssue, resolveTaskIssue } from "@/lib/data/mutations/team";
+import {
+  createTaskIssue,
+  promoteIssueToTask,
+  resolveTaskIssue,
+} from "@/lib/data/mutations/team";
 import { useTaskIssues } from "@/lib/data/queries";
 import { TASK_ISSUE_STATUS_LABEL, type Task, type TaskIssue } from "@/lib/types";
 import { formatTimestampKo } from "./task-format";
@@ -50,6 +54,8 @@ interface TaskIssueSectionProps {
   isLeader: boolean;
   /** 보고자·담당자 표시명 해석용 — 없는 uuid는 "알 수 없음"으로 떨어진다 */
   nameByUserId: ReadonlyMap<string, string>;
+  /** 승격 태스크 열기 — 같은 제자리 다이얼로그로 전환한다(라우트 이동 없음, UI 원칙 5) */
+  onOpenTask?: (taskId: string) => void;
 }
 
 export function TaskIssueSection({
@@ -57,6 +63,7 @@ export function TaskIssueSection({
   currentUserId,
   isLeader,
   nameByUserId,
+  onOpenTask,
 }: TaskIssueSectionProps) {
   const toast = useToast();
   const issues = useTaskIssues(task.id);
@@ -67,6 +74,9 @@ export function TaskIssueSection({
   const [resolvingId, setResolvingId] = useState<string | null>(null);
   const [resolution, setResolution] = useState("");
   const [resolveBusy, setResolveBusy] = useState(false);
+  /** 승격 확인 중인 이슈 id — 확인도 인라인이다(태스크가 실제로 생기므로 원클릭 금지) */
+  const [promotingId, setPromotingId] = useState<string | null>(null);
+  const [promoteBusy, setPromoteBusy] = useState(false);
 
   // 보고 = 담당자 본인 또는 관할 리더(task_issues_insert)
   const canReport =
@@ -88,6 +98,12 @@ export function TaskIssueSection({
     issue.status === "OPEN" &&
     currentUserId !== null &&
     (issue.reporterId === currentUserId || isLeader);
+
+  // 승격 = 관할 리더·admin 전용(F-TASK-06). promote_issue_to_task는 invoker라 내부
+  // tasks INSERT에 tasks_insert(리더·admin 단일 분기)가 그대로 걸린다 — 팀원에게
+  // 버튼을 내면 누를 때마다 403 토스트만 뜬다. 이미 승격된 이슈는 재승격 불가(409).
+  const canPromote = (issue: TaskIssue): boolean =>
+    isLeader && issue.promotedTaskId === null;
 
   const nameOf = (userId: string): string =>
     userId === currentUserId
@@ -132,6 +148,19 @@ export function TaskIssueSection({
       toast.apiError(err);
     } finally {
       setResolveBusy(false);
+    }
+  };
+
+  const commitPromote = async (issue: TaskIssue) => {
+    setPromoteBusy(true);
+    try {
+      await promoteIssueToTask(issue.id);
+      toast.success("이슈를 태스크로 승격했습니다.");
+      setPromotingId(null);
+    } catch (err) {
+      toast.apiError(err);
+    } finally {
+      setPromoteBusy(false);
     }
   };
 
@@ -219,6 +248,18 @@ export function TaskIssueSection({
                     {issue.userId !== issue.reporterId &&
                       ` · 담당 ${nameOf(issue.userId)}`}
                   </span>
+                  {canPromote(issue) && promotingId !== issue.id && (
+                    <Button
+                      variant="text"
+                      icon="move_up"
+                      onClick={() => {
+                        setPromotingId(issue.id);
+                        setResolvingId(null);
+                      }}
+                    >
+                      태스크로 승격
+                    </Button>
+                  )}
                   {canResolve(issue) && resolvingId !== issue.id && (
                     <Button
                       variant="text"
@@ -226,6 +267,7 @@ export function TaskIssueSection({
                       onClick={() => {
                         setResolvingId(issue.id);
                         setResolution("");
+                        setPromotingId(null);
                       }}
                     >
                       해결 처리
@@ -233,6 +275,51 @@ export function TaskIssueSection({
                   )}
                 </div>
                 <p className="task-issues__content">{issue.content}</p>
+
+                {/* 인라인 승격 확인 — 새 태스크가 실제로 생기므로 원클릭으로 만들지 않는다.
+                    확인도 팝업이 아니라 제자리 전환이다(UI 원칙 6). */}
+                {promotingId === issue.id && (
+                  <div className="task-issues__resolve">
+                    <p className="task-issues__promote-note">
+                      이슈 내용을 제목·설명으로 하는 새 태스크를 같은 팀의{" "}
+                      <strong>{nameOf(issue.userId)}</strong> 담당으로
+                      생성합니다. 이슈가 해결 처리되지는 않습니다.
+                    </p>
+                    <div className="task-issues__form-actions">
+                      <Button
+                        variant="text"
+                        disabled={promoteBusy}
+                        onClick={() => setPromotingId(null)}
+                      >
+                        취소
+                      </Button>
+                      <Button
+                        icon="move_up"
+                        loading={promoteBusy}
+                        onClick={() => void commitPromote(issue)}
+                      >
+                        승격 확정
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                {/* 승격 결과 연결(F-TASK-06) — 원 이슈에서 승격 태스크로 바로 이동한다 */}
+                {issue.promotedTaskId && (
+                  <p className="task-issues__promoted">
+                    <Icon name="move_up" size={14} />
+                    태스크로 승격됨
+                    {onOpenTask && (
+                      <button
+                        type="button"
+                        className="task-issues__promoted-link"
+                        onClick={() => onOpenTask(issue.promotedTaskId!)}
+                      >
+                        승격 태스크 열기
+                      </button>
+                    )}
+                  </p>
+                )}
 
                 {/* 인라인 해결 입력 — 다이얼로그를 하나 더 띄우지 않는다(UI 원칙 6) */}
                 {resolvingId === issue.id && (

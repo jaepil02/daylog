@@ -563,3 +563,41 @@ export async function resolveTaskIssue(input: {
     throw refineTeamError(e);
   }
 }
+
+// ── #8 이슈 태스크 승격 ─────────────────────────────────────────────────────
+
+/**
+ * 이슈 → 태스크 승격(F-TASK-06 · 미팅 12) — promote_issue_to_task RPC 경유.
+ *
+ * RPC(0510 §5)가 원자적으로 처리한다: 이슈 content를 제목(100자 절단)·설명으로 하는
+ * 태스크를 **같은 팀·같은 담당자** 기본값으로 INSERT하고 task_issues.promoted_task_id에
+ * 결과를 연결한다. 이력(PROMOTED_FROM_ISSUE)은 promoted_task_id 갱신을 받은 definer
+ * 트리거가 남긴다. **이슈를 자동으로 RESOLVED로 바꾸지 않는다** — 태스크가 생겼다는 것과
+ * 문제가 해결됐다는 것은 다른 사실이다.
+ *
+ * RPC는 invoker라 내부 tasks INSERT에 tasks_insert 정책이 그대로 걸린다 —
+ * 실질 권한은 **관할 리더·admin**이고(팀원 세션은 42501), 재승격은
+ * team.issue_already_promoted(409)로 거부된다. 반환은 새 태스크 id다.
+ */
+export async function promoteIssueToTask(issueId: string): Promise<string> {
+  await requireUserId();
+  try {
+    const { data, error } = await sb().rpc("promote_issue_to_task", {
+      p_issue_id: issueId,
+    });
+    if (error) {
+      throw toApiError(error, {
+        on42501: () =>
+          new ApiError(
+            "task.issue_forbidden",
+            403,
+            "이슈를 태스크로 승격할 권한이 없습니다. 승격은 팀 리더·관리자가 합니다.",
+          ),
+      });
+    }
+    await invalidateAll();
+    return data;
+  } catch (e) {
+    throw refineTeamError(e);
+  }
+}

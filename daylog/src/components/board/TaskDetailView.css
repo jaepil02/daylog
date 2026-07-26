@@ -317,6 +317,30 @@
   overflow-wrap: anywhere;
 }
 
+.task-issues__promote-note {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+/* 승격 결과 연결 줄 — 아이콘·문구·이동 버튼을 한 줄로 */
+.task-issues__promoted {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-body-sm);
+  color: var(--color-primary);
+}
+
+.task-issues__promoted-link {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--color-primary);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 /* ── 난이도·잠금 표시 ────────────────────────────────────────────────────── */
 
 .task-detail__difficulty {
