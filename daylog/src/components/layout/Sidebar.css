@@ -1,0 +1,187 @@
+/* M3 내비게이션 드로어 (데스크톱 좌측 고정)
+
+   원칙 4 — **네비게이션 바 자체 스크롤 금지**.
+   overflow-y:auto를 두지 않는다. 대신 브랜드·섹션 헤더·항목 높이를 clamp(…, dvh, …)로
+   유동화해 낮은 뷰포트에서도 전 섹션을 펼친 채 수납한다.
+   수납 검산(항목 최대 9개 = ADMIN, 전 섹션 펼침 기준 — 섹션 헤더는 항목과 동일 규격):
+     700dvh → 패딩 28 + 브랜드 50 + 섹션헤더 3×38 + 항목 9×38 + gap 18 + 푸터 49 ≈ 601px
+     900dvh → 패딩 28 + 브랜드 58 + 섹션헤더 3×52 + 항목 9×45 + gap 32 + 푸터 57 ≈ 736px
+   항목이 더 늘어 이 여유를 먹으면 clamp 하한을 낮추는 것이 아니라 2 depth 접힘 기본값을
+   손보는 쪽이 맞다 — 스크롤을 되살리는 것은 계약 위반이다. */
+.app-sidebar {
+  display: none;
+  flex-direction: column;
+  width: 264px;
+  flex-shrink: 0;
+  /* 높이는 셸(flex row, 100dvh)이 stretch로 준다 — 100vh 하드코딩은 모바일 dvh와 어긋난다 */
+  min-height: 0;
+  overflow: hidden;
+  background: var(--color-surface-container-low);
+  padding: 16px 12px 12px;
+}
+
+/* 데스크톱(≥1024px)에서만 표시 — 유틸리티 대신 여기서 강제(임포트 순서 무관) */
+@media (width >= 1024px) {
+  .app-sidebar {
+    display: flex;
+  }
+}
+
+.app-sidebar__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  padding: 4px 12px clamp(10px, 1.6dvh, 20px);
+}
+
+.app-sidebar__brand-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: clamp(36px, 4.4dvh, 40px);
+  height: clamp(36px, 4.4dvh, 40px);
+  border-radius: var(--radius-m3-md);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.app-sidebar__brand-name {
+  font-size: var(--text-title-lg);
+  font-weight: 700;
+  color: var(--color-on-surface);
+  letter-spacing: -0.01em;
+}
+
+/* ── 2 depth: 섹션(업무/관리/설정) 헤더 = 펼침/접힘 토글 (원칙 3) ───────────── */
+.app-sidebar__nav {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.app-sidebar__section {
+  display: flex;
+  flex-direction: column;
+}
+
+/* 상위 메뉴(섹션 헤더)는 하위 항목과 동일 규격 — 높이·글자 크기를 항목과 맞춘다
+   (2026-07-26 사용자 지시: 상위 메뉴가 하위보다 작아 보이지 않게) */
+.app-sidebar__section-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  height: clamp(38px, 5dvh, 52px);
+  flex-shrink: 0;
+  padding: 0 12px 0 16px;
+  border: none;
+  background: transparent;
+  border-radius: var(--radius-m3-sm);
+  cursor: pointer;
+  text-align: left;
+}
+
+/* 접힌 섹션 안에 현재 화면이 있을 때 — 위치 신호를 잃지 않게 강조만 준다 */
+.app-sidebar__section-toggle--active .app-sidebar__section-label {
+  color: var(--color-primary);
+}
+
+.app-sidebar__section-label {
+  font-size: var(--text-label-lg);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--color-on-surface-variant);
+}
+
+.app-sidebar__caret {
+  color: var(--color-on-surface-variant);
+  transition: transform 150ms ease;
+}
+
+.app-sidebar__caret--collapsed {
+  transform: rotate(-90deg);
+}
+
+.app-sidebar__items {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(2px, 0.4dvh, 4px);
+  /* 위계 표현 — 하위 메뉴를 상위(섹션 헤더)보다 오른쪽으로 들여쓴다(2026-07-26 사용자 지시) */
+  padding-left: 16px;
+}
+
+.app-sidebar__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: clamp(38px, 5dvh, 52px);
+  flex-shrink: 0;
+  padding: 0 16px;
+  border-radius: var(--radius-m3-full);
+  color: var(--color-on-surface-variant);
+  font-size: var(--text-label-lg);
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.app-sidebar__item--active {
+  background: var(--color-secondary-container);
+  color: var(--color-on-secondary-container);
+  font-weight: 600;
+}
+
+.app-sidebar__footer {
+  margin-top: clamp(6px, 1dvh, 12px);
+  border-top: 1px solid var(--color-outline-variant);
+  padding-top: clamp(6px, 1dvh, 12px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  padding-left: 8px;
+  padding-right: 4px;
+}
+
+.app-sidebar__avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: clamp(32px, 4dvh, 36px);
+  height: clamp(32px, 4dvh, 36px);
+  border-radius: 50%;
+  background: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+  font-size: var(--text-label-lg);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.app-sidebar__user {
+  /* 이름·이메일 각 줄 말줄임의 성립 조건 — inline 자식에는 ellipsis가 무효라
+     flex column으로 블록화한다(짧은 표시명 계정에서 한 줄로 붙어 잘리던 결함) */
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.app-sidebar__user-name {
+  font-size: var(--text-label-lg);
+  font-weight: 600;
+  color: var(--color-on-surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-sidebar__user-email {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

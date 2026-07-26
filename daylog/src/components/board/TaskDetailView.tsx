@@ -1,0 +1,758 @@
+"use client";
+
+// 태스크 상세 — 전체 필드 조회·편집(F-TASK-01), 투입 시간(F-TASK-02),
+// 드래그 없는 상태 변경(F-BOARD-12), 삭제(F-BOARD-02, 연결 기록 보존 고지).
+//
+// **라우트가 아니라 제자리 다이얼로그다**(UI 원칙 5 — 네비에 없는 화면으로 화면 내부
+// 전환 금지). 구 `/board/[id]`는 `?task=<id>` 딥링크로 리다이렉트되고, 열림 상태는
+// 허브 셸((views)/layout.tsx)이 BoardHubProvider를 통해 소유한다. 칸반·간트·WBS 어디서
+// 열어도 같은 다이얼로그다.
+//
+// 다이얼로그가 되면서 두 가지 제약이 함께 붙었다.
+//  · **팝업 내부 스크롤 금지**(원칙 1) — 한 화면에 세로로 쌓여 있던 6개 섹션을 탭으로
+//    나눴다(화면 내 탭 전환은 원칙 5가 허용한다). 길이가 정해지지 않은 목록은 자르지
+//    않고 쪽을 나눈다(SectionPager).
+//  · **팝업 내 팝업 금지**(원칙 6) — 삭제 확인은 하단 액션 줄의 인라인 전환이고,
+//    첨부 삭제·이슈 해결 입력도 각 섹션 안의 인라인이다.
+//
+// 신 스키마 이식(2026-07-26): 유형(type)·프로젝트(project_id) 편집 필드와 프로젝트 링크를
+// 걷어냈다 — 두 컬럼이 신 tasks에 없다(PROJ 도메인 범위 밖·유형 축 폐지).
+//
+// 권한: 담당자 재지정·난이도·제한 시간·삭제는 **그 팀의 리더 또는 admin**이다
+// (tasks_team_guard·tasks_delete·reassign_task RPC의 판정을 UX로 앞당긴 선검증이며,
+// 최종 강제는 DB다). 개인 태스크 분기는 없다 — team_id가 NOT NULL이 되면서 사라졌다.
+
+import { useMemo, useState } from "react";
+import { useExternalDraft } from "@/lib/hooks/use-external-draft";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { CategoryDot } from "@/components/ui/CategoryDot";
+import { Dialog } from "@/components/ui/Dialog";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Icon } from "@/components/ui/Icon";
+import { ProgressBar } from "@/components/ui/ProgressBar";
+import { Select } from "@/components/ui/Select";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { StarRating } from "@/components/ui/StarRating";
+import { Tabs, type TabItem } from "@/components/ui/Tabs";
+import { TextArea, TextField } from "@/components/ui/TextField";
+import { useToast } from "@/components/ui/Toast";
+import { useTeamMemberOptions } from "@/components/team/useTeamMemberOptions";
+import { useTeamRole } from "@/components/team/useTeamRole";
+import { reassignTask } from "@/lib/data/mutations/team";
+import { deleteTask, updateTask } from "@/lib/data/mutations/tasks";
+import {
+  useMemberCategories,
+  useProfile,
+  useTask,
+  useTaskMinutes,
+  useTasks,
+} from "@/lib/data/queries";
+import { useTaskLogs } from "@/lib/data/task-logs";
+import { formatDateTimeKo, formatMinutes } from "@/lib/time";
+import {
+  TASK_PRIORITY_LABEL,
+  TASK_STATUSES,
+  TASK_STATUS_LABEL,
+  type Category,
+  type Task,
+  type TaskDifficulty,
+  type TaskPriority,
+  type TaskStatus,
+} from "@/lib/types";
+import { formatTimestampKo } from "./task-format";
+import { AttachmentSection } from "@/components/attachments/AttachmentSection";
+import { CommentSection } from "@/components/comments/CommentSection";
+import { DifficultyStars } from "./DifficultyStars";
+import { SectionPager, usePaged } from "./SectionPager";
+import { TaskIssueSection } from "./TaskIssueSection";
+import "./TaskDetailView.css";
+
+type DetailTab = "info" | "logs" | "issues" | "files" | "comments";
+
+const TABS: TabItem<DetailTab>[] = [
+  { value: "info", label: "정보", icon: "info" },
+  { value: "logs", label: "기록", icon: "link" },
+  { value: "issues", label: "이슈", icon: "report" },
+  { value: "files", label: "첨부", icon: "attach_file" },
+  { value: "comments", label: "댓글", icon: "mode_comment" },
+];
+
+/**
+ * 연결 업무 기록 한 쪽.
+ * Dialog는 상한 min(85dvh,720px)에 **overflow:hidden**이라 넘치면 스크롤이 아니라
+ * 잘린다(개정된 ui/Dialog.css). 720px 기준 헤더 56 + 본문 패딩 32 + 액션 64를 빼면
+ * 본문 예산이 ~568px이고, 제목 줄·상하위 칩·탭 바가 ~150px를 먼저 가져간다.
+ * 세로가 짧은 노트북(768px)에서는 예산이 ~290px까지 내려가므로 보수적으로 잡는다.
+ */
+const LOGS_PER_PAGE = 3;
+
+interface TaskDetailDialogProps {
+  /** null이면 닫힘 */
+  taskId: string | null;
+  onClose: () => void;
+  /** 상하위 태스크로 갈아타기 — 라우트 이동 없이 같은 다이얼로그가 대상만 바꾼다 */
+  onOpenTask: (taskId: string) => void;
+}
+
+/**
+ * 닫혀 있는 동안 언마운트한다 — 열 때마다 탭·드래프트가 초기 상태로 선다
+ * (MemberProfileDialog와 같은 계약). 대상이 바뀌면 key로 다시 마운트한다.
+ */
+export function TaskDetailDialog({
+  taskId,
+  onClose,
+  onOpenTask,
+}: TaskDetailDialogProps) {
+  if (!taskId) return null;
+  return (
+    <TaskDetailLoader
+      key={taskId}
+      id={taskId}
+      onClose={onClose}
+      onOpenTask={onOpenTask}
+    />
+  );
+}
+
+function TaskDetailLoader({
+  id,
+  onClose,
+  onOpenTask,
+}: {
+  id: string;
+  onClose: () => void;
+  onOpenTask: (taskId: string) => void;
+}) {
+  // undefined = 로딩, null = 404(삭제됐거나 가시 범위 밖)
+  const task = useTask(id);
+
+  if (task === undefined) {
+    return (
+      <Dialog open onClose={onClose} title="태스크 상세" icon="task" size="lg" showClose>
+        {/* .task-detail 래퍼를 그대로 둔다 — 패널 폭 확장이 이 클래스에 걸려 있어
+            로딩→본문 전환에서 다이얼로그 너비가 튀지 않는다 */}
+        <div className="task-detail" aria-hidden>
+          <div className="task-detail__panel">
+            <Skeleton className="h-8 w-2/3" />
+            <Skeleton className="h-40 w-full rounded-m3-lg" />
+            <Skeleton className="h-24 w-full rounded-m3-lg" />
+          </div>
+        </div>
+      </Dialog>
+    );
+  }
+
+  if (task === null) {
+    return (
+      <Dialog
+        open
+        onClose={onClose}
+        title="태스크 상세"
+        icon="task"
+        size="lg"
+        showClose
+        actions={<Button onClick={onClose}>닫기</Button>}
+      >
+        <div className="task-detail">
+          <EmptyState
+            icon="search_off"
+            title="태스크를 찾을 수 없습니다"
+            description="삭제되었거나 접근 권한이 없는 태스크입니다."
+          />
+        </div>
+      </Dialog>
+    );
+  }
+
+  return (
+    <TaskDetailBody
+      id={id}
+      task={task}
+      onClose={onClose}
+      onOpenTask={onOpenTask}
+    />
+  );
+}
+
+interface TaskDetailBodyProps {
+  id: string;
+  task: Task;
+  onClose: () => void;
+  onOpenTask: (taskId: string) => void;
+}
+
+function TaskDetailBody({
+  id,
+  task,
+  onClose,
+  onOpenTask,
+}: TaskDetailBodyProps) {
+  const toast = useToast();
+  const [tab, setTab] = useState<DetailTab>("info");
+
+  // 필드별 드래프트 — 커밋 성공 시 store 값과 일치하고, 외부 갱신은 필드별
+  // useExternalDraft로만 동기화해 편집 중인 다른 필드를 덮어쓰지 않는다.
+  const [titleEditing, setTitleEditing] = useState(false);
+  const [titleDraft, setTitleDraft] = useState(task.title);
+  const [statusDraft, setStatusDraft] = useExternalDraft<TaskStatus>(
+    task.status,
+  );
+  const [priorityDraft, setPriorityDraft] = useExternalDraft<TaskPriority>(
+    task.priority,
+  );
+  const [dueDraft, setDueDraft] = useExternalDraft(task.dueDate ?? "");
+  const [estDraft, setEstDraft] = useExternalDraft(
+    task.estimatedMinutes == null ? "" : String(task.estimatedMinutes),
+  );
+  const [descDraft, setDescDraft] = useExternalDraft(task.description ?? "");
+  const [estError, setEstError] = useState<string | null>(null);
+  /** 삭제 확인 — 다이얼로그를 하나 더 띄우지 않고 액션 줄을 갈아 끼운다(UI 원칙 6) */
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [reassigning, setReassigning] = useState(false);
+
+  // ── 팀 확장 ──────────────────────────────────────────────────────────────
+  const profile = useProfile();
+  const { ledTeams, isAdmin } = useTeamRole();
+  const { members: teamMembers } = useTeamMemberOptions();
+  /**
+   * "이 태스크를 관리할 수 있는가" — 전역 리더 여부가 아니라 **해당 팀 기준**이다.
+   * 담당자 재지정·채점 컬럼·삭제의 DB 판정도 led_team_ids()에 그 팀이 있는지를 보고,
+   * admin은 is_admin() 분기로 통과한다(0200_rls_helpers §4).
+   */
+  const canManage = isAdmin || ledTeams.some((t) => t.id === task.teamId);
+
+  const nameByUserId = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const m of teamMembers) map.set(m.userId, m.displayName);
+    if (profile) map.set(profile.id, profile.displayName);
+    return map;
+  }, [teamMembers, profile]);
+  const assigneeName = nameByUserId.get(task.userId) ?? null;
+
+  // 상하위 이동 — 트리 전환도 라우트가 아니라 이 다이얼로그의 대상 교체다
+  const allTasks = useTasks();
+  const parentTask = task.parentId
+    ? ((allTasks ?? []).find((t) => t.id === task.parentId) ?? null)
+    : null;
+  const childTasks = useMemo(
+    () => (allTasks ?? []).filter((t) => t.parentId === task.id),
+    [allTasks, task.id],
+  );
+
+  // 투입 시간 — useTaskMinutes 단건 모드 (F-TASK-02). null=로딩, 0=기록 없음
+  const taskMinutes = useTaskMinutes(undefined, undefined, id);
+  const spent = taskMinutes === null ? null : (taskMinutes[0]?.minutes ?? 0);
+
+  // 연결 업무 기록 — task_id 필터, 최신순(skip 제외)
+  const logs = useTaskLogs(id);
+  const pagedLogs = usePaged(logs, LOGS_PER_PAGE);
+
+  // 담당자 카테고리로 매핑한다(보관 포함) — 리더 축으로 남의 태스크를 볼 때
+  // 본인 스코프 훅이면 기록 카테고리가 전부 "미분류"로 표시된다
+  const categories = useMemberCategories(task.userId);
+  const categoryById = useMemo(() => {
+    const map = new Map<string, Category>();
+    for (const c of categories ?? []) map.set(c.id, c);
+    return map;
+  }, [categories]);
+
+  const commitTitle = async () => {
+    setTitleEditing(false);
+    const trimmed = titleDraft.trim();
+    if (!trimmed || trimmed === task.title) {
+      setTitleDraft(task.title);
+      return;
+    }
+    try {
+      await updateTask(id, { title: trimmed });
+      toast.success("제목을 저장했습니다.");
+    } catch (err) {
+      toast.apiError(err);
+      setTitleDraft(task.title);
+    }
+  };
+
+  // DONE 전이 시 completedAt은 트리거가 자동 기록·해제한다
+  const commitStatus = async (next: TaskStatus) => {
+    setStatusDraft(next);
+    if (next === task.status) return;
+    try {
+      await updateTask(id, { status: next });
+      toast.success(
+        next === "DONE" ? "완료로 변경했습니다." : "상태를 변경했습니다.",
+      );
+    } catch (err) {
+      toast.apiError(err);
+      setStatusDraft(task.status);
+    }
+  };
+
+  const commitPriority = async (next: TaskPriority) => {
+    setPriorityDraft(next);
+    if (next === task.priority) return;
+    try {
+      await updateTask(id, { priority: next });
+      toast.success("우선순위를 변경했습니다.");
+    } catch (err) {
+      toast.apiError(err);
+      setPriorityDraft(task.priority);
+    }
+  };
+
+  const commitDue = async () => {
+    const next = dueDraft || null;
+    if (next === task.dueDate) return;
+    try {
+      await updateTask(id, { dueDate: next });
+      toast.success("마감일을 저장했습니다.");
+    } catch (err) {
+      toast.apiError(err);
+      setDueDraft(task.dueDate ?? "");
+    }
+  };
+
+  const commitEstimated = async () => {
+    const raw = estDraft.trim();
+    const next = raw === "" ? null : Number(raw);
+    if (next !== null && (!Number.isInteger(next) || next <= 0)) {
+      setEstError("1 이상의 정수(분)를 입력하세요.");
+      return;
+    }
+    setEstError(null);
+    if (next === task.estimatedMinutes) return;
+    try {
+      await updateTask(id, { estimatedMinutes: next });
+      toast.success("제한 시간을 저장했습니다.");
+    } catch (err) {
+      // 비리더 우회 시 team.field_locked/403 — refineTeamError가 문안을 채운다
+      toast.apiError(err);
+      setEstDraft(
+        task.estimatedMinutes == null ? "" : String(task.estimatedMinutes),
+      );
+    }
+  };
+
+  /**
+   * 난이도 — 별을 고르는 순간이 곧 커밋이다. 선택지가 5개뿐이라 "입력 중" 상태가 없고,
+   * 실패 시 값이 애초에 움직이지 않으므로 롤백할 것도 없다.
+   */
+  const commitDifficulty = async (next: TaskDifficulty) => {
+    if (next === task.difficulty) return;
+    try {
+      await updateTask(id, { difficulty: next });
+      toast.success("난이도를 저장했습니다.");
+    } catch (err) {
+      toast.apiError(err);
+    }
+  };
+
+  const commitDescription = async () => {
+    const next = descDraft.trim() || null;
+    if (next === task.description) return;
+    try {
+      await updateTask(id, { description: next });
+      toast.success("설명을 저장했습니다.");
+    } catch (err) {
+      toast.apiError(err);
+      setDescDraft(task.description ?? "");
+    }
+  };
+
+  /**
+   * 담당자 재지정 — 연결 기록 유무와 무관하게 reassign_task RPC 하나로 통일한다(D1).
+   * RPC가 한 트랜잭션에서 ① 리더·같은 팀 검증 → ② work_log_entries의 태스크 연결 해제
+   * → ③ tasks.user_id 갱신 순으로 처리한다. **기록 소유권은 이관하지 않는다** —
+   * 넘기면 두 사람의 효율 지표가 소급 변조된다.
+   */
+  const commitAssignee = async (newUserId: string) => {
+    if (!newUserId || newUserId === task.userId) return;
+    setReassigning(true);
+    try {
+      await reassignTask({ taskId: id, newUserId });
+      toast.success("담당자를 변경했습니다. 기존 기록의 태스크 연결은 해제됩니다.");
+    } catch (err) {
+      toast.apiError(err);
+    } finally {
+      setReassigning(false);
+    }
+  };
+
+  const confirmDelete = async () => {
+    setDeleting(true);
+    try {
+      await deleteTask(id);
+      toast.success("태스크를 삭제했습니다. 연결된 기록은 보존됩니다.");
+      onClose();
+    } catch (err) {
+      toast.apiError(err);
+      setDeleting(false);
+      setConfirmingDelete(false);
+    }
+  };
+
+  const est = task.estimatedMinutes;
+  const progressPct =
+    est != null && spent !== null ? Math.round((spent / est) * 100) : null;
+
+  // 다이얼로그 헤더 title은 문자열만 받는다 — 제목 인라인 편집은 본문 첫 줄이 맡는다.
+  return (
+    <Dialog
+      open
+      onClose={() => {
+        if (!deleting) onClose();
+      }}
+      title="태스크 상세"
+      icon="task"
+      size="lg"
+      showClose
+      actions={
+        confirmingDelete ? (
+          <>
+            <span className="task-detail__confirm-text">
+              삭제할까요? 연결된 업무 기록은 보존됩니다.
+            </span>
+            <Button
+              variant="text"
+              disabled={deleting}
+              onClick={() => setConfirmingDelete(false)}
+            >
+              취소
+            </Button>
+            <Button
+              variant="danger"
+              loading={deleting}
+              onClick={() => void confirmDelete()}
+            >
+              삭제
+            </Button>
+          </>
+        ) : (
+          <>
+            {canManage && (
+              <Button
+                variant="danger"
+                icon="delete"
+                onClick={() => setConfirmingDelete(true)}
+              >
+                삭제
+              </Button>
+            )}
+            <Button variant="text" onClick={onClose}>
+              닫기
+            </Button>
+          </>
+        )
+      }
+    >
+      <div className="task-detail">
+        {/* 제목 인라인 편집 — 다이얼로그 헤더는 문자열만 받으므로 본문 최상단이 제목 줄이다 */}
+        <div className="task-detail__titlebar">
+          {titleEditing ? (
+            <TextField
+              value={titleDraft}
+              maxLength={100}
+              autoFocus
+              className="task-detail__title-field"
+              onChange={(e) => setTitleDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.currentTarget.blur();
+                if (e.key === "Escape") {
+                  setTitleDraft(task.title);
+                  setTitleEditing(false);
+                }
+              }}
+              onBlur={() => void commitTitle()}
+            />
+          ) : (
+            <button
+              type="button"
+              className="task-detail__title state-layer"
+              title="클릭하여 제목 수정"
+              onClick={() => {
+                setTitleDraft(task.title);
+                setTitleEditing(true);
+              }}
+            >
+              <span className="task-detail__title-text">{task.title}</span>
+              <Icon name="edit" size={18} className="task-detail__title-icon" />
+            </button>
+          )}
+        </div>
+
+        {/* 상하위 전환 — 트리를 오갈 때도 다이얼로그를 닫지 않는다 */}
+        {(parentTask || childTasks.length > 0) && (
+          <div className="task-detail__tree">
+            {parentTask && (
+              <button
+                type="button"
+                className="task-detail__tree-chip"
+                onClick={() => onOpenTask(parentTask.id)}
+              >
+                <Icon name="arrow_upward" size={14} />
+                상위: {parentTask.title}
+              </button>
+            )}
+            {childTasks.map((child) => (
+              <button
+                key={child.id}
+                type="button"
+                className="task-detail__tree-chip"
+                onClick={() => onOpenTask(child.id)}
+              >
+                <Icon name="subdirectory_arrow_right" size={14} />
+                {child.title}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <Tabs tabs={TABS} value={tab} onChange={setTab} />
+
+        <div className="task-detail__panel" role="tabpanel">
+          {tab === "info" && (
+            <>
+              <div className="task-detail__fields">
+                <Select
+                  label="상태"
+                  value={statusDraft}
+                  supportingText={
+                    task.completedAt
+                      ? `완료: ${formatTimestampKo(task.completedAt)}`
+                      : undefined
+                  }
+                  onChange={(e) =>
+                    void commitStatus(e.target.value as TaskStatus)
+                  }
+                >
+                  {TASK_STATUSES.map((s) => (
+                    <option key={s} value={s}>
+                      {TASK_STATUS_LABEL[s]}
+                    </option>
+                  ))}
+                </Select>
+                <Select
+                  label="우선순위"
+                  value={priorityDraft}
+                  onChange={(e) =>
+                    void commitPriority(e.target.value as TaskPriority)
+                  }
+                >
+                  {(Object.keys(TASK_PRIORITY_LABEL) as TaskPriority[]).map(
+                    (p) => (
+                      <option key={p} value={p}>
+                        {TASK_PRIORITY_LABEL[p]}
+                      </option>
+                    ),
+                  )}
+                </Select>
+                <TextField
+                  label="마감일"
+                  type="date"
+                  value={dueDraft}
+                  onChange={(e) => setDueDraft(e.target.value)}
+                  onBlur={() => void commitDue()}
+                />
+                {/* 제한 시간 — 효율 v2 시간준수의 분자다(EV-03: "예상 소요" → "제한 시간") */}
+                {canManage ? (
+                  <TextField
+                    label="제한 시간(분)"
+                    type="number"
+                    min={1}
+                    step={30}
+                    placeholder="예: 90"
+                    value={estDraft}
+                    error={estError}
+                    trailing={
+                      <span className="text-body-sm text-on-surface-variant">
+                        분
+                      </span>
+                    }
+                    onChange={(e) => setEstDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") e.currentTarget.blur();
+                    }}
+                    onBlur={() => void commitEstimated()}
+                  />
+                ) : (
+                  <div className="task-detail__locked">
+                    <p className="task-detail__locked-label">제한 시간</p>
+                    <p className="text-body-md text-on-surface">
+                      {task.estimatedMinutes == null
+                        ? "지정되지 않음"
+                        : formatMinutes(task.estimatedMinutes)}
+                    </p>
+                  </div>
+                )}
+                {canManage ? (
+                  <Select
+                    label="담당자"
+                    value={task.userId}
+                    disabled={reassigning || teamMembers.length === 0}
+                    supportingText="변경하면 기존 기록의 태스크 연결이 해제됩니다."
+                    onChange={(e) => void commitAssignee(e.target.value)}
+                  >
+                    {/* 현재 담당자가 팀원 목록에 없을 수도 있다(제명 직후 등) — 값 유실 방지 */}
+                    {!teamMembers.some((m) => m.userId === task.userId) && (
+                      <option value={task.userId}>
+                        {assigneeName ?? "현재 담당자"}
+                      </option>
+                    )}
+                    {teamMembers.map((m) => (
+                      <option key={m.userId} value={m.userId}>
+                        {m.displayName}
+                      </option>
+                    ))}
+                  </Select>
+                ) : (
+                  <div className="task-detail__locked">
+                    <p className="task-detail__locked-label">담당자</p>
+                    <p className="text-body-md text-on-surface">
+                      {assigneeName ?? "—"}
+                    </p>
+                  </div>
+                )}
+                <div className="task-detail__difficulty">
+                  <span className="task-detail__difficulty-label">난이도</span>
+                  {canManage ? (
+                    <DifficultyStars
+                      value={task.difficulty}
+                      size={20}
+                      onChange={(next) => void commitDifficulty(next)}
+                    />
+                  ) : (
+                    <StarRating value={task.difficulty} size={18} />
+                  )}
+                </div>
+              </div>
+
+              <TextArea
+                label="설명"
+                rows={2}
+                placeholder="세부 내용을 적어 두세요"
+                supportingText="입력 후 바깥을 클릭하면 저장됩니다."
+                value={descDraft}
+                onChange={(e) => setDescDraft(e.target.value)}
+                onBlur={() => void commitDescription()}
+              />
+
+              <p className="task-detail__caption">
+                생성 {formatTimestampKo(task.createdAt)}
+                {task.completedAt &&
+                  ` · 완료 ${formatTimestampKo(task.completedAt)}`}
+                {!canManage &&
+                  " · 제한 시간·난이도·담당자는 팀 리더가 관리합니다."}
+              </p>
+            </>
+          )}
+
+          {tab === "logs" && (
+            <>
+              {/* 투입 시간 — 카드 대신 한 줄 배너다. 카드(제목+수치+진행+캡션)는 ~148px를
+                  먹어 그만큼 기록 목록이 잘린다(Dialog가 overflow:hidden이라 잘림이 곧 유실). */}
+              <div className="task-detail__spent">
+                <Icon name="timer" size={18} />
+                <span className="task-detail__spent-value">
+                  {spent === null ? "—" : formatMinutes(spent)}
+                </span>
+                {est != null && spent !== null && progressPct !== null ? (
+                  <>
+                    <ProgressBar value={Math.min(100, progressPct)} />
+                    <span className="task-detail__spent-note">
+                      제한 {formatMinutes(est)} 대비 {progressPct}%
+                    </span>
+                  </>
+                ) : (
+                  <span className="task-detail__spent-note">
+                    연결 기록 수 × 30분
+                  </span>
+                )}
+              </div>
+
+              <Card padded={false} className="task-detail__logs-card">
+                <div className="task-detail__logs-head">
+                  <h3 className="task-detail__card-title">
+                    <Icon name="link" size={18} />
+                    연결 업무 기록
+                  </h3>
+                  {logs !== null && (
+                    <Badge variant="neutral">{logs.length}</Badge>
+                  )}
+                </div>
+                {logs === null ? (
+                  <div className="flex flex-col gap-2 p-5">
+                    <Skeleton className="h-6 w-full" />
+                    <Skeleton className="h-6 w-2/3" />
+                  </div>
+                ) : logs.length === 0 ? (
+                  <EmptyState
+                    icon="link_off"
+                    title="연결된 업무 기록이 없습니다"
+                    description="타임테이블에서 기록을 남길 때 이 태스크를 연결할 수 있습니다."
+                    className="py-6"
+                  />
+                ) : (
+                  <>
+                    <ul className="task-detail__logs">
+                      {pagedLogs.items.map((log) => {
+                        const category = log.categoryId
+                          ? categoryById.get(log.categoryId)
+                          : undefined;
+                        return (
+                          <li key={log.id} className="task-detail__log">
+                            <span className="task-detail__log-time">
+                              {formatDateTimeKo(log.loggedAt)}
+                            </span>
+                            <CategoryDot
+                              color={category?.color ?? "#78909C"}
+                              name={category?.name ?? "미분류"}
+                            />
+                            {log.memo ? (
+                              <span className="task-detail__log-memo">
+                                {log.memo}
+                              </span>
+                            ) : (
+                              <span className="task-detail__log-memo task-detail__log-memo--empty">
+                                메모 없음
+                              </span>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    <SectionPager
+                      pageIndex={pagedLogs.pageIndex}
+                      pageCount={pagedLogs.pageCount}
+                      total={pagedLogs.total}
+                      unit="건"
+                      onChange={pagedLogs.setPageIndex}
+                    />
+                  </>
+                )}
+              </Card>
+            </>
+          )}
+
+          {tab === "issues" && (
+            <TaskIssueSection
+              task={task}
+              currentUserId={profile?.id ?? null}
+              isLeader={canManage}
+              nameByUserId={nameByUserId}
+            />
+          )}
+
+          {/* 첨부(F-TASK-03·04·05) — 권한은 task 가시성 상속이라 별도 분기가 없다(ADR-20) */}
+          {tab === "files" && (
+            <AttachmentSection taskId={id} currentUserId={profile?.id ?? null} />
+          )}
+
+          {/* 댓글(F-TASK-08) — 평면·작성 전용(수정·삭제 정책이 DB에 없다) */}
+          {tab === "comments" && <CommentSection taskId={task.id} />}
+        </div>
+      </div>
+    </Dialog>
+  );
+}

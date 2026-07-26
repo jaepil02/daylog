@@ -1,0 +1,268 @@
+/* 공개 인증 4본(AUTH-LOGIN·INVITE·FORGOT·RESET) 공용 폼 — 중앙 카드 레이아웃.
+   좌측 네비가 없는 화면이라 가운데 정렬이 정본이다(docs/07_screen/03_auth_onboarding.md 도입부).
+   다만 **페이지 스크롤은 만들지 않는다**(폼 예외 폐지) — 카드를 자르는 대신 여백·간격을
+   뷰포트 높이에 따라 줄여 수납한다(아래 height 미디어 쿼리). 낮은 뷰포트에서는 상단 정렬로
+   바꿔 가상 키보드가 올라와도 제출 버튼이 밀려 가려지지 않게 한다. */
+
+.auth-page {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 32px;
+  padding-bottom: calc(48px + env(safe-area-inset-bottom));
+  padding-left: max(20px, env(safe-area-inset-left));
+  padding-right: max(20px, env(safe-area-inset-right));
+  background:
+    radial-gradient(
+      1100px 560px at 88% -12%,
+      var(--color-primary-container) 0%,
+      transparent 62%
+    ),
+    radial-gradient(
+      900px 520px at -12% 112%,
+      var(--color-secondary-container) 0%,
+      transparent 55%
+    ),
+    var(--color-surface);
+}
+
+.auth-page--loading {
+  color: var(--color-primary);
+}
+
+.auth-page__inner {
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.auth-page__logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  align-self: center;
+  color: var(--color-on-surface);
+  text-decoration: none;
+}
+
+.auth-page__logo-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  box-shadow: var(--shadow-e1);
+}
+
+.auth-page__logo-text {
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.auth-card {
+  overflow: hidden;
+}
+
+.auth-card__tabs .m3-tabs__tab {
+  flex: 1 1 0;
+}
+
+.auth-card__body {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.auth-card__error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-m3-md);
+  background: var(--color-error-container);
+  color: var(--color-on-error-container);
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+
+.auth-card__form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.auth-card__submit {
+  width: 100%;
+  margin-top: 4px;
+}
+
+/* 낮은 뷰포트 수납 — 카드 내부 여백·간격을 비율로 줄여 페이지 스크롤을 만들지 않는다.
+   초대 수락·재설정처럼 입력이 많은 화면이 먼저 걸리므로 공용 규칙으로 둔다. */
+@media (height < 760px) {
+  .auth-page {
+    align-items: flex-start;
+    padding-top: 20px;
+    padding-bottom: calc(20px + env(safe-area-inset-bottom));
+  }
+
+  .auth-page__inner {
+    gap: 12px;
+  }
+
+  .auth-card__body {
+    padding: 18px;
+    gap: 12px;
+  }
+
+  .auth-card__form {
+    gap: 10px;
+  }
+
+  .auth-page__logo-mark {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+  }
+}
+
+.auth-card__notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-m3-md);
+  background: var(--color-surface-container-low);
+  line-height: 1.4;
+}
+
+.auth-card__switch {
+  text-align: center;
+}
+
+.auth-card__switch a {
+  color: var(--color-primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.auth-card__switch a:hover {
+  text-decoration: underline;
+}
+
+/* 회원가입 OTP 확인 단계 */
+.auth-otp__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 4px 4px 4px 0;
+  border: none;
+  background: none;
+  color: var(--color-on-surface-variant);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.auth-otp__back:hover:not(:disabled) {
+  color: var(--color-on-surface);
+}
+
+.auth-otp__back:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.auth-otp__email {
+  color: var(--color-on-surface);
+  font-weight: 700;
+  word-break: break-all;
+}
+
+/* 인증 코드 입력 — 크고 넓은 자간의 중앙 정렬 숫자 입력 */
+.auth-otp__field .m3-field__input {
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: 0.4em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.auth-otp__field .m3-field__input::placeholder {
+  font-size: 0.9375rem;
+  font-weight: 400;
+  letter-spacing: normal;
+  font-family: inherit;
+}
+
+.auth-otp__resend {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.auth-otp__resend button {
+  border: none;
+  background: none;
+  color: var(--color-primary);
+  font-size: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.auth-otp__resend button:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.auth-otp__resend button:disabled {
+  color: var(--color-on-surface-variant);
+  cursor: not-allowed;
+}
+
+/* 체험 계정 안내 박스 */
+.auth-demo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 18px;
+  border: 1px dashed var(--color-outline-variant);
+  border-radius: var(--radius-m3-lg);
+  background: var(--color-surface-container-low);
+}
+
+.auth-demo__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-primary);
+}
+
+.auth-demo__cred {
+  font-size: 0.8125rem;
+  color: var(--color-on-surface-variant);
+}
+
+.auth-demo__cred code {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--color-surface-container-high);
+  color: var(--color-on-surface);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.75rem;
+}
+
+.auth-demo__btn {
+  align-self: flex-start;
+  margin-top: 4px;
+}

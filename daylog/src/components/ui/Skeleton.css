@@ -1,0 +1,10 @@
+/* 스켈레톤 플레이스홀더 */
+.m3-skeleton {
+  background: var(--color-surface-container-high);
+  border-radius: var(--radius-m3-sm);
+  animation: skeleton-pulse 1.6s ease-in-out infinite;
+}
+
+.m3-skeleton--circle {
+  border-radius: 50%;
+}

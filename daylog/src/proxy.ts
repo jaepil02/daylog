@@ -1,0 +1,163 @@
+// Next 16 Proxy(구 middleware) — Supabase 세션 갱신 + fail-closed 라우트 가드.
+// (docs/04_architecture/02_authn_session.md · 03_rls_owner_isolation.md · 07_screen/01_standards.md §1)
+//  - 공개 경로 4종: '/login', '/invite', '/forgot-password', '/reset-password'
+//    (2026-07-23 B2B 전환 — 랜딩/·회원가입/signup 제거)
+//  - 제거 경로('/', '/signup'): 미인증 → /login · 인증 → /dashboard (경로 자체는 리다이렉트로 흡수)
+//  - 미인증 보호 경로 → /login?redirectTo=  · 미온보딩 → /onboarding · 완료자 공개/온보딩 → /dashboard
+//  - 역할 라우트: /team(리더·admin) · /timesheet·/admin·/admin/*(admin) → 비권한자 /dashboard
+//
+// **하이브리드 admin(ADR-25 · F-AUTH-12)**: admin 판정은 profiles.is_admin 단일 정본이다
+// (team_members.role='ADMIN'은 0880에서 봉인됐다). LEADER 게이트는 team_members.role='LEADER'
+// 또는 is_admin=true(admin ⊃ leader)로 통과한다.
+//
+// **최종 강제는 RLS다** — 이 가드는 UX 보조(잘못 들어간 사용자를 빈 화면 대신 대시보드로
+// 되돌리는 용도)이며 신뢰 경계가 아니다. 가드를 우회해 도달해도 데이터는 RLS가 막는다
+// (docs/07_screen/01_standards.md §1-3).
+
+import { createServerClient } from "@supabase/ssr";
+import { NextResponse, type NextRequest } from "next/server";
+import type { Database } from "@/lib/supabase/types";
+
+/** 공개 경로 — 미인증도 진입 가능(F-AUTH-13 · REQ-AUTH-18) */
+const PUBLIC_PATHS = new Set([
+  "/login",
+  "/invite",
+  // 비밀번호 재설정 2종(F-AUTH-05 · AUTH-FORGOT · AUTH-RESET)
+  "/forgot-password",
+  "/reset-password",
+]);
+
+/**
+ * 공개 경로 중 **인증 상태에서도 머물러야 하는** 경로.
+ * 복구 링크는 클릭 시점에 세션을 만든 뒤 새 비밀번호를 받는다 — 인증됐다는 이유로
+ * /dashboard로 되돌리면 재설정 화면에 도달할 수 없어 F-AUTH-05가 성립하지 않는다.
+ * /forgot-password도 인증·미인증 모두 허용한다(AUTH-FORGOT 접근권한 명세).
+ */
+const AUTHED_PUBLIC_PATHS = new Set(["/reset-password", "/forgot-password"]);
+/** 제거된 경로 — 랜딩·회원가입. 진입 시 인증 상태에 따라 리다이렉트로 흡수(404 방지) */
+const REMOVED_PATHS = new Set(["/", "/signup"]);
+
+/** 역할 조회가 필요한 경로만 판별한다 — 나머지 요청에는 추가 왕복을 만들지 않는다 */
+function roleGateOf(pathname: string): "LEADER" | "ADMIN" | null {
+  if (
+    pathname === "/timesheet" ||
+    pathname.startsWith("/timesheet/") ||
+    pathname === "/admin" ||
+    pathname.startsWith("/admin/")
+  ) {
+    return "ADMIN";
+  }
+  if (pathname === "/team" || pathname.startsWith("/team/")) return "LEADER";
+  return null;
+}
+
+function redirectWithCookies(
+  request: NextRequest,
+  carry: NextResponse,
+  pathname: string,
+  search = "",
+): NextResponse {
+  const url = request.nextUrl.clone();
+  url.pathname = pathname;
+  url.search = search;
+  const redirect = NextResponse.redirect(url);
+  // 세션 갱신 쿠키를 리다이렉트 응답으로 이월(유실 방지)
+  carry.cookies.getAll().forEach((c) => redirect.cookies.set(c));
+  return redirect;
+}
+
+export async function proxy(request: NextRequest) {
+  let response = NextResponse.next({ request });
+
+  const supabase = createServerClient<Database>(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      cookies: {
+        getAll() {
+          return request.cookies.getAll();
+        },
+        setAll(cookiesToSet) {
+          cookiesToSet.forEach(({ name, value }) =>
+            request.cookies.set(name, value),
+          );
+          response = NextResponse.next({ request });
+          cookiesToSet.forEach(({ name, value, options }) =>
+            response.cookies.set(name, value, options),
+          );
+        },
+      },
+    },
+  );
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const { pathname } = request.nextUrl;
+
+  if (!user) {
+    if (PUBLIC_PATHS.has(pathname)) return response;
+    // 제거 경로는 redirectTo 없이 로그인으로 흡수(가입/랜딩 북마크가 로그인 후 막다른 길로
+    // 되돌아오지 않게 한다). 그 외 보호 경로는 원 경로를 보존한다(F-AUTH-04).
+    const search = REMOVED_PATHS.has(pathname)
+      ? ""
+      : `?redirectTo=${encodeURIComponent(pathname)}`;
+    return redirectWithCookies(request, response, "/login", search);
+  }
+
+  // 인증됨 — 온보딩 여부 + admin 판정을 한 번에 조회(RLS로 본인 프로필만, 행 없음=미완료)
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("onboarded_at, is_admin")
+    .eq("id", user.id)
+    .maybeSingle();
+  const onboarded = Boolean(profile?.onboarded_at);
+  const isAdmin = Boolean(profile?.is_admin);
+
+  if (!onboarded) {
+    // 재설정 화면은 미온보딩 상태에서도 통과시킨다 — 초대 수락 전 사용자가 복구 링크로 들어오면
+    // 온보딩으로 돌려보내지는 순간 비밀번호를 바꿀 방법이 사라진다.
+    if (pathname !== "/onboarding" && !AUTHED_PUBLIC_PATHS.has(pathname)) {
+      return redirectWithCookies(request, response, "/onboarding");
+    }
+    return response;
+  }
+
+  // 온보딩 완료자가 공개/제거/온보딩 경로 → 대시보드(재설정 화면은 예외로 통과시킨다)
+  if (
+    (PUBLIC_PATHS.has(pathname) && !AUTHED_PUBLIC_PATHS.has(pathname)) ||
+    REMOVED_PATHS.has(pathname) ||
+    pathname === "/onboarding"
+  ) {
+    return redirectWithCookies(request, response, "/dashboard");
+  }
+
+  // 역할 가드 — 해당 경로에서만 판정한다.
+  // admin은 profiles.is_admin(전역 정본)으로 이미 확정됐고, admin은 모든 게이트를 통과한다.
+  const gate = roleGateOf(pathname);
+  if (gate && !isAdmin) {
+    if (gate === "ADMIN") {
+      // admin이 아니면 admin 전용 라우트는 불통과
+      return redirectWithCookies(request, response, "/dashboard");
+    }
+    // LEADER 게이트 — team_members.role='LEADER' 보유 시에만 통과(1회 조회)
+    const { data: memberships } = await supabase
+      .from("team_members")
+      .select("role")
+      .eq("user_id", user.id);
+    const isLeader = (memberships ?? []).some((m) => m.role === "LEADER");
+    // 조회 실패·팀 미배정 모두 불통과로 떨어진다(fail-closed)
+    if (!isLeader) {
+      return redirectWithCookies(request, response, "/dashboard");
+    }
+  }
+
+  return response;
+}
+
+export const config = {
+  matcher: [
+    // api·정적·이미지 제외 전 경로
+    "/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:png|svg|jpg|jpeg|gif|webp|ico)$).*)",
+  ],
+};

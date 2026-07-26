@@ -1,0 +1,116 @@
+/* 칸반 컬럼 */
+
+.board-column {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--color-surface-container-low);
+  border-radius: var(--radius-m3-lg);
+  padding: 12px;
+  min-height: 240px;
+}
+
+/* 데스크톱: 컬럼은 그리드 행 높이에 묶이고, 넘치는 카드는 리스트가 스크롤한다
+   (QM-11 내부 스크롤 · QM-06 컬럼 내 오토스크롤의 전제).
+   dnd-kit autoScroll은 포인터 아래의 **스크롤 가능한 조상**을 찾아 굴리므로,
+   board-column__list가 스크롤 컨테이너가 되는 것만으로 하단 드롭 오토스크롤이 산다. */
+@media (width >= 768px) {
+  .board-column {
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .board-column__list {
+    flex: 1;
+    overflow-y: auto;
+    /* 스크롤 중 컬럼 밖으로 카드가 새 보이지 않게 여유를 준다 */
+    padding-right: 2px;
+  }
+}
+
+.board-column__header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px;
+}
+
+.board-column__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.board-column--BACKLOG .board-column__dot {
+  background: var(--color-outline);
+}
+
+.board-column--PLANNED .board-column__dot {
+  background: var(--color-secondary);
+}
+
+.board-column--IN_PROGRESS .board-column__dot {
+  background: var(--color-primary);
+}
+
+.board-column--DONE .board-column__dot {
+  background: var(--color-success);
+}
+
+.board-column__title {
+  font-size: var(--text-title-sm);
+  font-weight: 600;
+  color: var(--color-on-surface);
+}
+
+.board-column__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 64px;
+  border-radius: var(--radius-m3-md);
+  transition: background-color 0.15s ease;
+}
+
+/* 드롭 대상 컬럼 하이라이트 */
+.board-column__list--over {
+  background: var(--color-surface-container-high);
+}
+
+/* 빈 컬럼 안내 — 점선 박스 (F-CMN-02) */
+.board-column__empty {
+  border: 1.5px dashed var(--color-outline-variant);
+  border-radius: var(--radius-m3-md);
+  padding: 24px 12px;
+  text-align: center;
+  color: var(--color-on-surface-variant);
+  font-size: var(--text-body-sm);
+}
+
+/* 인라인 빠른 추가 */
+.board-quick-add__trigger {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--radius-m3-sm);
+  color: var(--color-on-surface-variant);
+  font-size: var(--text-label-lg);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.board-quick-add {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.board-quick-add__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}

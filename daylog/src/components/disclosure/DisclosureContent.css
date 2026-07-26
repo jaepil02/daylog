@@ -1,0 +1,84 @@
+/* 열람 범위 고지 본문 — 온보딩 완료 단계와 설정 섹션이 동일하게 쓴다.
+   두 화면에서 같은 고지가 다르게 보이면 "어느 쪽이 진짜인지" 의심이 생긴다. */
+
+.disc {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.disc__intro {
+  font-size: var(--text-body-sm);
+  line-height: 1.5;
+  color: var(--color-on-surface-variant);
+}
+
+.disc__list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.disc__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.disc__item-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--color-primary);
+}
+
+.disc__item-text {
+  min-width: 0;
+}
+
+.disc__item-title {
+  font-size: var(--text-body-md);
+  font-weight: 500;
+  color: var(--color-on-surface);
+}
+
+.disc__item-detail {
+  margin-top: 2px;
+  font-size: var(--text-body-sm);
+  line-height: 1.5;
+  color: var(--color-on-surface-variant);
+}
+
+.disc__block {
+  padding: 14px 16px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-m3-md);
+}
+
+.disc__block--filled {
+  background: var(--color-surface-container-low);
+}
+
+.disc__block-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-body-md);
+  font-weight: 500;
+  color: var(--color-on-surface);
+}
+
+.disc__block-body {
+  margin-top: 4px;
+  font-size: var(--text-body-sm);
+  line-height: 1.5;
+  color: var(--color-on-surface-variant);
+}
+
+.disc__hidden {
+  margin-top: 4px;
+  padding-left: 20px;
+  list-style: disc;
+  font-size: var(--text-body-sm);
+  line-height: 1.6;
+  color: var(--color-on-surface-variant);
+}

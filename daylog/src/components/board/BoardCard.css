@@ -1,0 +1,117 @@
+/* 칸반 태스크 카드 */
+
+.board-sortable {
+  touch-action: manipulation;
+  outline: none;
+}
+
+/* 드래그 중 원본 위치 — 반투명 placeholder (F-BOARD-09) */
+.board-sortable--ghost {
+  opacity: 0.35;
+}
+
+.board-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--color-surface-container-lowest);
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-m3-md);
+  padding: 12px;
+  cursor: pointer;
+  transition:
+    box-shadow 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.board-card:hover {
+  box-shadow: var(--shadow-e1);
+  border-color: var(--color-outline);
+}
+
+/* DragOverlay 카드 (F-BOARD-09 / QM-04).
+   **원본과 크기가 같아야 한다** — DragOverlay 래퍼는 잡은 카드의 실측 크기를 그대로
+   쓰는데, 여기서 scale/rotate를 걸면 그 상자보다 크게 그려져 드롭 위치가 커서와
+   어긋나 보인다(기존 scale(1.02)·rotate(1.5deg)가 그 원인이었다).
+   들림은 크기를 바꾸지 않는 그림자·테두리로만 표현한다. */
+.board-card--overlay {
+  cursor: grabbing;
+  width: 100%;
+  height: 100%;
+  box-shadow: var(--shadow-e3);
+  border-color: var(--color-primary);
+}
+
+.board-card__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.board-card__title {
+  font-size: var(--text-body-md);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--color-on-surface);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.board-card__menu {
+  flex-shrink: 0;
+  margin: -6px -6px 0 0;
+}
+
+.board-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.board-card__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-label-md);
+  font-weight: 500;
+  color: var(--color-on-surface-variant);
+  white-space: nowrap;
+}
+
+/* 오늘 마감·기한 초과 강조 (F-BOARD-14) */
+.board-card__chip--today {
+  color: var(--color-warning);
+  font-weight: 600;
+}
+
+.board-card__chip--overdue {
+  color: var(--color-error);
+  font-weight: 600;
+}
+
+/* 프로젝트 칩(F-PROJ-07) — 클릭 시 PROJ-DETAIL로 이동. 이름은 말줄임. */
+.board-card__chip--project {
+  max-width: 100%;
+  color: var(--color-primary);
+  text-decoration: none;
+  min-width: 0;
+}
+
+.board-card__chip--project:hover {
+  text-decoration: underline;
+}
+
+.board-card__project-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 140px;
+}
+
+/* 미해결 이슈 뱃지 — 우선순위·마감 칩과 같은 메타 줄에 놓인다 (F-TEAM-08) */
+.board-card__issues {
+  margin-left: auto;
+}

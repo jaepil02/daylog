@@ -1,0 +1,59 @@
+/* M3 톤 추이 차트 — SVG 프레젠테이션 속성은 var()를 못 쓰므로 색은 CSS로 통일 */
+.chart-trend {
+  width: 100%;
+  font-size: 12px;
+}
+
+.chart-trend .recharts-cartesian-grid line {
+  stroke: var(--color-outline-variant);
+  stroke-opacity: 0.55;
+}
+
+.chart-trend .recharts-cartesian-axis-line,
+.chart-trend .recharts-cartesian-axis-tick-line {
+  stroke: var(--color-outline-variant);
+}
+
+.chart-trend .recharts-cartesian-axis-tick text {
+  fill: var(--color-on-surface-variant);
+  font-size: 12px;
+  font-family: inherit;
+}
+
+.chart-trend .recharts-line .recharts-line-curve {
+  stroke: var(--color-primary);
+}
+
+.chart-trend .recharts-line-dots circle {
+  stroke: var(--color-primary);
+  fill: var(--color-surface-container-lowest);
+}
+
+.chart-trend .recharts-active-dot circle {
+  fill: var(--color-primary);
+  stroke: var(--color-surface-container-lowest);
+}
+
+.chart-trend .recharts-tooltip-cursor {
+  stroke: var(--color-outline-variant);
+}
+
+/* 공용 차트 툴팁 — DonutChart contentStyle과 동일 톤 */
+.chart-tooltip {
+  border-radius: 12px;
+  border: 1px solid var(--color-outline-variant);
+  background: var(--color-surface-container-lowest);
+  box-shadow: var(--shadow-e2);
+  padding: 8px 12px;
+  font-size: 12px;
+  color: var(--color-on-surface);
+}
+
+.chart-tooltip__title {
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.chart-tooltip__line {
+  color: var(--color-on-surface-variant);
+}

@@ -1,0 +1,544 @@
+// DayLog 도메인 타입 정본 — 신규 스키마(daylog/src/lib/supabase/types.ts)의 camelCase 대응.
+// 개인 도메인은 user_id를 세션 사용자로 암묵 고정하고, 팀 확장 도메인은 대상자 id를
+// 명시 필드로 갖는다(팀 열람·타임시트 등).
+//
+// 이 파일의 정합 기준은 **DB 스키마 정본**이다(테이블 22 · RPC 24 · enum 10).
+// 범위 밖 도메인(채팅·공지·알림함·프로젝트·보고)은 스키마에 대응 테이블이 없어 제거했다.
+
+/** 도메인은 "PLANNED"를 쓰고 DB는 "TODO"를 쓴다 — 변환은 mappers.taskStatusToDb/FromDb 전담 */
+export type TaskStatus = "BACKLOG" | "PLANNED" | "IN_PROGRESS" | "DONE";
+export type TaskPriority = "LOW" | "MEDIUM" | "HIGH";
+/** AI 요약 기간 프리셋 — DB enum이 아니라 화면 선택값이다(ai_summaries는 period_start/end만 갖는다) */
+export type SummaryPeriod = "TODAY" | "THIS_WEEK" | "LAST_WEEK";
+/** mail_kind — 구 SCHEDULED가 DAILY_REPORT로 바뀌었다 */
+export type MailKind = "DAILY_REPORT" | "ON_DEMAND" | "REMINDER";
+
+// ── 팀·권한 enum ────────────────────────────────────────────────────────────
+/** DB user_role은 LEADER|MEMBER뿐이다 — ADMIN은 profiles.is_admin으로 판정해 실효 역할로 승격한다 */
+export type UserRole = "ADMIN" | "LEADER" | "MEMBER";
+/** task_issues.status — issue_status enum(단방향 전이) */
+export type TaskIssueStatus = "OPEN" | "RESOLVED";
+/** leave_type — 구 사유(VACATION/SICK…)·dayPart 축을 대체한 단일 축이다 */
+export type LeaveType = "FULL" | "HALF_AM" | "HALF_PM";
+/** holiday_source — 구 API_SYNC가 API로 바뀌었다 */
+export type HolidaySource = "API" | "COMPANY" | "MANUAL";
+/** efficiency_grade — app_settings 컷오프로 산출한다(점수 null이면 등급도 null) */
+export type EfficiencyGrade = "A" | "B" | "C" | "D";
+/** 태스크 난이도 별점 1~5 (효율 공수 정확도 축 입력) */
+export type TaskDifficulty = 1 | 2 | 3 | 4 | 5;
+
+export const TASK_STATUSES: TaskStatus[] = [
+  "BACKLOG",
+  "PLANNED",
+  "IN_PROGRESS",
+  "DONE",
+];
+
+export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
+  BACKLOG: "대기",
+  PLANNED: "예정",
+  IN_PROGRESS: "진행",
+  DONE: "완료",
+};
+
+export const TASK_PRIORITY_LABEL: Record<TaskPriority, string> = {
+  LOW: "낮음",
+  MEDIUM: "보통",
+  HIGH: "높음",
+};
+
+export const SUMMARY_PERIOD_LABEL: Record<SummaryPeriod, string> = {
+  TODAY: "오늘",
+  THIS_WEEK: "이번 주",
+  LAST_WEEK: "지난 주",
+};
+
+export const USER_ROLE_LABEL: Record<UserRole, string> = {
+  ADMIN: "관리자",
+  LEADER: "팀장",
+  MEMBER: "팀원",
+};
+
+export const TASK_ISSUE_STATUS_LABEL: Record<TaskIssueStatus, string> = {
+  OPEN: "미해결",
+  RESOLVED: "해결",
+};
+
+/** 휴가 유형 라벨 — 종일/반차가 한 축에 모였다(구 LEAVE_DAY_PART_LABEL은 폐기) */
+export const LEAVE_TYPE_LABEL: Record<LeaveType, string> = {
+  FULL: "종일",
+  HALF_AM: "오전 반차",
+  HALF_PM: "오후 반차",
+};
+
+/** 분모 제외 가중 — 종일 1일, 반차 0.5일 */
+export const LEAVE_TYPE_WEIGHT: Record<LeaveType, number> = {
+  FULL: 1,
+  HALF_AM: 0.5,
+  HALF_PM: 0.5,
+};
+
+export const HOLIDAY_SOURCE_LABEL: Record<HolidaySource, string> = {
+  API: "공휴일 API",
+  COMPANY: "회사 지정",
+  MANUAL: "수동 등록",
+};
+
+export const EFFICIENCY_GRADE_LABEL: Record<EfficiencyGrade, string> = {
+  A: "A",
+  B: "B",
+  C: "C",
+  D: "D",
+};
+
+export interface Profile {
+  id: string;
+  email: string;
+  displayName: string;
+  /** IANA 시간대 — 슬롯 벽시계 환산의 단일 축 */
+  timezone: string;
+  /** HH:MM (벽시계) */
+  workStart: string;
+  /** HH:MM (벽시계) */
+  workEnd: string;
+  /** ISO — null이면 온보딩 미완료 */
+  onboardedAt: string | null;
+  /** Storage `avatars` 버킷 오브젝트 키 — null이면 기본 아바타 */
+  avatarUrl: string | null;
+  /** 전역 admin 판정의 단일 정본(팀 역할과 독립) */
+  isAdmin: boolean;
+}
+
+/** 전사 공용 단일 세트 — categories에 user_id가 없다(사용자별 분류를 두지 않는다) */
+export interface Category {
+  id: string;
+  name: string;
+  /** hex #RRGGBB */
+  color: string;
+  sortOrder: number;
+  /** 업무 집중 비중 산출 입력(0~1) */
+  productivityWeight: number;
+  /** ISO — null이면 활성, 값이 있으면 보관(soft delete) */
+  archivedAt: string | null;
+}
+
+/**
+ * 업무 기록 1슬롯.
+ *
+ * 신 스키마는 work_logs(슬롯) + work_log_entries(다중 항목) 2단이지만 이번 이식은
+ * **단일 항목 유지**다 — 읽기는 sort_order 첫 항목을 평탄화하고, 쓰기는 upsert_work_log에
+ * 항목 1개 배열을 보낸다. 다중 항목 UI가 생기면 이 타입을 항목 배열로 넓힌다.
+ */
+export interface WorkLog {
+  id: string;
+  /** 슬롯 시작 시각 — 로컬 ISO "YYYY-MM-DDTHH:mm:00" (분 ∈ {0,30}) */
+  loggedAt: string;
+  /** skipped=true면 null 허용 */
+  categoryId: string | null;
+  memo: string | null;
+  taskId: string | null;
+  skipped: boolean;
+}
+
+export interface Task {
+  id: string;
+  title: string;
+  description: string | null;
+  status: TaskStatus;
+  priority: TaskPriority;
+  /** YYYY-MM-DD */
+  dueDate: string | null;
+  estimatedMinutes: number | null;
+  /** fractional ordering — 컬럼(status) 내 상대 순서 */
+  sortKey: number;
+  /** DONE 진입 시 기록, 이탈 시 null */
+  completedAt: string | null;
+  createdAt: string;
+  /** 담당자(assignee) — 별도 assignee_id 없이 user_id가 담당자다 */
+  userId: string;
+  /** 소속 팀 — DB NOT NULL이다(개인 태스크 경로 없음) */
+  teamId: string;
+  /** 생성자(담당자와 다를 수 있다 — 리더 할당) */
+  createdBy: string | null;
+  /** 난이도 별점 1~5, DEFAULT 3 (효율 공수 정확도 입력) */
+  difficulty: TaskDifficulty;
+  /** YYYY-MM-DD — 간트 시작일 */
+  startDate: string | null;
+  /** WBS 상위 태스크 */
+  parentId: string | null;
+}
+
+export interface SummaryItem {
+  title: string;
+  categoryName: string;
+  categoryColor: string;
+  minutes: number;
+  description: string;
+  /** 근거 기록 원문 (F-AI-04) */
+  sourceLogs: { loggedAt: string; memo: string }[];
+}
+
+export interface AiSummaryContent {
+  headline: string;
+  totalMinutes: number;
+  items: SummaryItem[];
+  insights: string[];
+}
+
+/** ai_summaries — period_type 컬럼이 없다. 기간 구분이 필요하면 period_start/end 길이로 유도한다 */
+export interface AiSummary {
+  id: string;
+  /** YYYY-MM-DD — 캐시 키 */
+  periodStart: string;
+  periodEnd: string;
+  model: string;
+  content: AiSummaryContent;
+  /** 사용자 수정본 markdown — 표시 우선 (F-AI-10) */
+  editedContent: string | null;
+  /** LLM 산출 시각 */
+  generatedAt: string;
+  createdAt: string;
+}
+
+export interface AiUsageLog {
+  id: string;
+  /** YYYY-MM-DD */
+  usedOn: string;
+  kind: string;
+}
+
+export interface TimeRange {
+  /** HH:MM */
+  start: string;
+  /** HH:MM */
+  end: string;
+}
+
+export interface NotificationSettings {
+  enabled: boolean;
+  intervalMinutes: 30 | 60;
+  exclusions: TimeRange[];
+  snoozeMinutes: number;
+  excludeWeekends: boolean;
+}
+
+/** mail_settings 3필드 정본 — receive_enabled가 마스터 토글이다 */
+export interface MailSettings {
+  receiveEnabled: boolean;
+  dailyReportEnabled: boolean;
+  reminderEnabled: boolean;
+}
+
+/** mail_logs — 구 status/sent_at/subject 축이 success/sent_on/recipient로 교체됐다 */
+export interface MailLog {
+  id: string;
+  kind: MailKind;
+  success: boolean;
+  /** YYYY-MM-DD (발송 판정 일자) */
+  sentOn: string;
+  recipient: string;
+  errorMessage: string | null;
+  createdAt: string;
+}
+
+// ── 효율 (calc_efficiency 6축 — 가중 15/15/22/18/18/12) ──────────────────────
+
+/**
+ * calc_efficiency 반환 1행.
+ *
+ * 태스크 계열 4축(plan·due·estimate·throughput)은 **기간 단일값**이라 일자별 행도 같은
+ * 값을 싣는다. 모집단이 0인 축은 null이며, 점수 산출에서 가중치까지 함께 빠진다(재정규화).
+ * logRate·focusRate는 분모 0일 때 DB가 null을 주지만 화면 계약 유지를 위해 매퍼가 0으로 좁힌다.
+ */
+export interface EfficiencyDay {
+  /** YYYY-MM-DD */
+  day: string;
+  /** 0~100(소수 1자리). 표본 부족(기록 슬롯 < 4)이면 null */
+  score: number | null;
+  /** score가 null이면 null */
+  grade: EfficiencyGrade | null;
+  /** 기록 충실도 (가중 15) */
+  logRate: number;
+  /** 업무 집중 비중 (가중 15) */
+  focusRate: number;
+  /** 계획 이행률 (가중 22) */
+  planRate: number | null;
+  /** 납기 준수율 (가중 18) */
+  dueRate: number | null;
+  /** 공수 정확도 (가중 18) */
+  estimateRate: number | null;
+  /** 공수 소화율 (가중 12) */
+  throughputRate: number | null;
+  loggedSlots: number;
+  /** 분모에서 뺀 건너뜀 슬롯 수(근무 window 안 기준) */
+  skippedSlots: number;
+  totalSlots: number;
+  /** 점유 분 = loggedSlots × 30 */
+  occupiedMinutes: number;
+  /** 동시 진행 밀도 = 항목 수 ÷ loggedSlots. 표시 전용(점수 성분이 아니다) */
+  concurrency: number | null;
+}
+
+/** 기간 합계 행(day IS NULL) + 일자별 행 목록 */
+export interface EfficiencySummary {
+  score: number | null;
+  grade: EfficiencyGrade | null;
+  logRate: number;
+  focusRate: number;
+  planRate: number | null;
+  dueRate: number | null;
+  estimateRate: number | null;
+  throughputRate: number | null;
+  loggedSlots: number;
+  skippedSlots: number;
+  totalSlots: number;
+  occupiedMinutes: number;
+  concurrency: number | null;
+  days: EfficiencyDay[];
+}
+
+export interface CategoryMinutes {
+  categoryId: string;
+  name: string;
+  color: string;
+  minutes: number;
+}
+
+export interface TaskMinutes {
+  taskId: string;
+  title: string;
+  status: TaskStatus;
+  estimatedMinutes: number | null;
+  minutes: number;
+}
+
+// ── 팀·권한 ────────────────────────────────────────────────────────────────
+
+export interface Team {
+  id: string;
+  name: string;
+  description: string | null;
+  createdAt: string;
+}
+
+export interface TeamMember {
+  teamId: string;
+  userId: string;
+  role: UserRole;
+  joinedAt: string;
+}
+
+/**
+ * TEAM-MAIN 멤버 테이블 1행.
+ * 기간 무관 축(프로필·역할·최근 기록일·이슈·미완료)은 GROUP BY 집계로,
+ * 효율 축(score·grade·연체·오늘 휴가)은 team_overview RPC로 채운다(하이브리드).
+ */
+export interface TeamMemberRow extends TeamMember {
+  displayName: string;
+  email: string;
+  /** HH:MM */
+  workStart: string;
+  /** HH:MM */
+  workEnd: string;
+  /** YYYY-MM-DD — 기록이 없으면 null */
+  lastLoggedOn: string | null;
+  openIssueCount: number;
+  openTaskCount: number;
+  /** team_overview 기준 현재 점수 — 산출 불가면 null */
+  score: number | null;
+  /** team_overview 기준 등급 */
+  grade: EfficiencyGrade | null;
+  /** 마감 지난 미완료 태스크 수 */
+  overdueTaskCount: number;
+  /** 오늘 휴가 여부 */
+  onLeaveToday: boolean;
+  /** 기간 내 휴가 일수(반차는 0.5) */
+  leaveDays: number;
+}
+
+export interface TaskIssue {
+  id: string;
+  taskId: string;
+  /** 태스크 담당자 — 복합 FK (user_id, task_id) 대상 */
+  userId: string;
+  /** 보고자 — 담당자와 다를 수 있다(리더가 보고) */
+  reporterId: string;
+  content: string;
+  status: TaskIssueStatus;
+  /** 해결 사유 메모 — RESOLVED 전이 시 입력 */
+  resolution: string | null;
+  /** 이슈를 태스크로 승격했을 때 생성된 태스크 id */
+  promotedTaskId: string | null;
+  /** 해결자 — 트리거가 auth.uid()로 강제 세팅 */
+  resolvedBy: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+}
+
+// ── 휴가·공휴일 ─────────────────────────────────────────────────────────────
+
+export interface Leave {
+  id: string;
+  userId: string;
+  /** YYYY-MM-DD — 기간 입력은 set_leave가 일자 단위로 전개한다(상한 366일) */
+  leaveDate: string;
+  /** 종일·오전 반차·오후 반차 단일 축 */
+  leaveType: LeaveType;
+  memo: string | null;
+}
+
+/** holidays는 holiday_date가 PK인 전역 lookup이다 — 대리 키(id) 컬럼이 없다 */
+export interface Holiday {
+  /** YYYY-MM-DD (PK) */
+  holidayDate: string;
+  name: string;
+  source: HolidaySource;
+}
+
+// ── 타임시트 스냅샷 (member_summary jsonb 5키 + 휴가·공휴일 확장) ────────────
+//
+// 확정본(timesheets.data)의 산출 정본은 create_timesheet → member_summary다.
+// preview도 같은 RPC를 호출하므로 두 경로의 값이 갈릴 여지가 없다.
+// leave_dates·holiday_dates는 확장 마이그레이션(0550)이 담을 6·7번째 키이며,
+// 그 전에는 preview가 클라이언트 조회로 채우고 확정본에서는 빈 배열로 읽힌다.
+
+export interface SnapshotTotals {
+  loggedSlots: number;
+  skippedSlots: number;
+  totalSlots: number;
+  occupiedMinutes: number;
+  concurrency: number | null;
+  logRate: number;
+  focusRate: number;
+  planRate: number | null;
+  dueRate: number | null;
+  estimateRate: number | null;
+  throughputRate: number | null;
+  score: number | null;
+  grade: EfficiencyGrade | null;
+}
+
+/** by_day[] — 일자별 행. 태스크 계열 축은 담지 않는다(기간 단일값이라 totals에만 있다) */
+export interface SnapshotDay {
+  /** YYYY-MM-DD */
+  day: string;
+  loggedSlots: number;
+  skippedSlots: number;
+  totalSlots: number;
+  occupiedMinutes: number;
+  logRate: number;
+  /** 그날 기록된 항목 수(슬롯 수가 아니다 — 동시 진행 포함) */
+  entryCount: number;
+}
+
+export interface SnapshotCategory {
+  categoryId: string;
+  name: string;
+  color: string;
+  minutes: number;
+  /** 기간 총 투입 대비 비중(0~1). 총 투입 0이면 null */
+  share: number | null;
+}
+
+export interface SnapshotTask {
+  taskId: string;
+  title: string;
+  status: TaskStatus;
+  estimatedMinutes: number | null;
+  /** 기간 내 실투입 분 */
+  actualMinutes: number;
+}
+
+export interface SnapshotLeaveDate {
+  /** YYYY-MM-DD */
+  date: string;
+  leaveType: LeaveType;
+}
+
+export interface SnapshotHolidayDate {
+  /** YYYY-MM-DD */
+  date: string;
+  name: string;
+}
+
+export interface TimesheetSnapshot {
+  period: { from: string; to: string };
+  totals: SnapshotTotals;
+  byDay: SnapshotDay[];
+  byCategory: SnapshotCategory[];
+  byTask: SnapshotTask[];
+  /** 투입 0이 결근인지 휴가인지 구분하기 위한 근거 */
+  leaveDates: SnapshotLeaveDate[];
+  holidayDates: SnapshotHolidayDate[];
+}
+
+export interface Timesheet {
+  id: string;
+  targetUserId: string;
+  /** YYYY-MM-DD */
+  periodStart: string;
+  periodEnd: string;
+  data: TimesheetSnapshot;
+  /** 확정한 admin */
+  createdBy: string | null;
+  /** null이면 현행본, 값이 있으면 재확정으로 대체된 이력 */
+  supersededAt: string | null;
+  createdAt: string;
+}
+
+// ── 첨부 ────────────────────────────────────────────────────────────────────
+
+export interface TaskAttachment {
+  id: string;
+  taskId: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  /** Storage 오브젝트 키 {task_id}/{uuid}_{filename} — 버킷명(`task-files`) 미포함 */
+  storagePath: string;
+  uploaderId: string | null;
+  createdAt: string;
+}
+
+// ── 근무 스케줄·회사 정책 ───────────────────────────────────────────────────
+
+/** 일별 근무 window 선언값(자율출근제) — 근태가 아니라 효율 분모의 입력값이다 */
+export interface DailyWorkSchedule {
+  userId: string;
+  /** YYYY-MM-DD (사용자 시간대 기준 일자) */
+  workDate: string;
+  /** HH:MM (벽시계) 출근 */
+  startTime: string;
+  /** HH:MM (벽시계) 퇴근 */
+  endTime: string;
+}
+
+/** 전사 공통 근무 정책(app_settings 단일 행 id=1) */
+export interface AppSettings {
+  /** HH:MM — 출근 창 시작 */
+  checkinWindowStart: string;
+  /** HH:MM — 출근 창 끝 */
+  checkinWindowEnd: string;
+  /** 기준 근무(분) */
+  baseWorkMinutes: number;
+  /** 휴게(분) */
+  breakMinutes: number;
+  /** 효율 등급 A 컷오프(0~100) */
+  gradeAMin: number;
+  gradeBMin: number;
+  gradeCMin: number;
+  /** 슬롯 1건에 허용하는 최대 항목 수 — upsert_work_log가 강제한다 */
+  maxEntriesPerSlot: number;
+}
+
+/** 공통 에러 — {domain}.{snake_case} 코드 체계 */
+export class ApiError extends Error {
+  constructor(
+    public code: string,
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}

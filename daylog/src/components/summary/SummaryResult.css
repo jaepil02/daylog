@@ -1,0 +1,122 @@
+/* AI 요약 결과 — 헤드라인·항목·인사이트 카드 */
+.summary-headline {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.summary-headline__text {
+  font-size: var(--text-title-lg);
+  line-height: var(--text-title-lg--line-height);
+  font-weight: 600;
+  color: var(--color-on-surface);
+}
+
+.summary-headline__total {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-body-md);
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+.summary-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.summary-item__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.summary-item__minutes {
+  font-size: var(--text-label-lg);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+  white-space: nowrap;
+}
+
+.summary-item__title {
+  font-size: var(--text-title-md);
+  font-weight: 600;
+  color: var(--color-on-surface);
+}
+
+.summary-item__desc {
+  font-size: var(--text-body-md);
+  color: var(--color-on-surface-variant);
+}
+
+.summary-item__toggle {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 12px 4px 6px;
+  border-radius: var(--radius-m3-full);
+  font-size: var(--text-label-md);
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+.summary-item__sources {
+  border-radius: var(--radius-m3-sm);
+  background: var(--color-surface-container-low);
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.summary-item__sources li {
+  font-size: var(--text-body-sm);
+  line-height: 1.5;
+  color: var(--color-on-surface-variant);
+  overflow-wrap: anywhere;
+}
+
+.summary-item__source-time {
+  font-weight: 600;
+  color: var(--color-on-surface);
+  white-space: nowrap;
+}
+
+.summary-insights__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-title-md);
+  font-weight: 600;
+  color: var(--color-on-surface);
+  margin-bottom: 10px;
+}
+
+.summary-insights__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.summary-insights__list li {
+  position: relative;
+  padding-left: 18px;
+  font-size: var(--text-body-md);
+  color: var(--color-on-surface-variant);
+}
+
+.summary-insights__list li::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 8px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-primary);
+}

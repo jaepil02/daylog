@@ -1,0 +1,152 @@
+.qr {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* ── 누락 큐 진행 ───────────────────────────────────── */
+
+.qr-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.qr-progress__label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-on-surface-variant);
+}
+
+/* ── 슬롯 시간 ──────────────────────────────────────── */
+
+.qr-slot {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.qr-slot__time {
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-on-surface);
+  letter-spacing: -0.01em;
+}
+
+.qr-slot__date {
+  font-size: 13px;
+  color: var(--color-on-surface-variant);
+}
+
+.qr-slot__q {
+  width: 100%;
+  font-size: 14px;
+  color: var(--color-on-surface-variant);
+}
+
+/* ── 카테고리 그리드 ────────────────────────────────── */
+
+.qr-cats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 8px;
+}
+
+.qr-cat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-m3-sm);
+  border: 1px solid var(--color-outline-variant);
+  background: var(--color-surface-container-lowest);
+  cursor: pointer;
+  min-width: 0;
+  text-align: left;
+}
+
+.qr-cat--selected {
+  border-color: var(--color-primary);
+  background: var(--color-primary-container);
+  box-shadow: inset 0 0 0 1px var(--color-primary);
+}
+
+.qr-cat__num {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-m3-xs);
+  background: var(--color-surface-container-high);
+  color: var(--color-on-surface-variant);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.qr-cat--selected .qr-cat__num {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.qr-cat__dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.qr-cat__name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-on-surface);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.qr-warn {
+  font-size: 12px;
+  color: var(--color-error);
+  margin-top: -8px;
+}
+
+/* ── 최근 메모 칩 ───────────────────────────────────── */
+
+.qr-memos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ── 직전 기록 이어가기 ─────────────────────────────── */
+
+.qr-continue {
+  align-self: flex-start;
+  max-width: 100%;
+}
+
+/* ── 하단 액션 ──────────────────────────────────────── */
+
+.qr-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+@media (width < 640px) {
+  .qr-cats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .qr-slot__time {
+    font-size: 22px;
+  }
+}

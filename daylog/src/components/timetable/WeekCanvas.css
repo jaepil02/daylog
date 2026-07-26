@@ -1,0 +1,645 @@
+/* ==========================================================================
+   LOG-DAY — Tempo 스타일 주간 시간 캔버스
+   좌측 시간축 + 요일 컬럼(데스크톱 7 / 모바일 1), 30분 = 고정 행 높이(시간 비례)
+   ========================================================================== */
+
+.tc {
+  --tc-rail: 56px;
+  --tc-row-h: 44px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  /* 남은 높이를 받아 캔버스만 내부 스크롤한다 (표준 §5-4 — 페이지 스크롤 금지).
+     페이지가 통째로 늘어나지 않도록 flex 사슬(AppShell content → page → .tc)의 끝을 고정한다. */
+  flex: 1;
+  min-height: 0;
+}
+
+/* ── 툴바 ───────────────────────────────────────────── */
+
+.tc-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+}
+
+.tc-toolbar__tip {
+  font-size: 12px;
+  color: var(--color-outline);
+}
+
+@media (width < 1024px) {
+  .tc-toolbar__tip {
+    display: none;
+  }
+}
+
+.tc-toolbar__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.tc-toolbar__total {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+  white-space: nowrap;
+}
+
+.tc-toolbar__hint {
+  font-size: 13px;
+  color: var(--color-primary);
+  font-weight: 500;
+}
+
+/* ── 모바일 요일 칩 ─────────────────────────────────── */
+
+.tc-daypicker {
+  display: flex;
+  gap: 4px;
+}
+
+.tc-daychip {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 6px 0;
+  border: none;
+  border-radius: var(--radius-m3-sm);
+  background: var(--color-surface-container-low);
+  color: var(--color-on-surface-variant);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.tc-daychip b {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-on-surface);
+}
+
+.tc-daychip--today b {
+  color: var(--color-primary);
+}
+
+.tc-daychip--focus {
+  background: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+}
+
+.tc-daychip--focus b {
+  color: var(--color-on-primary-container);
+}
+
+/* ── 캔버스 그리드 ──────────────────────────────────── */
+
+.tc-canvas {
+  display: grid;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-m3-md);
+  background: var(--color-surface-container-lowest);
+  /* 데이터 영역 내부 스크롤 (표준 §5-4) — 슬롯이 많아져도 페이지가 아니라 이 캔버스만 스크롤한다.
+     시간축 헤더 행(.tc-corner·.tc-dayhead)은 position:sticky로 이 컨테이너 상단에 고정된다. */
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.tc-canvas--selecting {
+  user-select: none;
+}
+
+/* ── 헤더 행 (sticky) ───────────────────────────────── */
+
+.tc-corner,
+.tc-dayhead {
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  background: var(--color-surface-container-lowest);
+  border-bottom: 1px solid var(--color-outline-variant);
+}
+
+@media (width < 1024px) {
+  .tc-corner,
+  .tc-dayhead {
+    /* 캔버스가 자체 스크롤 컨테이너라 sticky는 캔버스 상단(0) 기준이다 —
+       모바일 앱바는 캔버스 밖(콘텐츠 영역 위)이므로 오프셋을 두지 않는다. */
+    top: 0;
+  }
+}
+
+.tc-corner {
+  border-top-left-radius: var(--radius-m3-md);
+}
+
+.tc-dayhead {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 8px 4px 7px;
+  border-left: 1px solid var(--color-surface-container-high);
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.tc-dayhead:hover {
+  background: var(--color-surface-container-low);
+}
+
+.tc-dayhead__dow {
+  font-size: 11px;
+  color: var(--color-on-surface-variant);
+}
+
+.tc-dayhead__num {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-on-surface);
+  font-variant-numeric: tabular-nums;
+}
+
+.tc-dayhead--today .tc-dayhead__num {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.tc-dayhead--focus:not(.tc-dayhead--today) .tc-dayhead__num {
+  background: var(--color-secondary-container);
+  color: var(--color-on-secondary-container);
+}
+
+.tc-dayhead--focus {
+  box-shadow: inset 0 -2px 0 var(--color-primary);
+}
+
+.tc-dayhead--off .tc-dayhead__dow {
+  color: var(--color-outline);
+}
+
+.tc-dayhead__total {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.tc-dayhead--off .tc-dayhead__total {
+  color: var(--color-outline);
+  font-weight: 400;
+}
+
+/* ── 휴가·공휴일 표기 (PV-12 / F-LOG-16) ─────────────── */
+
+.tc-dayhead--leave {
+  background: var(--color-tertiary-container);
+}
+
+.tc-dayhead__leave {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-on-tertiary-container);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tc-dayhead__leave--holiday {
+  color: var(--color-on-error-container);
+}
+
+.tc-dayhead--leave:has(.tc-dayhead__leave--holiday) {
+  background: var(--color-error-container);
+}
+
+/* ── 24시간 확장 로우 ───────────────────────────────── */
+
+.tc-expander {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 30px;
+  margin: 2px 4px;
+  border: 1px dashed var(--color-outline-variant);
+  border-radius: var(--radius-m3-sm);
+  background: var(--color-surface-container-low);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.tc-expander:hover {
+  background: var(--color-surface-container);
+  color: var(--color-primary);
+}
+
+/* 근무 외 시간 톤다운 */
+.tc-time--offhours {
+  opacity: 0.6;
+}
+
+.tc-empty--offhours {
+  background: var(--color-surface-container-low);
+}
+
+/* ── 시간축 ─────────────────────────────────────────── */
+
+.tc-time {
+  grid-column: 1;
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-start;
+  padding: 2px 10px 0 0;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-outline);
+  user-select: none;
+}
+
+.tc-time--hour {
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+  border-top: 1px solid var(--color-surface-container-high);
+}
+
+.tc-time--hour:nth-of-type(1) {
+  border-top: none;
+}
+
+/* ── 셀 ─────────────────────────────────────────────── */
+
+.tc-cell {
+  position: relative;
+  min-width: 0;
+  padding: 1px 3px;
+  border-left: 1px solid var(--color-surface-container-high);
+}
+
+.tc-cell--hour {
+  border-top: 1px solid var(--color-surface-container-high);
+}
+
+/* 포커스 컬럼 은은한 강조 (데스크톱 7컬럼일 때만 부여됨) */
+.tc-cell--focuscol {
+  background: color-mix(in srgb, var(--color-primary) 3%, transparent);
+}
+
+@keyframes tc-flash {
+  0% {
+    background: var(--color-primary-container);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
+.tc-cell--flash {
+  animation: tc-flash 1.2s ease both;
+}
+
+/* ── 빈 칸 ──────────────────────────────────────────── */
+
+.tc-empty {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-outline);
+  cursor: pointer;
+  padding: 0;
+  transition: background-color 100ms ease, border-color 100ms ease;
+}
+
+.tc-empty:hover {
+  border-color: var(--color-outline-variant);
+  background: var(--color-surface-container-low);
+}
+
+.tc-empty__plus {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.tc-empty:hover .tc-empty__plus,
+.tc-empty:focus-visible .tc-empty__plus {
+  opacity: 1;
+}
+
+/* 주말(제외) 컬럼 음영 */
+.tc-empty--off {
+  background: var(--color-surface-container-low);
+  opacity: 0.75;
+}
+
+/* 휴가·공휴일 슬롯 — 회색 비활성(PV-12). 커서·호버를 죽여 "누를 수 있는 칸"으로 보이지 않게 한다 */
+.tc-empty--leave,
+.tc-empty--leave:hover {
+  background: var(--color-surface-container-high);
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.tc-empty--leave .tc-empty__plus {
+  opacity: 0.5;
+}
+
+/* 제외 시간대 밴드 (점심 등) */
+.tc-empty--excluded {
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--color-surface-container),
+    var(--color-surface-container) 5px,
+    var(--color-surface-container-low) 5px,
+    var(--color-surface-container-low) 10px
+  );
+}
+
+/* ── 건너뜀 ─────────────────────────────────────────── */
+
+.tc-skipped {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 6px;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--color-surface-container),
+    var(--color-surface-container) 5px,
+    var(--color-surface-container-high) 5px,
+    var(--color-surface-container-high) 10px
+  );
+  color: var(--color-on-surface-variant);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.tc-skipped__undo {
+  border: none;
+  background: none;
+  padding: 2px 6px;
+  border-radius: var(--radius-m3-full);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-primary);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.tc-skipped:hover .tc-skipped__undo {
+  opacity: 1;
+}
+
+.tc-skipped__undo:hover {
+  background: var(--color-primary-container);
+}
+
+/* ── 기록 블록 ──────────────────────────────────────── */
+
+.tc-cell--haslog {
+  z-index: 2;
+}
+
+.tc-block {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border-left: 3px solid var(--block-color);
+  background: color-mix(
+    in srgb,
+    var(--block-color) 14%,
+    var(--color-surface-container-lowest)
+  );
+  cursor: pointer;
+  overflow: hidden;
+  transition: box-shadow 120ms ease, filter 120ms ease;
+}
+
+.tc-block:hover {
+  box-shadow: var(--shadow-e1);
+  filter: saturate(1.08);
+}
+
+.tc-block--single {
+  justify-content: center;
+}
+
+/* ── Tempo 워크로그 카드 내부 ───────────────────────── */
+
+/* 상단: 시간 범위 + 듀레이션 */
+.tcb-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tcb-range {
+  font-size: 10px;
+  color: var(--color-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tcb-dur {
+  flex: none;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--color-on-surface);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 태스크 라인 — Tempo의 이슈 라인에 대응 */
+.tcb-task {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-on-surface);
+}
+
+.tcb-task .material-symbols-outlined {
+  flex: none;
+  color: var(--color-on-surface-variant);
+}
+
+.tcb-task span:last-child {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 메모 — 워크로그 설명 */
+.tcb-memo {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--color-on-surface-variant);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* 하단: 카테고리 태그 (프로젝트 태그에 대응) */
+.tcb-cat {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 10.5px;
+  color: var(--color-on-surface-variant);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tcb-cat__dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+/* 30분 단일 카드 — "태스크(또는 메모) + 시간" 한 줄 */
+.tcb-solo {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.tcb-solo__icon {
+  flex: none;
+  color: var(--color-on-surface-variant);
+}
+
+.tcb-solo__main {
+  flex: 1;
+  min-width: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--color-on-surface);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tcb-solo__dur {
+  flex: none;
+  font-size: 10px;
+  color: var(--color-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 범위 선택 미리보기 ─────────────────────────────── */
+
+.tc-sel {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+  background: var(--color-primary-container) !important;
+}
+
+/* ── 현재 시각 라인 ─────────────────────────────────── */
+
+.tc-now-row {
+  position: relative;
+  grid-column: 1 / -1;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.tc-now {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  transform: translateY(-50%);
+}
+
+.tc-now__badge {
+  flex: none;
+  margin-left: 4px;
+  padding: 1px 7px;
+  border-radius: var(--radius-m3-full);
+  background: var(--color-error);
+  color: var(--color-on-error);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+
+.tc-now__line {
+  flex: 1;
+  height: 2px;
+  background: var(--color-error);
+  border-radius: 1px;
+}
+
+/* ── 스켈레톤 ───────────────────────────────────────── */
+
+.tc-canvas--skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-m3-md);
+  background: var(--color-surface-container-lowest);
+}
+
+/* ── 반응형 ─────────────────────────────────────────── */
+
+@media (width < 768px) {
+  .tc {
+    --tc-rail: 46px;
+    --tc-row-h: 48px;
+  }
+
+  .tc-time {
+    font-size: 10px;
+    padding-right: 6px;
+  }
+}

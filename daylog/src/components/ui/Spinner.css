@@ -1,0 +1,31 @@
+/* M3 원형 인디케이터 */
+@keyframes m3-spinner-rotate {
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes m3-spinner-dash {
+  0% {
+    stroke-dasharray: 1, 200;
+    stroke-dashoffset: 0;
+  }
+  50% {
+    stroke-dasharray: 90, 200;
+    stroke-dashoffset: -35;
+  }
+  100% {
+    stroke-dasharray: 90, 200;
+    stroke-dashoffset: -124;
+  }
+}
+
+.m3-spinner {
+  animation: m3-spinner-rotate 1.4s linear infinite;
+}
+
+.m3-spinner circle {
+  stroke: currentColor;
+  stroke-linecap: round;
+  animation: m3-spinner-dash 1.4s ease-in-out infinite;
+}

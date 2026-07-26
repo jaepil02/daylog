@@ -1,0 +1,399 @@
+/* BOARD-WBS — WBS 트리 테이블 (F-BOARD-20·21)
+   테이블 골격은 TeamView.css의 9열 테이블과 같은 규약(sticky thead · 가로 스크롤 컨테이너)을 따른다.
+   셀 컨트롤은 M3 프리미티브(TextField·Select) 대신 납작한 네이티브 컨트롤을 쓴다 —
+   프리미티브는 라벨·서포팅 텍스트를 위해 세로 여백을 갖고 있어 트리 밀도가 무너진다. */
+
+/* 영역 내부 스크롤(§5-4) — 페이지가 아니라 트리 본체만 스크롤한다.
+   허브 layout이 flex-1/min-h-0으로 잔여 높이를 내려주고, 여기서 그 높이를 받아 소비한다. */
+.wbs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+}
+
+/* 담당자 필터 칩(F-TEAM-06)은 허브 layout 소유다 — BoardHubFilter/.board-filter 참조.
+   3뷰가 같은 칩 행을 공유하므로 WBS는 값만 읽고 자체 필터 UI를 두지 않는다. */
+
+/* ── 툴바(전체 펼침·요약) — 스크롤 밖 고정 ─────────────────────────────── */
+.wbs-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex: none;
+}
+
+.wbs-toolbar__count {
+  font-size: var(--text-label-md);
+  color: var(--color-on-surface-variant);
+}
+
+/* ── 테이블 ─────────────────────────────────────────────────────────────── */
+
+.wbs-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto; /* 세로·가로 자체 스크롤(§5-4) */
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-m3-lg);
+  background: var(--color-surface-container-lowest);
+}
+
+.wbs-table {
+  width: 100%;
+  min-width: 1120px;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--text-body-md);
+}
+
+.wbs-th,
+.wbs-cell {
+  padding: 0 10px;
+  height: 40px; /* 단일 행 고정 높이 — 스캔 가능성(F-BOARD-25) */
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--color-outline-variant);
+  vertical-align: middle;
+}
+
+.wbs-table thead .wbs-th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--color-surface-container-low);
+  font-size: var(--text-label-md);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+}
+
+.wbs-table tbody tr:last-child .wbs-cell {
+  border-bottom: none;
+}
+
+/* 코드·제목 열은 가로 스크롤에도 sticky로 고정한다(F-BOARD-25 — 어느 행인지 잃지 않게) */
+.wbs-th--code,
+.wbs-cell--code {
+  width: 64px;
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--color-surface-container-lowest);
+}
+
+.wbs-th--title,
+.wbs-cell--title {
+  width: 34%;
+  min-width: 260px;
+  position: sticky;
+  left: 64px;
+  z-index: 1;
+  background: var(--color-surface-container-lowest);
+  box-shadow: 1px 0 0 var(--color-outline-variant);
+}
+
+/* 헤더의 sticky 코드·제목은 세로+가로 양축 고정이라 z를 한 단 더 올린다 */
+.wbs-table thead .wbs-th--code,
+.wbs-table thead .wbs-th--title {
+  z-index: 3;
+  background: var(--color-surface-container-low);
+}
+
+.wbs-th--actions,
+.wbs-cell--actions {
+  width: 120px;
+}
+
+.wbs-row:hover .wbs-cell {
+  background: var(--color-surface-container-low);
+}
+
+/* 깊이별 배경 대비 — 색만으로 구분하지 않는다(들여쓰기·가이드선·굵기와 함께 3중 단서) */
+.wbs-row[data-depth="1"] .wbs-cell--code,
+.wbs-row[data-depth="1"] .wbs-cell--title {
+  background: color-mix(in srgb, var(--color-surface-container) 40%, var(--color-surface-container-lowest));
+}
+.wbs-row[data-depth="2"] .wbs-cell--code,
+.wbs-row[data-depth="2"] .wbs-cell--title {
+  background: color-mix(in srgb, var(--color-surface-container) 70%, var(--color-surface-container-lowest));
+}
+.wbs-row[data-depth="1"] .wbs-title__text {
+  font-weight: 500;
+}
+.wbs-row[data-depth="2"] .wbs-title__text {
+  font-weight: 400;
+  color: var(--color-on-surface-variant);
+}
+
+/* ── 계층 가이드선 ───────────────────────────────────────────────────────── */
+.wbs-guides {
+  display: inline-flex;
+  align-self: stretch;
+  flex: none;
+}
+
+.wbs-guide {
+  display: inline-block;
+  width: 20px;
+  align-self: stretch;
+  box-shadow: inset 1px 0 0 var(--color-outline-variant);
+}
+
+/* ── 부모 롤업 요약 ──────────────────────────────────────────────────────── */
+.wbs-rollup {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  padding: 1px 7px;
+  border-radius: var(--radius-m3-full, 999px);
+  background: var(--color-surface-container-high);
+  color: var(--color-on-surface-variant);
+  font-size: var(--text-label-sm, 11px);
+  font-variant-numeric: tabular-nums;
+}
+
+.wbs-rollup__dates {
+  color: var(--color-on-surface-variant);
+  opacity: 0.85;
+}
+
+/* ── 프로젝트 셀 ─────────────────────────────────────────────────────────── */
+/* 계층 이동 중 — 낙관적 반영이 아니라 서버 확정 대기이므로 흐릿하게 두고 입력을 막는다 */
+.wbs-row--busy {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.wbs-code {
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-label-md);
+  color: var(--color-on-surface-variant);
+}
+
+/* ── 제목 셀(들여쓰기 · 펼침 토글) ───────────────────────────────────────── */
+
+.wbs-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.wbs-twisty {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  /* 최소 타깃 24×24(WCAG 2.5.8 AA) */
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-m3-xs);
+  color: var(--color-on-surface-variant);
+  cursor: pointer;
+}
+
+.wbs-twisty:hover {
+  background: var(--color-surface-container-high);
+}
+
+.wbs-twisty--leaf {
+  cursor: default;
+}
+
+.wbs-twisty--leaf:hover {
+  background: none;
+}
+
+.wbs-title__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  padding: 3px 4px;
+  border-radius: var(--radius-m3-xs);
+  color: var(--color-on-surface);
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: text;
+}
+
+.wbs-title__text:hover {
+  background: var(--color-surface-container-high);
+}
+
+.wbs-title__text--ro {
+  cursor: default;
+}
+
+.wbs-title__text--ro:hover {
+  background: none;
+}
+
+/* 상세 열기 — 라우트 링크가 아니라 제자리 다이얼로그 트리거(button)다 */
+.wbs-title__open {
+  display: inline-flex;
+  flex: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  /* 최소 타깃 24×24(WCAG 2.5.8 AA) — 아이콘은 14px 유지, 히트 영역만 확장 */
+  min-width: 24px;
+  min-height: 24px;
+  border-radius: var(--radius-m3-xs);
+  color: var(--color-on-surface-variant);
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.wbs-row:hover .wbs-title__open,
+.wbs-title__open:focus-visible {
+  opacity: 1;
+}
+
+/* 호버가 없는 기기는 호버 노출이 성립하지 않으므로 상시 표시한다 */
+@media (hover: none) {
+  .wbs-title__open {
+    opacity: 1;
+  }
+}
+
+/* ── 셀 컨트롤 ──────────────────────────────────────────────────────────── */
+
+.wbs-input {
+  max-width: 100%;
+  padding: 3px 6px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-m3-xs);
+  background: var(--color-surface-container-lowest);
+  color: var(--color-on-surface);
+  font: inherit;
+  font-size: var(--text-body-sm);
+}
+
+.wbs-input:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -1px;
+}
+
+.wbs-input--title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--text-body-md);
+}
+
+.wbs-input--num {
+  width: 82px;
+}
+
+.wbs-input--date {
+  width: 132px;
+}
+
+.wbs-ro {
+  color: var(--color-on-surface-variant);
+  font-size: var(--text-body-sm);
+}
+
+.wbs-dates {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.wbs-dates__sep {
+  color: var(--color-on-surface-variant);
+}
+
+.wbs-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* ── 하위 추가 입력 ─────────────────────────────────────────────────────── */
+
+.wbs-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-m3-lg);
+  background: var(--color-surface-container-low);
+  color: var(--color-on-surface-variant);
+}
+
+.wbs-add__parent {
+  font-size: var(--text-label-md);
+  font-weight: 600;
+  color: var(--color-on-surface);
+}
+
+.wbs-input--add {
+  flex: 1 1 240px;
+  min-width: 0;
+  font-size: var(--text-body-md);
+}
+
+.wbs-add__btn {
+  padding: 5px 14px;
+  border: 1px solid var(--color-outline);
+  border-radius: var(--radius-m3-full, 999px);
+  background: transparent;
+  color: var(--color-on-surface);
+  font-size: var(--text-label-lg);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wbs-add__btn--primary {
+  border-color: transparent;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.wbs-add__btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+/* ── 모바일(<768px) — 트리 구조는 유지하되 부차 열을 접는다(07_screen/08 §5-5).
+   제목·상태·담당자만 남기고 난이도·제한시간·기간 열은 숨긴다.
+   트리는 계층이 핵심이라 카드 전환을 쓰지 않는다.
+   유형·프로젝트 열은 신 스키마에서 컬럼째 사라져 대상에서 빠졌다. */
+
+@media (width < 768px) {
+  .wbs-table {
+    min-width: 520px;
+  }
+  .wbs-cell--difficulty,
+  .wbs-cell--est,
+  .wbs-cell--dates {
+    display: none;
+  }
+  /* 위 셀들의 헤더(클래스 없는 th)는 순서로 숨긴다: 난이도(4)·제한시간(5)·기간(7) */
+  .wbs-table thead .wbs-th:nth-child(4),
+  .wbs-table thead .wbs-th:nth-child(5),
+  .wbs-table thead .wbs-th:nth-child(7) {
+    display: none;
+  }
+  .wbs-th--title,
+  .wbs-cell--title {
+    min-width: 180px;
+  }
+}
+
+@media (width < 640px) {
+  .wbs-th,
+  .wbs-cell {
+    padding: 0 8px;
+  }
+}

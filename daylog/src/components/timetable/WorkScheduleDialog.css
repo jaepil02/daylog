@@ -1,0 +1,57 @@
+/* 자율출근제 근무시간 다이얼로그 */
+
+.wsd {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.wsd__note {
+  padding: 10px 12px;
+  border-radius: var(--radius-m3-md, 12px);
+  background: var(--color-surface-container-low);
+  color: var(--color-on-surface-variant);
+  font-size: var(--text-body-sm);
+  line-height: 1.5;
+}
+
+.wsd__note b {
+  color: var(--color-on-surface);
+  font-weight: 600;
+}
+
+.wsd__field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wsd__label {
+  font-size: var(--text-label-lg);
+  font-weight: 600;
+  color: var(--color-on-surface);
+}
+
+.wsd__presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wsd__hint {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+  line-height: 1.4;
+}
+
+.wsd__warn {
+  font-size: var(--text-body-sm);
+  color: var(--color-warning, #b26a00);
+  line-height: 1.4;
+}
+
+@media (prefers-color-scheme: dark) {
+  .wsd__warn {
+    color: var(--color-warning, #f0b357);
+  }
+}

@@ -1,0 +1,102 @@
+/* M3 공통 버튼 */
+.m3-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: var(--radius-m3-full);
+  font-size: var(--text-label-lg);
+  line-height: var(--text-label-lg--line-height);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  border: none;
+  transition:
+    box-shadow 150ms ease,
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.m3-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+  box-shadow: none;
+}
+
+/* 크기 */
+.m3-btn--sm {
+  height: 32px;
+  padding: 0 12px;
+  font-size: var(--text-label-md);
+}
+.m3-btn--md {
+  height: 40px;
+  padding: 0 24px;
+}
+.m3-btn--lg {
+  height: 48px;
+  padding: 0 28px;
+  font-size: 1rem;
+}
+.m3-btn--sm.m3-btn--has-leading {
+  padding-left: 8px;
+}
+.m3-btn--md.m3-btn--has-leading {
+  padding-left: 16px;
+}
+.m3-btn--lg.m3-btn--has-leading {
+  padding-left: 20px;
+}
+
+/* 변형 */
+.m3-btn--filled {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+.m3-btn--filled:not(:disabled):hover {
+  box-shadow: var(--shadow-e1);
+}
+
+.m3-btn--tonal {
+  background: var(--color-secondary-container);
+  color: var(--color-on-secondary-container);
+}
+
+.m3-btn--outlined {
+  background: transparent;
+  color: var(--color-primary);
+  border: 1px solid var(--color-outline-variant);
+}
+
+.m3-btn--text {
+  background: transparent;
+  color: var(--color-primary);
+}
+.m3-btn--text.m3-btn--md {
+  padding: 0 12px;
+}
+
+.m3-btn--elevated {
+  background: var(--color-surface-container-low);
+  color: var(--color-primary);
+  box-shadow: var(--shadow-e1);
+}
+.m3-btn--elevated:not(:disabled):hover {
+  box-shadow: var(--shadow-e2);
+}
+
+.m3-btn--danger {
+  background: var(--color-error);
+  color: var(--color-on-error);
+}
+
+.m3-btn--danger-text {
+  background: transparent;
+  color: var(--color-error);
+}
+
+/* 로딩 스피너가 있을 때 내용 숨김 없이 나란히 배치 */
+.m3-btn__spinner {
+  display: inline-flex;
+}

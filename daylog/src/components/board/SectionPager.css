@@ -1,0 +1,17 @@
+/* 섹션 쪽 나눔 — 목록 아래 오른쪽 정렬 한 줄 */
+
+.section-pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 6px 20px 10px;
+  border-top: 1px solid var(--color-outline-variant);
+}
+
+.section-pager__count {
+  margin-right: auto;
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}

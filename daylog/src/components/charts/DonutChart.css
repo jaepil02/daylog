@@ -1,0 +1,26 @@
+/* 도넛 차트 중앙 라벨 */
+.chart-donut {
+  position: relative;
+  width: 100%;
+}
+
+.chart-donut__center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.chart-donut__value {
+  font-size: var(--text-headline-sm);
+  font-weight: 700;
+  color: var(--color-on-surface);
+}
+
+.chart-donut__sub {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}

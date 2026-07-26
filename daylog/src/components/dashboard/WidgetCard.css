@@ -1,0 +1,73 @@
+/* 대시보드 위젯 프레임 — 격자 칸이 준 높이를 그대로 채우고, 그 안에서 수납한다.
+   프레임 자체는 스크롤하지 않는다(원칙 2) — 스크롤은 본문 안의 목록 구획만 갖는다.
+   여백·헤더 간격은 Card 기본 p-5(고정 20px) 대신 뷰포트 유동값으로 준다
+   (padded={false}). 낮은 뷰포트에서 고정 여백은 격자 칸을 잡아먹어 본문을 잘라낸다. */
+.dash-widget {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  padding: clamp(10px, 1.6dvh, 20px);
+}
+
+.dash-widget__header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  margin-bottom: clamp(6px, 1dvh, 16px);
+}
+
+.dash-widget__icon {
+  color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.dash-widget__title {
+  color: var(--color-on-surface);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dash-widget__action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.dash-widget__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* 빈 상태는 위젯 안에서만 컴팩트하게 — 기본 40px 세로 여백은 격자 칸을 넘긴다 */
+.dash-widget .m3-empty {
+  padding: clamp(4px, 0.8dvh, 16px) 12px;
+  gap: clamp(2px, 0.4dvh, 8px);
+}
+
+.dash-widget .m3-empty__icon-wrap {
+  width: clamp(36px, 4.6dvh, 64px);
+  height: clamp(36px, 4.6dvh, 64px);
+  margin-bottom: 0;
+}
+
+.dash-widget .m3-empty__desc {
+  /* 좁은 칸에서 설명이 세 줄로 흐르면 액션 버튼이 밀려 잘린다 — 두 줄로 자른다 */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.dash-widget .m3-empty__action {
+  margin-top: clamp(4px, 0.8dvh, 12px);
+}

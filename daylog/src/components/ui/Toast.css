@@ -1,0 +1,77 @@
+/* M3 스낵바(토스트) */
+.m3-toast__viewport {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  z-index: 80;
+  pointer-events: none;
+  padding: 0 16px;
+  width: 100%;
+  max-width: 480px;
+}
+
+@media (width < 1024px) {
+  /* 모바일 하단 탭 위로 올림 */
+  .m3-toast__viewport {
+    bottom: 96px;
+  }
+}
+
+.m3-toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 16px;
+  border-radius: var(--radius-m3-sm);
+  background: var(--color-inverse-surface);
+  color: var(--color-inverse-on-surface);
+  font-size: var(--text-body-md);
+  box-shadow: var(--shadow-e3);
+  pointer-events: auto;
+  animation: m3-toast-in 200ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+@keyframes m3-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.m3-toast--error .m3-toast__icon {
+  color: #ffb4ab;
+}
+.m3-toast--success .m3-toast__icon {
+  color: #8fdca4;
+}
+.m3-toast--info .m3-toast__icon {
+  color: var(--color-inverse-primary);
+}
+
+.m3-toast__message {
+  flex: 1;
+  min-width: 0;
+}
+
+.m3-toast__close {
+  border: none;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 50%;
+}
+.m3-toast__close:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}

@@ -1,0 +1,35 @@
+/* 수동 트리거 FAB — 데스크톱 우하단, 모바일은 하단 탭 위 */
+.quick-fab {
+  position: fixed;
+  right: 24px;
+  bottom: 28px;
+  z-index: 45;
+  width: 56px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--radius-m3-lg);
+  background: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+  box-shadow: var(--shadow-e3);
+  cursor: pointer;
+  transition: box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.quick-fab:hover {
+  box-shadow: var(--shadow-e4);
+  transform: translateY(-1px);
+}
+
+.quick-fab:active {
+  transform: translateY(0);
+}
+
+@media (width < 1024px) {
+  .quick-fab {
+    right: 16px;
+    bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+}

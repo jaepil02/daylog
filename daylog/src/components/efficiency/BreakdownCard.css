@@ -1,0 +1,133 @@
+/* 구성요소 6분해 카드 (v4 — 15/15/22/18/18/12) */
+.eff-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  /* 부모 격자 안에서 자기 높이를 넘기지 않는다 — 넘치는 몫은 목록이 스크롤로 흡수한다 */
+  min-height: 0;
+}
+
+.eff-breakdown__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.eff-breakdown__title {
+  font-size: var(--text-title-md);
+  font-weight: 600;
+  color: var(--color-on-surface);
+}
+
+/* 6축이라 한 줄에 다 들어가지 않는다 — nowrap을 풀어 카드 폭 안에서 접는다 */
+.eff-breakdown__formula {
+  font-size: var(--text-label-sm);
+  color: var(--color-on-surface-variant);
+  text-align: right;
+}
+
+/* 재정규화 고지 — 성분이 빠졌을 때만 렌더된다 */
+.eff-breakdown__renorm {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: var(--radius-m3-sm);
+  background: var(--color-surface-container);
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+.eff-breakdown__renorm strong {
+  color: var(--color-on-surface);
+  font-weight: 600;
+}
+
+/* 성분 6개 — 화면 전체 스크롤을 만들지 않도록 목록이 스크롤 소유자다(UI/UX 원칙 2) */
+.eff-breakdown__list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  /* 스크롤바가 값 열을 가리지 않게 여유를 둔다 */
+  padding-right: 4px;
+}
+
+.eff-breakdown__row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.eff-breakdown__row-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.eff-breakdown__label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: var(--text-title-sm);
+  font-weight: 600;
+  color: var(--color-on-surface);
+}
+
+.eff-breakdown__weight {
+  font-size: var(--text-label-sm);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+  background: var(--color-surface-container);
+  border-radius: var(--radius-m3-full);
+  padding: 1px 8px;
+}
+
+.eff-breakdown__value {
+  font-size: var(--text-label-lg);
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+.eff-breakdown__value--na {
+  color: var(--color-on-surface-variant);
+}
+
+/* 가중치 반영 기여도 — 07_screen 10_efficiency "각 수치 + 가중치 반영 기여도" */
+.eff-breakdown__contrib {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: var(--text-label-md);
+  color: var(--color-on-surface-variant);
+}
+
+.eff-breakdown__contrib strong {
+  color: var(--color-on-surface);
+  font-weight: 600;
+}
+
+.eff-breakdown__sep {
+  color: var(--color-outline);
+}
+
+.eff-breakdown__renorm-tag {
+  font-size: var(--text-label-sm);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+  background: var(--color-surface-container-high);
+  border-radius: var(--radius-m3-full);
+  padding: 1px 8px;
+}
+
+.eff-breakdown__desc {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}

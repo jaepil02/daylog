@@ -1,0 +1,105 @@
+.slot-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.slot-edit__warn {
+  padding: 8px 12px;
+  border-radius: var(--radius-m3-sm, 8px);
+  background: var(--color-warning-container);
+  color: var(--color-on-warning-container);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.slot-edit__section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.slot-edit__label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-on-surface-variant);
+}
+
+.slot-edit__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.slot-edit__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+  display: inline-block;
+}
+
+.slot-edit__error {
+  font-size: 12px;
+  color: var(--color-error);
+}
+
+.slot-edit__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.slot-edit__actions-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+/* ── 태스크 연결 + 타임테이블 업무 생성(F-BOARD-24) ─────────────────────── */
+
+.slot-edit__task {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.slot-edit__newtask-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 4px 6px;
+  border-radius: var(--radius-m3-sm, 8px);
+  background: none;
+  color: var(--color-primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.slot-edit__newtask-toggle:hover {
+  background: var(--color-surface-container-high);
+}
+
+.slot-edit__newtask {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-m3-md, 12px);
+  background: var(--color-surface-container-low);
+}
+
+.slot-edit__newtask-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}

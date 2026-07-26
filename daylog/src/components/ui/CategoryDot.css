@@ -1,0 +1,22 @@
+/* 카테고리 색상 점 + 이름 */
+.m3-cat-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.m3-cat-dot__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.m3-cat-dot__name {
+  font-size: var(--text-body-md);
+  color: var(--color-on-surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

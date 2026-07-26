@@ -1,0 +1,63 @@
+/* 난이도 별점 편집기 (1~5 정수) */
+.difficulty-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.difficulty-stars__star {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border-radius: var(--radius-m3-full);
+  padding: 2px;
+}
+
+.difficulty-stars--off .difficulty-stars__star {
+  cursor: default;
+}
+
+/* 네이티브 라디오는 숨기되 포커스는 살린다 — 키보드 조작(←→)이 그대로 동작해야 한다 */
+.difficulty-stars__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.difficulty-stars__icon {
+  color: var(--color-outline);
+  transition: color 120ms ease;
+}
+
+.difficulty-stars__icon--on {
+  color: var(--color-primary);
+}
+
+.difficulty-stars__star:hover .difficulty-stars__icon {
+  color: var(--color-primary);
+}
+
+.difficulty-stars--off .difficulty-stars__star:hover .difficulty-stars__icon {
+  color: var(--color-outline);
+}
+
+.difficulty-stars--off .difficulty-stars__icon--on {
+  color: var(--color-primary);
+}
+
+.difficulty-stars__input:focus-visible + .difficulty-stars__icon {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: var(--radius-m3-full);
+}
+
+.difficulty-stars__value {
+  margin-left: 6px;
+  font-size: var(--text-label-md);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}

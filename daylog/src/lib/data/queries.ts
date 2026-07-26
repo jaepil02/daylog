@@ -1,0 +1,979 @@
+"use client";
+
+// 조회 훅 — TanStack Query + Supabase 직접 select(RLS 신뢰).
+// 훅은 `T | null` 계약을 지킨다(null = 로딩). 변이 후 invalidateAll()로 갱신된다(@/lib/query/provider).
+//
+// 신 스키마 정합 요점:
+//  - work_logs는 슬롯(work_logs) + 항목(work_log_entries) 2단이라 **항상 항목을 임베드**해 읽는다.
+//  - categories는 전사 공용 단일 세트다(user_id 컬럼 없음) — 사용자 필터를 걸지 않는다.
+//  - 효율 본인 경로는 calc_efficiency(p_from, p_to) 2인자 래퍼이고, 팀원 대상 조회는
+//    member_summary(p_user_id, …) jsonb 경로다. 대상 지정 인자를 가진 효율 함수는 없다.
+
+import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { formatInTimeZone } from "date-fns-tz";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { addDays, inRange, todayStr } from "@/lib/time";
+import type {
+  AiSummary,
+  Category,
+  CategoryMinutes,
+  EfficiencyGrade,
+  EfficiencySummary,
+  Leave,
+  MailLog,
+  MailSettings,
+  NotificationSettings,
+  Profile,
+  Task,
+  TaskIssue,
+  TaskMinutes,
+  TaskStatus,
+  Team,
+  TeamMember,
+  TeamMemberRow,
+  TimesheetSnapshot,
+  UserRole,
+  WorkLog,
+} from "@/lib/types";
+import { LEAVE_TYPE_WEIGHT } from "@/lib/types";
+import {
+  dbToAiSummary,
+  dbToCategory,
+  dbToLeave,
+  dbToMailLog,
+  dbToMailSettings,
+  dbToNotificationSettings,
+  dbToProfile,
+  dbToTask,
+  dbToTaskIssue,
+  dbToTeam,
+  dbToTeamMember,
+  dbToWorkLog,
+  parseTimesheetSnapshot,
+  rangeUtcBounds,
+  rpcToCategoryMinutes,
+  rpcToEfficiencySummary,
+  rpcToTaskMinutes,
+  snapshotToEfficiencySummary,
+  utcToLocalSlot,
+} from "./mappers";
+import type { WorkLogRow } from "./mappers";
+import type { Database } from "@/lib/supabase/types";
+import { qk } from "./keys";
+
+// 정본 20 — DB claim_ai_usage 기본값(GUC app.ai_daily_limit 우선). 실측 2026-07-26.
+const AI_DAILY_LIMIT = 20;
+const MAIL_DAILY_QUOTA = 5;
+
+/**
+ * work_logs 조회의 공통 select — 슬롯 컬럼 + 항목 임베드.
+ * 항목을 빼먹으면 카테고리·메모·태스크가 통째로 null이 되므로 조회부마다 다시 적지 않는다.
+ */
+const WORK_LOG_SELECT =
+  "*, work_log_entries(id, category_id, memo, task_id, sort_order)";
+
+function sb() {
+  return getSupabaseBrowserClient();
+}
+
+/** 호환 스텁 — 조회 반응성은 쿼리 훅이 담당하므로 상수 반환(소비처 점진 제거). */
+export function useDbVersion(): number {
+  return 0;
+}
+
+export function useProfile(): Profile | null {
+  const query = useQuery({
+    queryKey: qk.profile,
+    queryFn: async () => {
+      const {
+        data: { user },
+      } = await sb().auth.getUser();
+      if (!user) return null;
+      const { data, error } = await sb()
+        .from("profiles")
+        .select("*")
+        .eq("id", user.id)
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) return null;
+      return dbToProfile(data, user.email ?? "");
+    },
+  });
+  return query.data ?? null;
+}
+
+// categories는 **전사 공용 단일 세트**다(0030 — user_id 컬럼을 두지 않는다).
+// 사용자별 분류를 두면 팀장 드릴다운과 팀 간 분포 비교가 무의미해지기 때문이며,
+// 그래서 본인 화면과 팀 열람이 같은 행을 읽는다.
+export function useCategories(): Category[] | null {
+  const all = useAllCategories();
+  return useMemo(() => all?.filter((c) => !c.archivedAt) ?? null, [all]);
+}
+
+export function useAllCategories(): Category[] | null {
+  const query = useQuery({
+    queryKey: qk.categories,
+    queryFn: async () => {
+      const { data, error } = await sb()
+        .from("categories")
+        .select("*")
+        .order("sort_order");
+      if (error) throw error;
+      return data.map(dbToCategory);
+    },
+  });
+  return query.data ?? null;
+}
+
+/**
+ * 팀 열람용 카테고리(보관 포함).
+ * 전사 공용 세트로 바뀌어 대상자별 차이가 없으므로 useAllCategories와 같은 행을 돌려준다 —
+ * 호출부 시그니처를 유지하기 위해 남긴 얇은 별칭이다.
+ */
+export function useMemberCategories(
+  _targetId: string | null,
+): Category[] | null {
+  return useAllCategories();
+}
+
+/** 특정 일자 기록(사용자 시간대 벽시계 기준 loggedAt 오름차순) */
+export function useDayLogs(date: string): WorkLog[] | null {
+  const profile = useProfile();
+  const tz = profile?.timezone;
+  const uid = profile?.id;
+  const query = useQuery({
+    queryKey: qk.dayLogs(date),
+    enabled: Boolean(tz && uid),
+    queryFn: async () => {
+      const { gte, lt } = rangeUtcBounds(date, date, tz!);
+      const { data, error } = await sb()
+        .from("work_logs")
+        .select(WORK_LOG_SELECT)
+        .eq("user_id", uid!)
+        .gte("logged_at", gte)
+        .lt("logged_at", lt)
+        .order("logged_at");
+      if (error) throw error;
+      return (data as WorkLogRow[])
+        .map((r) => dbToWorkLog(r, tz!))
+        .sort((a, b) => a.loggedAt.localeCompare(b.loggedAt));
+    },
+  });
+  return query.data ?? null;
+}
+
+/** 기간 범위 기록 [from, to] 양끝 포함 */
+export function useRangeLogs(from: string, to: string): WorkLog[] | null {
+  const profile = useProfile();
+  const tz = profile?.timezone;
+  const uid = profile?.id;
+  const query = useQuery({
+    queryKey: qk.rangeLogs(from, to),
+    enabled: Boolean(tz && uid),
+    queryFn: async () => {
+      const { gte, lt } = rangeUtcBounds(from, to, tz!);
+      const { data, error } = await sb()
+        .from("work_logs")
+        .select(WORK_LOG_SELECT)
+        .eq("user_id", uid!)
+        .gte("logged_at", gte)
+        .lt("logged_at", lt)
+        .order("logged_at");
+      if (error) throw error;
+      return (data as WorkLogRow[])
+        .map((r) => dbToWorkLog(r, tz!))
+        .filter((l) => inRange(l.loggedAt.slice(0, 10), from, to))
+        .sort((a, b) => a.loggedAt.localeCompare(b.loggedAt));
+    },
+  });
+  return query.data ?? null;
+}
+
+export function useTasks(): Task[] | null {
+  const query = useQuery({
+    queryKey: qk.tasks,
+    queryFn: async () => {
+      const { data, error } = await sb().from("tasks").select("*");
+      if (error) throw error;
+      return data.map(dbToTask);
+    },
+  });
+  if (!query.data) return null;
+  return [...query.data].sort(
+    (a, b) =>
+      a.status.localeCompare(b.status) ||
+      a.sortKey - b.sortKey ||
+      a.id.localeCompare(b.id),
+  );
+}
+
+export function useTask(id: string): Task | null | undefined {
+  const query = useQuery({
+    queryKey: qk.task(id),
+    queryFn: async () => {
+      const { data, error } = await sb()
+        .from("tasks")
+        .select("*")
+        .eq("id", id)
+        .maybeSingle();
+      if (error) throw error;
+      return data ? dbToTask(data) : null;
+    },
+  });
+  return query.data; // undefined=로딩, null=없음, Task=존재
+}
+
+export function useAiSummaries(): AiSummary[] | null {
+  const query = useQuery({
+    queryKey: qk.aiSummaries,
+    queryFn: async () => {
+      const { data, error } = await sb()
+        .from("ai_summaries")
+        .select("*")
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data.map(dbToAiSummary);
+    },
+  });
+  return query.data ?? null;
+}
+
+export function useNotificationSettings(): NotificationSettings | null {
+  // 본인 uid로 좁힌다 — notification_settings는 리더 읽기 확장 테이블이라 리더·admin 세션에서
+  // RLS가 팀원 행까지 돌려준다. 필터 없이 .maybeSingle()을 부르면 여러 행이 와 PGRST116으로
+  // 실패하고, 이를 소비하는 화면이 영구 로딩에 갇힌다. uid 확정 전에는 질의를 보류한다.
+  const profile = useProfile();
+  const uid = profile?.id ?? null;
+  const query = useQuery({
+    queryKey: qk.notificationSettings,
+    enabled: Boolean(uid),
+    queryFn: async () => {
+      const { data, error } = await sb()
+        .from("notification_settings")
+        .select("*")
+        .eq("user_id", uid!)
+        .maybeSingle();
+      if (error) throw error;
+      return data ? dbToNotificationSettings(data) : null;
+    },
+  });
+  return query.data ?? null;
+}
+
+export function useMailSettings(): MailSettings | null {
+  const profile = useProfile();
+  const uid = profile?.id ?? null;
+  const query = useQuery({
+    queryKey: qk.mailSettings,
+    enabled: Boolean(uid),
+    queryFn: async () => {
+      const { data, error } = await sb()
+        .from("mail_settings")
+        .select("*")
+        .eq("user_id", uid!)
+        .maybeSingle();
+      if (error) throw error;
+      return data ? dbToMailSettings(data) : null;
+    },
+  });
+  return query.data ?? null;
+}
+
+export function useMailLogs(): MailLog[] | null {
+  const query = useQuery({
+    queryKey: qk.mailLogs,
+    queryFn: async () => {
+      // sent_on은 date라 같은 날 여러 건의 순서를 가르지 못한다 — created_at을 2차 키로 둔다
+      const { data, error } = await sb()
+        .from("mail_logs")
+        .select("*")
+        .order("sent_on", { ascending: false })
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data.map(dbToMailLog);
+    },
+  });
+  return query.data ?? null;
+}
+
+// ── 효율·통계(RPC) ─────────────────────────────────────────────────────────
+
+/**
+ * 팀원 상세 집계(member_summary) 원문 조회.
+ *
+ * 효율 대상자 경로와 타임시트 preview가 **같은 키·같은 함수**를 공유한다. member_summary는
+ * VOLATILE이고 호출 1건당 team_access_logs 1행을 남기므로, 경로마다 따로 부르면 같은 열람이
+ * 감사 로그에 두 번 찍힌다. 본인 대상 호출은 감사를 남기지 않는다(RPC 초입 분기).
+ */
+export async function fetchMemberSummary(
+  userId: string,
+  from: string,
+  to: string,
+): Promise<TimesheetSnapshot> {
+  const { data, error } = await sb().rpc("member_summary", {
+    p_user_id: userId,
+    p_from: from,
+    p_to: to,
+  });
+  if (error) throw error;
+  return parseTimesheetSnapshot(data, { from, to });
+}
+
+/** 팀원 상세 집계 — 효율 6축·일자별 기록률·카테고리/태스크 분포. null=로딩 */
+export function useMemberSummary(
+  userId: string | null | undefined,
+  from: string,
+  to: string,
+): TimesheetSnapshot | null {
+  const query = useQuery({
+    queryKey: qk.memberSummary(userId ?? "", from, to),
+    enabled: Boolean(userId) && from <= to,
+    queryFn: () => fetchMemberSummary(userId!, from, to),
+  });
+  return query.data ?? null;
+}
+
+/**
+ * 효율 지표 — userId 생략 시 본인.
+ *
+ * 경로가 둘이다:
+ *   · 본인  → calc_efficiency(p_from, p_to). **대상 지정 인자가 없는 2인자 래퍼**이며
+ *             대상은 auth.uid()로 고정된다(0430 — 권한이 넓어져도 대상을 고를 수 없는 것이 안전 근거).
+ *   · 팀원  → member_summary(p_user_id, …) jsonb. totals에 6축+score+grade가 실린다.
+ *
+ * 일자별 행의 성분이 두 경로에서 다르다 — 팀원 경로의 days[]는 기록률 축만 채워진다
+ * (snapshotToEfficiencySummary 주석 참조). 프로필 확정 전에는 양쪽 다 보류한다:
+ * 본인 uid를 모르면 "본인인지 팀원인지"를 판정할 수 없어 잘못된 경로로 새어 나간다.
+ */
+export function useEfficiency(
+  from: string,
+  to: string,
+  userId?: string,
+): EfficiencySummary | null {
+  const profile = useProfile();
+  const selfId = profile?.id ?? null;
+  const targetId = userId ?? selfId;
+  const isSelf = Boolean(selfId) && (!userId || userId === selfId);
+
+  const selfQuery = useQuery({
+    queryKey: qk.efficiency(from, to, targetId),
+    enabled: isSelf,
+    queryFn: async () => {
+      const { data, error } = await sb().rpc("calc_efficiency", {
+        p_from: from,
+        p_to: to,
+      });
+      if (error) throw error;
+      return rpcToEfficiencySummary((data ?? []) as never);
+    },
+  });
+
+  const memberQuery = useQuery({
+    queryKey: qk.memberSummary(targetId ?? "", from, to),
+    enabled: Boolean(selfId) && Boolean(userId) && !isSelf,
+    queryFn: () => fetchMemberSummary(userId!, from, to),
+    select: snapshotToEfficiencySummary,
+  });
+
+  return (isSelf ? selfQuery.data : memberQuery.data) ?? null;
+}
+
+export function useCategoryMinutes(
+  from: string,
+  to: string,
+): CategoryMinutes[] | null {
+  const query = useQuery({
+    queryKey: qk.categoryMinutes(from, to),
+    queryFn: async () => {
+      const { data, error } = await sb().rpc("stats_category_minutes", {
+        p_from: from,
+        p_to: to,
+      });
+      if (error) throw error;
+      return rpcToCategoryMinutes((data ?? []) as never);
+    },
+  });
+  return query.data ?? null;
+}
+
+/** 태스크 투입 시간 — RPC 결과에 태스크 status·estimatedMinutes 병합 */
+export function useTaskMinutes(
+  from?: string,
+  to?: string,
+  taskId?: string,
+): TaskMinutes[] | null {
+  const tasks = useTasks();
+  const query = useQuery({
+    queryKey: qk.taskMinutes(taskId, from, to),
+    enabled: tasks !== null,
+    queryFn: async () => {
+      const args: { p_task_id?: string; p_from?: string; p_to?: string } = {};
+      if (taskId) args.p_task_id = taskId;
+      if (from) args.p_from = from;
+      if (to) args.p_to = to;
+      const { data, error } = await sb().rpc("stats_task_minutes", args);
+      if (error) throw error;
+      const byId = new Map<
+        string,
+        { status: TaskStatus; estimatedMinutes: number | null }
+      >();
+      (tasks ?? []).forEach((t) =>
+        byId.set(t.id, {
+          status: t.status,
+          estimatedMinutes: t.estimatedMinutes,
+        }),
+      );
+      return rpcToTaskMinutes((data ?? []) as never, byId);
+    },
+  });
+  return query.data ?? null;
+}
+
+// ── 파생 소량 조회 ─────────────────────────────────────────────────────────
+
+/**
+ * 최근 메모 — 메모는 work_log_entries에 있고 시각은 work_logs에 있다.
+ * PostgREST의 임베드 정렬은 부모 행 순서를 바꾸지 못하므로, **부모(슬롯)를 최신순으로 읽고**
+ * 항목 메모를 그 순서대로 편다.
+ */
+export function useRecentMemos(limit = 8): string[] | null {
+  const profile = useProfile();
+  const uid = profile?.id;
+  const query = useQuery({
+    queryKey: qk.recentMemos,
+    enabled: Boolean(uid),
+    queryFn: async () => {
+      const { data, error } = await sb()
+        .from("work_logs")
+        .select("logged_at, work_log_entries(memo, sort_order)")
+        .eq("user_id", uid!)
+        .eq("skipped", false)
+        .order("logged_at", { ascending: false })
+        .limit(80);
+      if (error) throw error;
+      const seen = new Set<string>();
+      const result: string[] = [];
+      for (const row of data ?? []) {
+        const entries = [...(row.work_log_entries ?? [])].sort(
+          (a, b) => a.sort_order - b.sort_order,
+        );
+        for (const e of entries) {
+          const memo = e.memo;
+          if (!memo || seen.has(memo)) continue;
+          seen.add(memo);
+          result.push(memo);
+        }
+      }
+      return result;
+    },
+  });
+  if (!query.data) return null;
+  return query.data.slice(0, limit);
+}
+
+export function useAiUsageToday(): { used: number; limit: number } | null {
+  const profile = useProfile();
+  const tz = profile?.timezone;
+  const query = useQuery({
+    queryKey: qk.aiUsageToday,
+    enabled: Boolean(tz),
+    queryFn: async () => {
+      const today = formatInTimeZone(new Date(), tz!, "yyyy-MM-dd");
+      const { count, error } = await sb()
+        .from("ai_usage_logs")
+        .select("id", { count: "exact", head: true })
+        .eq("used_on", today);
+      if (error) throw error;
+      return { used: count ?? 0, limit: AI_DAILY_LIMIT };
+    },
+  });
+  return query.data ?? null;
+}
+
+export function useMailQuota(): { used: number; limit: number } | null {
+  const profile = useProfile();
+  const tz = profile?.timezone;
+  const query = useQuery({
+    queryKey: qk.mailQuota,
+    enabled: Boolean(tz),
+    queryFn: async () => {
+      // mail_logs.sent_on은 **사용자 시간대 기준 date**다(claim_mail_send가 그렇게 채운다).
+      // 그래서 UTC 경계 환산 없이 오늘 일자와 등치 비교하는 것이 정본과 같은 축이다.
+      const today = formatInTimeZone(new Date(), tz!, "yyyy-MM-dd");
+      const { count, error } = await sb()
+        .from("mail_logs")
+        .select("id", { count: "exact", head: true })
+        .eq("kind", "ON_DEMAND")
+        .eq("sent_on", today);
+      if (error) throw error;
+      return { used: count ?? 0, limit: MAIL_DAILY_QUOTA };
+    },
+  });
+  return query.data ?? null;
+}
+
+// ── 팀·권한 ────────────────────────────────────────────────────────────────
+//
+// 파생 열 집계는 **PostgREST GROUP BY 집계**로 얻는다(`?select=user_id,logged_at.max()` 형태 —
+// pgrst.db_aggregates_enabled 활성 전제). 집계가 꺼져 있으면 PGRST123으로 즉시 실패하므로
+// 조용한 오작동은 없다. 팀원마다 호출하는 N+1은 어느 경로로도 만들지 않는다.
+//
+// team_members ↔ profiles 사이에는 FK가 없다(user_id → auth.users). PostgREST 임베드가
+// 성립하지 않으므로 profiles는 별도 조회로 붙이되 같은 병렬 파동에 실어 지연을 늘리지 않는다.
+
+/** 멤버 테이블 기간 의존 열(휴가 일수)의 기본 기간 — 오늘 포함 최근 30일 */
+export const TEAM_PERIOD_DAYS = 30;
+
+/** 기간 선택 컨트롤은 드릴다운 소유다 — 멤버 테이블은 기본 기간을 쓴다 */
+export function defaultTeamPeriod(): { from: string; to: string } {
+  const to = todayStr();
+  return { from: addDays(to, -(TEAM_PERIOD_DAYS - 1)), to };
+}
+
+export interface MyTeamEntry {
+  team: Team;
+  /** 그 팀에서의 내 역할 */
+  role: UserRole;
+  joinedAt: string;
+}
+
+/**
+ * 내 소속 팀·역할. 네비게이션 '관리' 섹션 노출 기준이 된다
+ * — 팀(TEAM-MAIN)은 role ∈ {LEADER, ADMIN}, 타임시트는 ADMIN 단독.
+ *
+ * team_members_select 정책은 "내 팀의 **모든** 행"을 돌려주므로 본인 행만 남기려면
+ * user_id 필터가 필요하다 — RLS만 믿고 생략하면 팀원 전원이 섞인다.
+ */
+export function useMyTeams(): MyTeamEntry[] | null {
+  const profile = useProfile();
+  const uid = profile?.id ?? null;
+  const query = useQuery({
+    queryKey: qk.myTeams,
+    enabled: Boolean(uid),
+    queryFn: async () => {
+      const { data, error } = await sb()
+        .from("team_members")
+        .select("team_id, user_id, role, joined_at, teams(*)")
+        .eq("user_id", uid!)
+        .order("joined_at");
+      if (error) throw error;
+      return (data ?? []).flatMap<MyTeamEntry>((row) =>
+        row.teams
+          ? [
+              {
+                team: dbToTeam(row.teams),
+                role: row.role,
+                joinedAt: row.joined_at,
+              },
+            ]
+          : [],
+      );
+    },
+  });
+  return query.data ?? null;
+}
+
+/** 내 역할이 리더 이상인 팀(할당·드릴다운 대상) */
+export function useLedTeams(): MyTeamEntry[] | null {
+  const teams = useMyTeams();
+  if (!teams) return null;
+  return teams.filter((t) => t.role === "LEADER" || t.role === "ADMIN");
+}
+
+/**
+ * 전역 admin 판정 — **profiles.is_admin** 단일 정본.
+ * DB user_role에는 ADMIN 값이 없어 팀 역할로는 admin을 알 수 없다. null=로딩.
+ * 이 값은 화면 분기의 근거이며 신뢰 경계가 아니다 — 최종 강제는 RLS·proxy 가드다.
+ */
+export function useIsAdmin(): boolean | null {
+  const query = useQuery({
+    queryKey: qk.isAdmin,
+    queryFn: async () => {
+      const {
+        data: { user },
+      } = await sb().auth.getUser();
+      if (!user) return false;
+      const { data, error } = await sb()
+        .from("profiles")
+        .select("is_admin")
+        .eq("id", user.id)
+        .maybeSingle();
+      if (error) throw error;
+      return Boolean(data?.is_admin);
+    },
+  });
+  return query.data ?? null;
+}
+
+/**
+ * team_overview 반환의 실제 nullability.
+ * 생성 타입은 score·grade·avatar_url을 non-null로 선언하지만, score는 표본 부족(기록 슬롯 < 4)
+ * 시 NULL이고 grade는 score가 NULL이면 함께 NULL이며 avatar_url도 미설정이면 NULL이다
+ * (0430 scored CTE · 0420 eff CTE). 좁은 쪽을 그대로 믿으면 화면이 null을 0으로 오독한다.
+ */
+type TeamOverviewRpcRow = Omit<
+  Database["public"]["Functions"]["team_overview"]["Returns"][number],
+  "score" | "grade" | "avatar_url"
+> & {
+  score: number | null;
+  grade: EfficiencyGrade | null;
+  avatar_url: string | null;
+};
+
+/** team_overview RPC 1행 — 기간 인자 없는 **현재 스냅샷**이다(당월 1일~오늘 기준) */
+export interface TeamOverviewRow {
+  userId: string;
+  displayName: string;
+  avatarUrl: string | null;
+  loggedSlots: number;
+  totalSlots: number;
+  logRate: number;
+  score: number | null;
+  grade: EfficiencyGrade | null;
+  openTaskCount: number;
+  overdueTaskCount: number;
+  openIssueCount: number;
+  onLeaveToday: boolean;
+}
+
+/**
+ * 팀 구성원 현재 스냅샷(team_overview).
+ *
+ * **기간 인자가 없다** — 함수가 대상자 시간대 기준 당월 1일~오늘로 집계 창을 고정한다(0420).
+ * 그래서 기간 피커와 연동하지 않으며, 기간별 효율은 드릴다운(member_summary)이 담당한다.
+ * VOLATILE 함수이고 호출마다 구성원 수만큼 감사 행을 남기므로 키를 팀 단위로 고정해 호출을 합친다.
+ */
+export function useTeamOverview(
+  teamId: string | null | undefined,
+): TeamOverviewRow[] | null {
+  const query = useQuery({
+    queryKey: qk.teamOverview(teamId ?? ""),
+    enabled: Boolean(teamId),
+    queryFn: async (): Promise<TeamOverviewRow[]> => {
+      const { data, error } = await sb().rpc("team_overview", {
+        p_team_id: teamId!,
+      });
+      if (error) throw error;
+      return ((data ?? []) as TeamOverviewRpcRow[]).map((r) => ({
+        userId: r.user_id,
+        displayName: r.display_name,
+        avatarUrl: r.avatar_url,
+        loggedSlots: Number(r.logged_slots ?? 0),
+        totalSlots: Number(r.total_slots ?? 0),
+        logRate: Number(r.log_rate ?? 0),
+        score: r.score === null ? null : Number(r.score),
+        grade: r.grade,
+        openTaskCount: Number(r.open_task_count ?? 0),
+        overdueTaskCount: Number(r.overdue_task_count ?? 0),
+        openIssueCount: Number(r.open_issue_count ?? 0),
+        onLeaveToday: Boolean(r.on_leave_today),
+      }));
+    },
+  });
+  return query.data ?? null;
+}
+
+/** 기간 무관 축 — qk.teamMembers(teamId)에 캐시되는 부분 */
+interface TeamMemberBase {
+  member: TeamMember;
+  displayName: string;
+  email: string;
+  workStart: string;
+  workEnd: string;
+  lastLoggedOn: string | null;
+  openIssueCount: number;
+  openTaskCount: number;
+}
+
+/**
+ * 팀원 목록 + 관리 테이블(F-TEAM-02·09).
+ *
+ * **캐시 축을 셋으로 나눈다.**
+ *   · 기간 무관(프로필·역할·최근 기록일·이슈·미완료 태스크) → qk.teamMembers(teamId) · GROUP BY 4종
+ *   · 현재 스냅샷(점수·등급·연체·오늘 휴가)                  → qk.teamOverview(teamId) · RPC 1회
+ *   · 기간 의존(기간 내 휴가 일수)                            → qk.teamLeaveDays(from, to, ids)
+ * 점수·등급이 기간 축이 아닌 이유는 team_overview에 기간 인자가 없기 때문이다 — 기간 피커를
+ * 움직여도 이 열은 바뀌지 않으며, 기간별 값은 드릴다운에서 본다.
+ *
+ * 왕복은 팀원 수와 무관한 고정 횟수다(GROUP BY 4종 1파동 + RPC 1 + 휴가 집계 1).
+ */
+export function useTeamMembers(
+  teamId: string | null | undefined,
+  from?: string,
+  to?: string,
+): TeamMemberRow[] | null {
+  const range = from && to ? { from, to } : defaultTeamPeriod();
+
+  // ── 축 1: 기간 무관 ───────────────────────────────────────────────────────
+  const baseQuery = useQuery({
+    queryKey: qk.teamMembers(teamId ?? ""),
+    enabled: Boolean(teamId),
+    queryFn: async (): Promise<TeamMemberBase[]> => {
+      const { data: memberRows, error } = await sb()
+        .from("team_members")
+        .select("team_id, user_id, role, joined_at")
+        .eq("team_id", teamId!);
+      if (error) throw error;
+      const members = (memberRows ?? []).map(dbToTeamMember);
+      if (members.length === 0) return [];
+      const ids = members.map((m) => m.userId);
+
+      const [profileRes, logRes, issueRes, taskRes] = await Promise.all([
+        sb()
+          .from("profiles")
+          .select("id, display_name, email, work_start, work_end, timezone")
+          .in("id", ids),
+        // 최근 기록일 — GROUP BY user_id + max(logged_at)
+        sb()
+          .from("work_logs")
+          .select("user_id, last_logged:logged_at.max()")
+          .in("user_id", ids),
+        // 미해결 이슈 수 — GROUP BY user_id + count.
+        // 복합 FK 임베드로 이 팀의 태스크만 센다(타 팀 이슈 혼입 방지). team_id는 등치
+        // 필터로 고정돼 있어 그룹 키에 함께 들어가도 실질 그룹은 user_id 단일이다.
+        // tasks로 가는 FK가 둘(task_fk·promoted_task_fk)이라 관계를 명시하지 않으면
+        // PostgREST가 300으로 거부한다 — 담당 태스크 축(task_issues_task_fk)을 지정한다.
+        sb()
+          .from("task_issues")
+          .select("user_id, open_count:id.count(), tasks!task_issues_task_fk!inner(team_id)")
+          .in("user_id", ids)
+          .eq("status", "OPEN")
+          .eq("tasks.team_id", teamId!),
+        // 미완료 태스크 수 — GROUP BY user_id + count(이 팀 소속 · status != DONE)
+        sb()
+          .from("tasks")
+          .select("user_id, open_count:id.count()")
+          .in("user_id", ids)
+          .eq("team_id", teamId!)
+          .neq("status", "DONE"),
+      ]);
+      for (const res of [profileRes, logRes, issueRes, taskRes]) {
+        if (res.error) throw res.error;
+      }
+
+      const profileById = new Map((profileRes.data ?? []).map((p) => [p.id, p]));
+      const lastLogUtcById = new Map<string, string>();
+      for (const row of logRes.data ?? []) {
+        // supabase-js는 집계 반환을 일괄 number로 추론하지만 max(timestamptz)는 ISO 문자열이다.
+        // 타입 추론의 한계라 경계에서 한 번만 좁힌다(런타임 값은 PostgREST가 보장).
+        const lastLogged = row.last_logged as unknown as string | null;
+        if (lastLogged) lastLogUtcById.set(row.user_id, lastLogged);
+      }
+      const toCountMap = (
+        rows: { user_id: string; open_count: number }[] | null,
+      ) => new Map((rows ?? []).map((r) => [r.user_id, r.open_count]));
+      const issueCountById = toCountMap(issueRes.data);
+      const taskCountById = toCountMap(taskRes.data);
+
+      return members.map<TeamMemberBase>((m) => {
+        const p = profileById.get(m.userId);
+        const lastUtc = lastLogUtcById.get(m.userId);
+        return {
+          member: m,
+          displayName: p?.display_name ?? "(알 수 없음)",
+          email: p?.email ?? "",
+          workStart: p?.work_start?.slice(0, 5) ?? "09:00",
+          workEnd: p?.work_end?.slice(0, 5) ?? "18:00",
+          // 기록 소유자 본인의 시간대로 환산한다 — 일자 경계가 갈리면 "최근 기록일"이 어긋난다
+          lastLoggedOn: lastUtc
+            ? utcToLocalSlot(lastUtc, p?.timezone ?? "Asia/Seoul").slice(0, 10)
+            : null,
+          openIssueCount: issueCountById.get(m.userId) ?? 0,
+          openTaskCount: taskCountById.get(m.userId) ?? 0,
+        };
+      });
+    },
+  });
+
+  // 정렬해야 캐시 키가 안정된다
+  const ids = useMemo(
+    () => (baseQuery.data ?? []).map((b) => b.member.userId).sort(),
+    [baseQuery.data],
+  );
+
+  // ── 축 2: 현재 스냅샷(점수·등급·연체·오늘 휴가) ───────────────────────────
+  const overview = useTeamOverview(teamId);
+
+  // ── 축 3: 기간 의존(기간 내 휴가 일수) ────────────────────────────────────
+  const leaveQuery = useQuery({
+    queryKey: qk.teamLeaveDays(range.from, range.to, ids),
+    enabled: ids.length > 0,
+    queryFn: async (): Promise<Record<string, number>> => {
+      // GROUP BY (user_id, leave_type) + count. 반차 0.5 가중이 필요해 leave_type을
+      // 그룹 키에 남기고(사용자당 최대 3행) 가중합만 클라에서 한다.
+      const { data, error } = await sb()
+        .from("leaves")
+        .select("user_id, leave_type, day_count:id.count()")
+        .in("user_id", ids)
+        .gte("leave_date", range.from)
+        .lte("leave_date", range.to);
+      if (error) throw error;
+      const byUser: Record<string, number> = {};
+      for (const r of data ?? []) {
+        byUser[r.user_id] =
+          (byUser[r.user_id] ?? 0) + r.day_count * LEAVE_TYPE_WEIGHT[r.leave_type];
+      }
+      return byUser;
+    },
+  });
+
+  const base = baseQuery.data;
+  const leaveDaysById = leaveQuery.data;
+  return useMemo(() => {
+    if (!base) return null;
+    if (base.length === 0) return [];
+    // 파생 축이 아직이면 점수·휴가일이 0으로 깜빡이지 않도록 로딩을 유지한다
+    if (!overview || !leaveDaysById) return null;
+    const overviewById = new Map(overview.map((o) => [o.userId, o]));
+    return base
+      .map<TeamMemberRow>((b) => {
+        const o = overviewById.get(b.member.userId);
+        return {
+          ...b.member,
+          displayName: b.displayName,
+          email: b.email,
+          workStart: b.workStart,
+          workEnd: b.workEnd,
+          lastLoggedOn: b.lastLoggedOn,
+          openIssueCount: b.openIssueCount,
+          openTaskCount: b.openTaskCount,
+          score: o?.score ?? null,
+          grade: o?.grade ?? null,
+          overdueTaskCount: o?.overdueTaskCount ?? 0,
+          onLeaveToday: o?.onLeaveToday ?? false,
+          leaveDays: leaveDaysById[b.member.userId] ?? 0,
+        };
+      })
+      .sort(
+        (x, y) =>
+          x.role.localeCompare(y.role) ||
+          x.displayName.localeCompare(y.displayName),
+      );
+  }, [base, overview, leaveDaysById]);
+}
+
+export interface UnassignedUser {
+  id: string;
+  displayName: string;
+  email: string;
+}
+
+/**
+ * 어느 팀에도 속하지 않은 사용자 목록(F-TEAM-13) — 배정 다이얼로그 셀렉트의 원천.
+ *
+ * profiles select 정책에 OR is_admin()이 있어 ADMIN에게만 미배정 사용자가 보인다
+ * (비ADMIN은 본인·같은 팀 행만 → 결과 0행이며 권한 오류가 아니다).
+ *
+ * profiles ↔ team_members 사이에 FK가 없어 PostgREST NOT EXISTS 조인이 성립하지 않으므로
+ * 두 목록의 차집합으로 좁힌다. **알려진 한계**: team_members_select가 ADMIN의 소속 팀으로
+ * 제한되므로, ADMIN이 속하지 않은 팀의 구성원은 미배정으로 보인다 — 배정을 시도하면
+ * 복합 PK 23505로 common.conflict/409가 나며 잘못된 배정이 성립하지는 않는다.
+ */
+export function useUnassignedUsers(enabled = true): UnassignedUser[] | null {
+  const query = useQuery({
+    queryKey: qk.unassignedUsers,
+    enabled,
+    queryFn: async (): Promise<UnassignedUser[]> => {
+      const [profileRes, memberRes] = await Promise.all([
+        sb()
+          .from("profiles")
+          .select("id, display_name, email")
+          .order("display_name"),
+        sb().from("team_members").select("user_id"),
+      ]);
+      if (profileRes.error) throw profileRes.error;
+      if (memberRes.error) throw memberRes.error;
+      const assigned = new Set((memberRes.data ?? []).map((r) => r.user_id));
+      return (profileRes.data ?? [])
+        .filter((p) => !assigned.has(p.id))
+        .map((p) => ({
+          id: p.id,
+          displayName: p.display_name,
+          email: p.email ?? "",
+        }));
+    },
+  });
+  return query.data ?? null;
+}
+
+/**
+ * 이슈 조회(F-TEAM-07·08).
+ *  - taskId 지정: TASK-DETAIL 이슈 스레드(전 상태, 최신순)
+ *  - taskId 생략·null: **팀 집계 모드** — 가시 범위의 OPEN 이슈 전량(카드 ⚠ n 뱃지·팀 관리 배지)
+ *
+ * RLS select = 보고자 본인 OR 해당 task가 요청자의 리딩 팀이라 범위는 DB가 좁힌다.
+ */
+export function useTaskIssues(taskId?: string | null): TaskIssue[] | null {
+  const query = useQuery({
+    queryKey: qk.taskIssues(taskId),
+    queryFn: async () => {
+      let q = sb()
+        .from("task_issues")
+        .select("*")
+        .order("created_at", { ascending: false });
+      q = taskId ? q.eq("task_id", taskId) : q.eq("status", "OPEN");
+      const { data, error } = await q;
+      if (error) throw error;
+      return (data ?? []).map(dbToTaskIssue);
+    },
+  });
+  return query.data ?? null;
+}
+
+// ── 팀원 드릴다운 (F-TEAM-10·11) ────────────────────────────────────────────
+
+export interface TeamDrilldown {
+  /**
+   * 기록 탭 — 기간 내 집계(member_summary). **원본 슬롯 목록이 아니다.**
+   * by_day(일자별 기록률·항목 수) · by_category(분포) · by_task(태스크별 실투입)로 구성된다.
+   */
+  summary: TimesheetSnapshot;
+  /** 휴가 탭 — 기간 내 leaves(일자 오름차순) */
+  leaves: Leave[];
+}
+
+/**
+ * 팀원 드릴다운 — 멤버 행 클릭 시점에만 발생하는 팀원 단건 조회다.
+ *
+ * **원본 기록을 직접 읽지 않는다(신 스키마의 구조적 제약).** work_logs·work_log_entries의
+ * SELECT 정책은 `user_id = auth.uid()` **본인 전용**이며 리더 읽기 확장이 없다(실측:
+ * pg_policies work_logs_select·work_log_entries_select). 그래서 리더가 팀원 슬롯을 직접
+ * select 하면 권한 오류가 아니라 **조용한 0행**이 온다 — 구 구현이 그 경로였다.
+ * 팀 열람의 유일한 정본 경로는 definer 집계 함수이며, 그 함수들은 memo를 반환하지 않는다
+ * (D-04 — 메모 원문 미유출을 함수 반환 타입으로 강제한다).
+ *
+ * **효율 탭은 이 훅이 담지 않는다** — useEfficiency(from, to, userId)를 쓴다. 그 경로도
+ * 같은 member_summary 키를 공유하므로 왕복·감사 행이 하나로 합쳐진다.
+ *
+ * 일자·기간 경계는 **대상자 시간대** 기준이다(RPC가 profiles.timezone으로 환산한다).
+ */
+export function useTeamDrilldown(
+  userId: string | null | undefined,
+  from: string,
+  to: string,
+): TeamDrilldown | null {
+  const summary = useMemberSummary(userId, from, to);
+  const leavesQuery = useQuery({
+    queryKey: qk.teamDrilldown(userId ?? "", from, to),
+    // leaves_select는 "본인 OR is_my_member"라 리더 열람이 성립한다(work_logs와 다른 축)
+    enabled: Boolean(userId) && from <= to,
+    queryFn: async (): Promise<Leave[]> => {
+      const { data, error } = await sb()
+        .from("leaves")
+        .select("*")
+        .eq("user_id", userId!)
+        .gte("leave_date", from)
+        .lte("leave_date", to)
+        .order("leave_date");
+      if (error) throw error;
+      return (data ?? []).map(dbToLeave);
+    },
+  });
+
+  const leaves = leavesQuery.data;
+  return useMemo(
+    () => (summary && leaves ? { summary, leaves } : null),
+    [summary, leaves],
+  );
+}

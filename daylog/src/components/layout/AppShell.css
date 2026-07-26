@@ -1,0 +1,144 @@
+/* ==========================================================================
+   앱 셸 — 좌측 네비게이션(데스크톱) / 상단 앱바 + 하단 탭(모바일) + 콘텐츠
+
+   ── 콘텐츠 높이 계약 (UI/UX 원칙 2·7 정본, 전 화면 팀 공통) ────────────────
+   **화면 전체 스크롤은 금지다.** 셸은 뷰포트에 고정되고 .app-shell__content는
+   overflow:hidden이다 — 문서도, 콘텐츠 영역도 스크롤하지 않는다. 스크롤 소유는
+   각 화면 **내부 구획**(데이터 목록·표 본문 등)만 가진다.
+
+   데스크톱(≥1024px)
+     100dvh = [ .app-sidebar 264px ] | [ .app-shell__main ]
+                                        └ .app-shell__content (flex:1)
+     콘텐츠 가용 높이 = 100dvh − (--shell-pad-y × 2)
+
+   모바일(<1024px)
+     100dvh = .app-topbar   (56px + env(safe-area-inset-top))
+            + .app-shell__content (flex:1)
+            + .app-bottomnav (자연 높이 ≈ 68px + env(safe-area-inset-bottom))
+     콘텐츠 가용 높이 = 100dvh − 앱바 − 탭바 − (--shell-pad-y × 2)
+
+   하단 탭은 **flow 안**에 있다(position:fixed 아님) — 콘텐츠가 탭바·시스템 바
+   뒤에 깔릴 수 없고, padding-bottom으로 탭 높이를 흉내 내던 보정도 필요 없다.
+
+   ⇒ 각 화면의 루트 요소는 반드시 `flex-1` + `min-h-0`(CSS: flex:1; min-height:0)을
+     선언해야 한다. 선언하지 않으면 남는 높이를 받지 못하고, 내용이 길면 잘린다.
+
+   ── 콘텐츠 전면 사용 계약 (원칙 7) ────────────────────────────────────────
+   폭 제한은 **어느 층에서도 걸지 않는다**. 셸의 공통 max-width도, 화면별
+   `mx-auto max-w-*`도 금지다(reference의 설정 max-w-3xl 등이 위반 사례).
+   콘텐츠 영역 패딩은 아래 --shell-pad-* 하나로만 준다 — 화면이 자기 루트에
+   다시 큰 여백을 더하면 전면 사용 계약이 깨진다.
+   ========================================================================== */
+
+.app-shell {
+  /* 뷰포트에 고정한다 — 셸은 흐름에서 빠지고 **문서는 스크롤하지 않는다**.
+     height+overflow만으로는 부족했다: 클리핑 조상을 둬도 그 안의 sticky 자손(WBS 표의
+     sticky 헤더)이 루트의 스크롤 영역을 늘려 375px에서 body 가로 스크롤이 생겼다
+     (GATE-E5 ③ 위반). fixed로 흐름에서 빼면 셸 내부 오버플로가 문서로 새지 않는다.
+     top/left/width + height:100dvh 조합을 쓰는 이유는 inset:0이 모바일에서 주소창을
+     포함한 큰 뷰포트를 기준으로 잡아 하단 탭이 URL 바 밑으로 들어가기 때문이다. */
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100dvh;
+  display: flex;
+  overflow: hidden;
+  background: var(--color-surface);
+
+  /* 콘텐츠 여백 정본 — 원칙 7(전면 사용)에 맞춘 "합리적 최소".
+     화면은 여기에 여백을 덧대지 않는다. */
+  --shell-pad-y: 20px;
+  --shell-pad-x: 24px;
+  /* 모바일 상단 앱바 높이(안전영역 제외 실효값) — 탭바는 자연 높이라 변수가 없다 */
+  --topbar-h: 56px;
+}
+
+@media (width < 1024px) {
+  .app-shell {
+    --shell-pad-y: 12px;
+    --shell-pad-x: 12px;
+  }
+}
+
+.app-shell__main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── 모바일 상단 앱바 ────────────────────────────────────────────────────
+   높이에 safe-area-inset-top을 더하고 그만큼 padding-top으로 밀어, 노치·상태 바가
+   내용을 덮지 않게 한다(콘텐츠 박스는 그대로 --topbar-h). sticky는 쓰지 않는다 —
+   셸이 overflow:hidden이라 스크롤 자체가 없고, flow 안의 flex 항목이면 충분하다. */
+.app-topbar {
+  display: none;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  height: calc(var(--topbar-h) + env(safe-area-inset-top));
+  padding-top: env(safe-area-inset-top);
+  padding-right: max(12px, env(safe-area-inset-right));
+  padding-left: max(8px, env(safe-area-inset-left));
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-outline-variant);
+  z-index: 30;
+}
+
+@media (width < 1024px) {
+  .app-topbar {
+    display: flex;
+  }
+}
+
+.app-topbar__brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-title-md);
+  font-weight: 700;
+  color: var(--color-on-surface);
+  text-decoration: none;
+}
+
+.app-topbar__mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-m3-sm);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+/* ── 콘텐츠 영역 ─────────────────────────────────────────────────────────
+   네비게이션을 제외한 남은 **전폭·전고**를 차지한다(원칙 7).
+
+   overflow:hidden — 원칙 2. 예전에는 여기가 세로 스크롤 소유자였지만, 이제는
+   "뷰포트에 수납"이 계약이라 스크롤 축을 아예 두지 않는다. 화면이 flex-1/min-h-0을
+   지키지 않으면 잘려 보이는데, 그 잘림이 곧 계약 위반 신호다(숨은 스크롤로 덮지 않는다).
+
+   display:flex + min-height:0 은 그 전제다 — 칸반·간트·WBS·타임테이블·직원관리가
+   h-[calc(100vh-…)] 하드코딩 대신 flex-1/min-h-0으로 남은 높이를 받아
+   자기 내부 구획에서만 스크롤한다. */
+.app-shell__content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: var(--shell-pad-y) var(--shell-pad-x);
+}
+
+@media (width < 1024px) {
+  .app-shell__content {
+    /* 가로 모드 노치 대응 — 좌우 안전영역이 패딩보다 크면 그쪽을 따른다 */
+    padding-right: max(var(--shell-pad-x), env(safe-area-inset-right));
+    padding-left: max(var(--shell-pad-x), env(safe-area-inset-left));
+  }
+}

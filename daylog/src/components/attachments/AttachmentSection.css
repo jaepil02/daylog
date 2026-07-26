@@ -1,0 +1,118 @@
+/* TASK-DETAIL 첨부 섹션 (F-TASK-03·04·05)
+   카드 골격은 task-detail__logs-card를 공유하고, 여기서는 첨부 고유 요소만 정의한다. */
+
+.attachments__upload {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 20px 16px;
+  border-bottom: 1px solid var(--color-outline-variant);
+  align-items: flex-start;
+}
+
+/* 파일 입력은 버튼으로 대체한다 — display:none 대신 시각적 숨김이라 키보드 포커스가 살아 있다 */
+.attachments__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.attachments__hint {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+.attachments {
+  display: flex;
+  flex-direction: column;
+}
+
+.attachments__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--color-outline-variant);
+}
+
+.attachments__item:first-child {
+  border-top: none;
+}
+
+.attachments__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-m3-sm);
+  background: var(--color-surface-container-high);
+  color: var(--color-on-surface-variant);
+}
+
+.attachments__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.attachments__name {
+  font-size: var(--text-body-md);
+  font-weight: 500;
+  color: var(--color-on-surface);
+  overflow-wrap: anywhere;
+}
+
+.attachments__meta {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+.attachments__actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+/* 모바일 세로 스택 — 액션이 파일명을 밀어내지 않도록 아래 줄로 내린다 (E5) */
+@media (width < 640px) {
+  .attachments__item {
+    flex-wrap: wrap;
+  }
+
+  .attachments__actions {
+    margin-left: auto;
+  }
+}
+
+/* 인라인 삭제 확인 — 팝업 내 팝업 금지(UI 원칙 6)에 따라 행 안에서 되묻는다 */
+.attachments__confirm {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.attachments__confirm-text {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+  white-space: nowrap;
+}
+
+@media (width < 640px) {
+  .attachments__confirm {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .attachments__confirm-text {
+    flex-basis: 100%;
+    text-align: right;
+  }
+}

@@ -1,0 +1,75 @@
+/* 효율 점수 카드 */
+.eff-score {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 232px;
+}
+
+.eff-score__label {
+  font-size: var(--text-title-md);
+  font-weight: 600;
+  color: var(--color-on-surface);
+}
+
+.eff-score__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.eff-score__value-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.eff-score__value {
+  font-size: var(--text-display-sm);
+  line-height: var(--text-display-sm--line-height);
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.eff-score__max {
+  font-size: var(--text-title-sm);
+  color: var(--color-on-surface-variant);
+}
+
+/* 서버 등급 배지 — 문자와 점수를 함께 표기한다(색만으로 구분하지 않는다) */
+.eff-score__grade {
+  font-size: var(--text-title-sm);
+  font-weight: 700;
+  padding: 4px 14px;
+}
+
+.eff-score__insufficient {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+  color: var(--color-on-surface-variant);
+}
+
+.eff-score__insufficient-title {
+  font-size: var(--text-title-sm);
+  font-weight: 600;
+  color: var(--color-on-surface);
+}
+
+.eff-score__hint {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+.eff-score__meta {
+  text-align: center;
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}

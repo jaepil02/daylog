@@ -1,0 +1,363 @@
+/* ONB-SETUP 단계형 폼.
+   인증 이후 화면이라 **가운데 좁힘 폭 상한이 없다**(§5-5) — 공개 인증 4본과 달리 콘텐츠
+   영역을 전면 사용한다. 그리고 **페이지 스크롤을 만들지 않는다**(§5-4, 폼 예외 폐지):
+   높이를 100dvh − safe-area로 고정하고, 스크롤 소유자는 긴 고지 문안 박스 하나뿐이다.
+   그래서 액션 바(이전/다음/시작하기)는 문안을 어디까지 읽었든 항상 보인다. */
+
+.onb-page {
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  padding-top: 24px;
+  padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  padding-left: max(20px, env(safe-area-inset-left));
+  padding-right: max(20px, env(safe-area-inset-right));
+  background:
+    radial-gradient(
+      1100px 560px at 88% -12%,
+      var(--color-primary-container) 0%,
+      transparent 62%
+    ),
+    radial-gradient(
+      900px 520px at -12% 112%,
+      var(--color-secondary-container) 0%,
+      transparent 55%
+    ),
+    var(--color-surface);
+}
+
+/* max-width 상한 없음 — 콘텐츠 전면 사용(§5-5). 좁힘 대신 2단 격자로 폭을 쓴다. */
+.onb-page__inner {
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.onb-page__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  flex-shrink: 0;
+}
+
+.onb-page__logo-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  box-shadow: var(--shadow-e1);
+}
+
+/* 진행 인디케이터 */
+.onb-stepper {
+  display: flex;
+  align-items: center;
+  list-style: none;
+  margin: 0;
+  padding: 0 4px;
+  flex-shrink: 0;
+}
+
+.onb-stepper__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.onb-stepper__dot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-m3-full);
+  border: 1px solid var(--color-outline-variant);
+  background: var(--color-surface-container-high);
+  color: var(--color-on-surface-variant);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    border-color 150ms ease;
+}
+
+.onb-stepper__item--active .onb-stepper__dot {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.onb-stepper__item--done .onb-stepper__dot {
+  background: var(--color-primary-container);
+  border-color: transparent;
+  color: var(--color-on-primary-container);
+}
+
+.onb-stepper__label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+}
+
+.onb-stepper__item--active .onb-stepper__label {
+  color: var(--color-on-surface);
+}
+
+.onb-stepper__line {
+  flex: 1;
+  height: 2px;
+  margin: 0 10px;
+  border-radius: 1px;
+  background: var(--color-outline-variant);
+}
+
+.onb-stepper__line--done {
+  background: var(--color-primary);
+}
+
+@media (width < 640px) {
+  .onb-stepper__item:not(.onb-stepper__item--active) .onb-stepper__label {
+    display: none;
+  }
+}
+
+/* 카드 본문 — 잔여 높이를 카드가 채우고, 카드 안에서 단계 영역/액션 바로 갈린다 */
+.onb-card {
+  overflow: hidden;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.onb-card__body {
+  flex: 1;
+  min-height: 0;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* 단계 콘텐츠 — 잔여 높이를 차지하고 액션 바를 아래로 민다 */
+.onb-step {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* 열람 범위 단계 2단 격자(≥1024px) — 고지 문안이 왼쪽, 확인·안내가 오른쪽.
+   그 아래 폭에서는 1열로 쌓이고 고지 박스가 잔여 높이를 갖는다(아래 flex 규칙). */
+@media (width >= 1024px) {
+  .onb-step--disclosure {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    align-items: stretch;
+    gap: 18px;
+  }
+
+  /* 첫 자식은 단계 제목 문단 — 두 열에 걸친다 */
+  .onb-step--disclosure > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+.onb-step__side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.onb-times {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+@media (width < 640px) {
+  .onb-times {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 기본 카테고리 미리보기 */
+.onb-cats {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.onb-cat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-m3-md);
+  background: var(--color-surface-container-lowest);
+}
+
+.onb-cat__color {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.75rem;
+  color: var(--color-on-surface-variant);
+}
+
+/* 입력 값 요약 */
+.onb-recap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: var(--radius-m3-md);
+  background: var(--color-surface-container-low);
+}
+
+.onb-recap__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.875rem;
+}
+
+.onb-recap__key {
+  color: var(--color-on-surface-variant);
+  flex-shrink: 0;
+}
+
+.onb-recap__note {
+  font-size: 0.8125rem;
+  color: var(--color-on-surface-variant);
+}
+
+/* 시드된 카테고리 미리보기 — recap 안에서는 가로 칩 배열 */
+.onb-recap .onb-cats {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.onb-recap .onb-cat {
+  padding: 6px 10px;
+  background: var(--color-surface);
+}
+
+.onb-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-m3-md);
+  background: var(--color-error-container);
+  color: var(--color-on-error-container);
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+
+/* 액션 바 — 카드 하단 고정(스크롤 소유자가 고지 박스라 이 줄은 밀려나지 않는다) */
+.onb-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 4px;
+  flex-shrink: 0;
+}
+
+.onb-actions__spacer {
+  flex: 1;
+}
+
+.onb-page__logout {
+  align-self: center;
+  flex-shrink: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.onb-page__logout:hover {
+  color: var(--color-primary);
+}
+
+.onb-page__logout:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* ── 열람 범위 고지 (F-TEAM-10 · REQ-TEAM-17) ──────────────────────────────
+   완료 단계에 놓이며, 확인 체크 없이는 완료 버튼이 눌리지 않는다. 본문 스타일은
+   components/disclosure/DisclosureContent.css가 갖는다(설정 화면과 동일 렌더). */
+.onb-disclosure {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-m3-md);
+  background: var(--color-surface-container-lowest);
+  /* 잔여 높이를 이 박스가 흡수하고(문안이 길다) 페이지는 늘어나지 않는다 */
+  flex: 1;
+  min-height: 0;
+}
+
+/* **이 화면의 유일한 스크롤 소유자** — 문안 박스만 스크롤한다(화면 명세 레이아웃 항) */
+.onb-disclosure__scroll {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.onb-disclosure__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-title-md);
+  font-weight: 600;
+  color: var(--color-on-surface);
+}
+
+.onb-ack {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+  font-size: var(--text-body-sm);
+  line-height: 1.5;
+  color: var(--color-on-surface);
+}
+
+.onb-ack__box {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  accent-color: var(--color-primary);
+  cursor: pointer;
+}
+
+.onb-ack__box:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}

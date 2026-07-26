@@ -1,0 +1,11 @@
+/* 별점 (0.5 단위 표시 전용) */
+.m3-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--color-warning);
+}
+
+.m3-stars__empty {
+  color: var(--color-outline-variant);
+}

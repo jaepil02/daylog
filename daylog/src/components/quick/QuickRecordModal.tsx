@@ -1,0 +1,213 @@
+"use client";
+
+// QUICK-MODAL 프레젠테이션 — 3초 이내 기록 완료가 목표(F-QUICK-08).
+// 숫자키 1~9 카테고리 선택(F-QUICK-09), 메모 자동 포커스·Enter 저장(F-QUICK-12),
+// 최근 메모 칩(F-QUICK-10), 직전 기록 이어가기(F-QUICK-11).
+
+import { useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import type { Category, WorkLog } from "@/lib/types";
+import { formatDateKo, parseSlotIso, slotEndHm } from "@/lib/time";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/Button";
+import { Chip } from "@/components/ui/Chip";
+import { Dialog } from "@/components/ui/Dialog";
+import { ProgressBar } from "@/components/ui/ProgressBar";
+import { TextField } from "@/components/ui/TextField";
+import "./QuickRecordModal.css";
+
+const MEMO_MAX = 500;
+
+interface QuickRecordModalProps {
+  /** 질의 대상 슬롯 loggedAt ISO */
+  iso: string;
+  /** 누락 큐 진행 (수동 트리거면 null) — F-QUICK-06 */
+  queuePosition: { current: number; total: number } | null;
+  categories: Category[];
+  recentMemoChips: string[];
+  /** 직전 기록(이어가기 소스) — 없으면 버튼 숨김 */
+  prevLog: WorkLog | null;
+  prevCategoryName: string | null;
+  /** 수동 트리거로 연 기존 기록 프리필 */
+  initialLog: WorkLog | null;
+  manual: boolean;
+  busy: boolean;
+  onSave: (categoryId: string, memo: string) => void;
+  onContinuePrev: () => void;
+  onSkip: () => void;
+  /** 자동 모드=스누즈, 수동 모드=닫기 (Esc·스크림 동일) */
+  onClose: () => void;
+}
+
+/**
+ * 열려 있는 동안만 마운트되는 폼이다 — **호출부가 `{open && iso && <QuickRecordModal
+ * key={`${iso}|${initialLog?.id ?? "new"}`} …/>}`로 조건부 마운트한다**(QuickRecordHost 참조).
+ * LeaveDialog·SlotEditDialog와 같은 계약이라 "대상 슬롯이 바뀌면 초기화"를 이펙트가 아니라
+ * key 리마운트로 처리한다 — 이펙트로 되맞추면 첫 렌더가 옛 슬롯의 값으로 한 번 그려진다.
+ */
+export function QuickRecordModal({
+  iso,
+  queuePosition,
+  categories,
+  recentMemoChips,
+  prevLog,
+  prevCategoryName,
+  initialLog,
+  manual,
+  busy,
+  onSave,
+  onContinuePrev,
+  onSkip,
+  onClose,
+}: QuickRecordModalProps) {
+  // 마운트 시점의 프리필이 곧 초기 상태다 (수동 진입 시 기존 기록 프리필).
+  // 보관된 카테고리를 가리키던 기록은 선택 없음으로 떨어뜨린다.
+  const [categoryId, setCategoryId] = useState(() =>
+    initialLog?.categoryId &&
+    categories.some((c) => c.id === initialLog.categoryId)
+      ? initialLog.categoryId
+      : "",
+  );
+  const [memo, setMemo] = useState(() => initialLog?.memo ?? "");
+  const [warn, setWarn] = useState<string | null>(null);
+
+  const { date, hm } = parseSlotIso(iso);
+
+  function handleSave() {
+    if (!categoryId) {
+      setWarn("카테고리를 선택해 주세요.");
+      return;
+    }
+    onSave(categoryId, memo.trim());
+  }
+
+  // 숫자키 즉시 선택 — 메모 입력 중(내용 있음/카테고리 선택 완료)에는 타이핑 우선
+  function handleKeyDown(e: ReactKeyboardEvent<HTMLDivElement>) {
+    if (busy) return;
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      handleSave();
+      return;
+    }
+    if (e.key >= "1" && e.key <= "9") {
+      const idx = Number(e.key) - 1;
+      if (idx >= categories.length) return;
+      const target = e.target as HTMLElement;
+      const typing =
+        target.tagName === "INPUT" || target.tagName === "TEXTAREA";
+      if (typing && (memo !== "" || categoryId !== "")) return;
+      e.preventDefault();
+      setCategoryId(categories[idx].id);
+      setWarn(null);
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="빠른 기록"
+      icon="bolt"
+      showClose={manual}
+      actions={
+        <div className="qr-actions">
+          {!manual && (
+            <Button variant="outlined" icon="block" disabled={busy} onClick={onSkip}>
+              건너뛰기
+            </Button>
+          )}
+          <Button variant="text" disabled={busy} onClick={onClose}>
+            {manual ? "취소" : "스누즈"}
+          </Button>
+          <Button icon="check" loading={busy} onClick={handleSave}>
+            저장
+          </Button>
+        </div>
+      }
+    >
+      <div className="qr" onKeyDown={handleKeyDown}>
+        {queuePosition && queuePosition.total > 1 && (
+          <div className="qr-progress">
+            <span className="qr-progress__label">
+              누락 슬롯 {queuePosition.total}개 중 {queuePosition.current}번째
+            </span>
+            <ProgressBar
+              value={((queuePosition.current - 1) / queuePosition.total) * 100}
+              size="sm"
+            />
+          </div>
+        )}
+
+        <div className="qr-slot">
+          <span className="qr-slot__time">
+            {hm} ~ {slotEndHm(hm)}
+          </span>
+          <span className="qr-slot__date">{formatDateKo(date)}</span>
+          <span className="qr-slot__q">무엇을 하셨나요?</span>
+        </div>
+
+        <div className="qr-cats" role="radiogroup" aria-label="카테고리 선택">
+          {categories.map((c, i) => (
+            <button
+              key={c.id}
+              type="button"
+              role="radio"
+              aria-checked={categoryId === c.id}
+              className={cn(
+                "qr-cat state-layer",
+                categoryId === c.id && "qr-cat--selected",
+              )}
+              onClick={() => {
+                setCategoryId(c.id);
+                setWarn(null);
+              }}
+            >
+              {i < 9 && <span className="qr-cat__num">{i + 1}</span>}
+              <span className="qr-cat__dot" style={{ background: c.color }} />
+              <span className="qr-cat__name">{c.name}</span>
+            </button>
+          ))}
+        </div>
+        {warn && <p className="qr-warn">{warn}</p>}
+
+        <TextField
+          autoFocus
+          value={memo}
+          maxLength={MEMO_MAX}
+          onChange={(e) => setMemo(e.target.value)}
+          placeholder="메모 (선택)"
+          aria-label="메모"
+          supportingText={
+            manual ? "Enter 저장" : "숫자키 카테고리 · Enter 저장 · Esc 스누즈"
+          }
+        />
+
+        {recentMemoChips.length > 0 && (
+          <div className="qr-memos">
+            {recentMemoChips.map((m) => (
+              <Chip key={m} size="sm" onClick={() => setMemo(m)}>
+                {m.length > 24 ? `${m.slice(0, 24)}…` : m}
+              </Chip>
+            ))}
+          </div>
+        )}
+
+        {prevLog && (
+          <Button
+            variant="tonal"
+            size="sm"
+            icon="history"
+            disabled={busy}
+            onClick={onContinuePrev}
+            className="qr-continue"
+          >
+            직전 기록 이어가기
+            {prevCategoryName ? ` · ${prevCategoryName}` : ""}
+            {prevLog.memo
+              ? ` — ${prevLog.memo.length > 16 ? `${prevLog.memo.slice(0, 16)}…` : prevLog.memo}`
+              : ""}
+          </Button>
+        )}
+      </div>
+    </Dialog>
+  );
+}

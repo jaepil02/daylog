@@ -1,0 +1,84 @@
+/* 칸반 보드 레이아웃
+   브레이크포인트는 정본 640/768/1024만 쓴다(F-CMN-11 / QM-13).
+   경계값을 640/768/1024 그대로 적기 위해 미디어 범위 문법(width < 768px)을 쓴다 —
+   max-width: 767px로 적으면 정본에 없는 값이 CSS에 남는다. */
+
+/* 풀폭·전고 표준 레이아웃 (F-CMN-10 / QM-10·11).
+   AppShell이 준 높이를 그대로 채우고, 남는 높이는 컬럼 **내부** 스크롤이 가져간다.
+   h-[calc(100vh-…)] 하드코딩을 대신하는 flex-col + min-height:0 패턴이다. */
+.board-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  flex: 1;
+  min-height: 0;
+}
+
+/* 데스크톱·태블릿(≥768): 4열 그리드 */
+.board-columns {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
+
+/* 모바일(<768): 세로 스택 — 대기 → 예정 → 진행 → 완료 (GATE-E5 ① / QM-12).
+   렌더 순서(TASK_STATUSES)가 곧 표시 순서라 DOM은 건드리지 않는다.
+   가로 스크롤 스냅을 쓰면 375px에서 카드가 잘리고 body 가로 스크롤이 생긴다. */
+@media (width < 768px) {
+  .board-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* 세로 스택은 4컬럼 높이의 합이라 뷰포트에 수납되지 않는다.
+     AppShell 계약(components/layout/AppShell.css 상단)은 "화면 루트는 flex:1 + min-height:0,
+     **스크롤 소유는 화면 내부 구획만**"이므로, 루트(.board-page)가 아니라 내부 구획인
+     컬럼 스택에 스크롤을 준다. .app-shell__content가 overflow:hidden이라 여기서
+     선언하지 않으면 아래 컬럼이 잘린다. 문서·콘텐츠 영역은 여전히 스크롤하지 않으므로
+     상단 앱바·하단 탭바는 고정으로 남고 safe-area 계약도 그대로다. */
+  .board-columns {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+}
+
+/* 컬럼 내부 스크롤 + 오토스크롤 (QM-06·11)은 **데스크톱에서만**.
+   세로 스택에서는 페이지가 스크롤해야 자연스럽다 — 컬럼마다 스크롤 영역을 만들면
+   한 화면에 스크롤 축이 여럿 생겨 터치 스크롤이 어디에 걸릴지 예측할 수 없다. */
+@media (width >= 768px) {
+  .board-columns {
+    flex: 1;
+    min-height: 0;
+    /* 한 행이 그리드 높이를 정확히 채우게 고정한다 — auto 행이면 카드가 많은 컬럼이
+       행을 늘려 컬럼 내부가 아니라 페이지가 스크롤한다(내부 오토스크롤이 죽는다). */
+    grid-auto-rows: minmax(0, 1fr);
+  }
+}
+
+@media (width >= 1024px) {
+  .board-columns {
+    gap: 16px;
+  }
+}
+
+/* 담당자 필터 칩 (F-TEAM-06, 리더 전용) */
+.board-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (width < 768px) {
+  .board-filter {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .board-filter > * {
+    flex-shrink: 0;
+  }
+}

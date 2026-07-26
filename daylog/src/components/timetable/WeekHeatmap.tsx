@@ -1,0 +1,597 @@
+"use client";
+
+// WEEK-HEATMAP — 7일×슬롯 히트맵 (F-WEEK-01~03). 타임테이블 화면의 뷰 모드.
+// 패턴 인식에 최적화: 인터랙티브 범례(카테고리 하이라이트), 마지널 집계(일별
+// 합계·시간대 밀도), 리치 즉시 툴팁, 호버 크로스헤어, 연속 블록 시각 연결,
+// 지난주 대비 인사이트. 내비게이션(셀·요일 클릭)은 부모 콜백에 위임한다.
+
+import { useMemo, useState } from "react";
+import type { WorkLog } from "@/lib/types";
+import {
+  useAllCategories,
+  useNotificationSettings,
+  useProfile,
+  useRangeLogs,
+  useTasks,
+} from "@/lib/data/queries";
+import {
+  addDays,
+  currentSlotHm,
+  formatDateKo,
+  formatMinutes,
+  fromDateStr,
+  isExcluded,
+  isWeekend,
+  slotEndHm,
+  slotsBetween,
+  todayStr,
+  weekDates,
+  weekdayKo,
+} from "@/lib/time";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/Button";
+import { CategoryDot } from "@/components/ui/CategoryDot";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Icon } from "@/components/ui/Icon";
+import { Skeleton } from "@/components/ui/Skeleton";
+import "./WeekHeatmap.css";
+
+interface WeekHeatmapProps {
+  /** 월요일 (YYYY-MM-DD) */
+  weekStart: string;
+  /** 셀 클릭 → 해당 날·슬롯의 타임라인 진입 (F-WEEK-03) */
+  onCellClick: (date: string, slot: string) => void;
+  /** 요일 헤더 클릭 → 해당 날짜의 타임라인 진입 */
+  onDayOpen: (date: string) => void;
+  /** 빈 상태 CTA → 타임라인 뷰로 전환 */
+  onGoTimeline: () => void;
+}
+
+interface HoverInfo {
+  day: string;
+  hm: string;
+  /** 툴팁 앵커 (viewport 좌표) */
+  x: number;
+  top: number;
+  bottom: number;
+}
+
+/** 분 → 컴팩트 시간 표기 (footer용): 390 → "6.5h" */
+function fmtCompact(min: number): string {
+  if (min <= 0) return "—";
+  const h = min / 60;
+  return Number.isInteger(h) ? `${h}h` : `${h.toFixed(1)}h`;
+}
+
+export function WeekHeatmap({
+  weekStart,
+  onCellClick,
+  onDayOpen,
+  onGoTimeline,
+}: WeekHeatmapProps) {
+  const profile = useProfile();
+  const categories = useAllCategories();
+  const settings = useNotificationSettings();
+  const tasks = useTasks();
+  const weekEnd = addDays(weekStart, 6);
+  const logs = useRangeLogs(weekStart, weekEnd);
+  // 지난주 대비 인사이트용
+  const prevLogs = useRangeLogs(addDays(weekStart, -7), addDays(weekStart, -1));
+
+  const [selectedCats, setSelectedCats] = useState<Set<string>>(new Set());
+  const [hover, setHover] = useState<HoverInfo | null>(null);
+  // 24시간 확장 — null이면 자동(근무 외 기록이 있을 때 펼침)
+  const [showEarly, setShowEarly] = useState<boolean | null>(null);
+  const [showLate, setShowLate] = useState<boolean | null>(null);
+
+  const loading = !profile || !categories || !settings || !logs || !tasks;
+
+  const workStart = profile?.workStart ?? "09:00";
+  const workEnd = profile?.workEnd ?? "18:00";
+  const workSlots = useMemo(
+    () => slotsBetween(workStart, workEnd),
+    [workStart, workEnd],
+  );
+  const earlySlots = useMemo(
+    () => (workStart !== "00:00" ? slotsBetween("00:00", workStart) : []),
+    [workStart],
+  );
+  const lateSlots = useMemo(
+    () => (workEnd !== "24:00" ? slotsBetween(workEnd, "24:00") : []),
+    [workEnd],
+  );
+  const earlyLogCount = useMemo(
+    () =>
+      (logs ?? []).filter((l) => l.loggedAt.slice(11, 16) < workStart).length,
+    [logs, workStart],
+  );
+  const lateLogCount = useMemo(
+    () =>
+      (logs ?? []).filter((l) => l.loggedAt.slice(11, 16) >= workEnd).length,
+    [logs, workEnd],
+  );
+  const early = showEarly ?? earlyLogCount > 0;
+  const late = showLate ?? lateLogCount > 0;
+  const slots = useMemo(
+    () => [
+      ...(early ? earlySlots : []),
+      ...workSlots,
+      ...(late ? lateSlots : []),
+    ],
+    [early, late, earlySlots, workSlots, lateSlots],
+  );
+  const days = useMemo(() => weekDates(weekStart), [weekStart]);
+
+  /** "YYYY-MM-DD|HH:MM" → WorkLog */
+  const logMap = useMemo(() => {
+    const map = new Map<string, WorkLog>();
+    for (const log of logs ?? []) {
+      map.set(`${log.loggedAt.slice(0, 10)}|${log.loggedAt.slice(11, 16)}`, log);
+    }
+    return map;
+  }, [logs]);
+
+  const catById = useMemo(
+    () => new Map((categories ?? []).map((c) => [c.id, c])),
+    [categories],
+  );
+  const taskById = useMemo(
+    () => new Map((tasks ?? []).map((t) => [t.id, t])),
+    [tasks],
+  );
+
+  if (loading) return <WeekHeatmapSkeleton />;
+
+  const today = todayStr();
+  const nowHm = currentSlotHm();
+  const filterActive = selectedCats.size > 0;
+  const inFilter = (catId: string | null) =>
+    !filterActive || (catId !== null && selectedCats.has(catId));
+
+  const recordedAll = logs.filter((l) => !l.skipped && l.categoryId);
+  const totalMinutes = recordedAll.length * 30;
+  const prevMinutes =
+    (prevLogs ?? []).filter((l) => !l.skipped && l.categoryId).length * 30;
+  const hasSkipped = logs.some((l) => l.skipped);
+
+  // ── 주간 기록률: 근무시간 기준 유지 — 분모·분자 모두 근무 슬롯 한정 ──
+  const slotTemplate = workSlots.filter(
+    (hm) => !isExcluded(hm, settings.exclusions),
+  );
+  const workSlotSet = new Set(slotTemplate);
+  let denom = 0;
+  for (const d of days) {
+    if (d > today) continue;
+    if (settings.excludeWeekends && isWeekend(d)) continue;
+    denom += slotTemplate.length;
+  }
+  const recordedWork = recordedAll.filter((l) =>
+    workSlotSet.has(l.loggedAt.slice(11, 16)),
+  );
+  const weekRate =
+    denom > 0 ? Math.round((recordedWork.length / denom) * 100) : null;
+
+  // ── 카테고리별 시간 (범례 칩) ──
+  const minutesByCat = new Map<string, number>();
+  for (const log of recordedAll) {
+    minutesByCat.set(
+      log.categoryId as string,
+      (minutesByCat.get(log.categoryId as string) ?? 0) + 30,
+    );
+  }
+  const legendCats = [...minutesByCat.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([id, minutes]) => ({ category: catById.get(id), minutes }))
+    .filter((e) => e.category);
+
+  // ── 마지널 집계 (필터 반영) ──
+  const filtered = recordedAll.filter((l) => inFilter(l.categoryId));
+  const dayTotals = new Map<string, number>();
+  const slotCounts = new Map<string, number>();
+  for (const log of filtered) {
+    const d = log.loggedAt.slice(0, 10);
+    const hm = log.loggedAt.slice(11, 16);
+    dayTotals.set(d, (dayTotals.get(d) ?? 0) + 30);
+    slotCounts.set(hm, (slotCounts.get(hm) ?? 0) + 1);
+  }
+  const maxDayTotal = Math.max(1, ...dayTotals.values());
+
+  // ── 인사이트: 가장 바쁜 날 · 골든아워 (전체 기준) ──
+  const allDayTotals = new Map<string, number>();
+  const allSlotCounts = new Map<string, number>();
+  for (const log of recordedAll) {
+    const d = log.loggedAt.slice(0, 10);
+    const hm = log.loggedAt.slice(11, 16);
+    allDayTotals.set(d, (allDayTotals.get(d) ?? 0) + 30);
+    allSlotCounts.set(hm, (allSlotCounts.get(hm) ?? 0) + 1);
+  }
+  const busiest = [...allDayTotals.entries()].sort((a, b) => b[1] - a[1])[0];
+  const golden = [...allSlotCounts.entries()].sort(
+    (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
+  )[0];
+  const delta = totalMinutes - prevMinutes;
+
+  const hoverLog = hover ? logMap.get(`${hover.day}|${hover.hm}`) : undefined;
+  const hoverCat = hoverLog?.categoryId
+    ? catById.get(hoverLog.categoryId)
+    : undefined;
+  const hoverTask = hoverLog?.taskId ? taskById.get(hoverLog.taskId) : undefined;
+  const hoverExcluded = hover
+    ? isExcluded(hover.hm, settings.exclusions)
+    : false;
+
+  if (logs.length === 0) {
+    return (
+      <EmptyState
+        icon="calendar_view_week"
+        title="이번 주 기록이 없습니다"
+        description="타임라인에서 30분 단위로 업무를 기록하면 주간 패턴이 여기에 표시됩니다."
+        action={
+          <Button icon="edit_note" onClick={onGoTimeline}>
+            타임라인으로 기록하기
+          </Button>
+        }
+      />
+    );
+  }
+
+  function toggleCat(id: string) {
+    setSelectedCats((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  return (
+    <div className="wh">
+      {/* ── 인사이트 요약 ── */}
+      <div className="wh-summary">
+        <div className="wh-stat">
+          <span className="wh-stat__label">주간 기록률</span>
+          <span className="wh-stat__value">
+            {weekRate !== null ? `${weekRate}%` : "—"}
+          </span>
+        </div>
+        <div className="wh-stat">
+          <span className="wh-stat__label">총 기록</span>
+          <span className="wh-stat__value">{formatMinutes(totalMinutes)}</span>
+          {prevMinutes > 0 && delta !== 0 && (
+            <span
+              className={cn(
+                "wh-stat__delta",
+                delta > 0 ? "wh-stat__delta--up" : "wh-stat__delta--down",
+              )}
+            >
+              <Icon
+                name={delta > 0 ? "arrow_drop_up" : "arrow_drop_down"}
+                size={16}
+              />
+              지난주 대비 {formatMinutes(Math.abs(delta))}
+            </span>
+          )}
+        </div>
+        {busiest && (
+          <div className="wh-stat">
+            <span className="wh-stat__label">가장 바쁜 날</span>
+            <span className="wh-stat__value wh-stat__value--sm">
+              {weekdayKo(busiest[0])}요일
+              <em>{formatMinutes(busiest[1])}</em>
+            </span>
+          </div>
+        )}
+        {golden && (
+          <div className="wh-stat">
+            <span className="wh-stat__label">골든아워</span>
+            <span className="wh-stat__value wh-stat__value--sm">
+              {golden[0]}
+              <em>주 {golden[1]}회 기록</em>
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* ── 인터랙티브 범례 (카테고리 하이라이트 필터) ── */}
+      <div className="wh-legend" role="group" aria-label="카테고리 하이라이트">
+        {legendCats.map(({ category, minutes }) => {
+          const active = selectedCats.has(category!.id);
+          return (
+            <button
+              key={category!.id}
+              type="button"
+              aria-pressed={active}
+              className={cn(
+                "wh-cat-chip",
+                active && "wh-cat-chip--active",
+                filterActive && !active && "wh-cat-chip--muted",
+              )}
+              onClick={() => toggleCat(category!.id)}
+              title={`${category!.name}만 강조해 보기 (다시 클릭해 해제)`}
+            >
+              <span
+                className="wh-cat-chip__dot"
+                style={{ background: category!.color }}
+              />
+              {category!.name}
+              <em>{formatMinutes(minutes)}</em>
+            </button>
+          );
+        })}
+        {filterActive && (
+          <button
+            type="button"
+            className="wh-legend__clear"
+            onClick={() => setSelectedCats(new Set())}
+          >
+            <Icon name="filter_alt_off" size={14} />
+            전체 보기
+          </button>
+        )}
+        {hasSkipped && !filterActive && (
+          <span className="wh-legend__skipped">
+            <span className="wh-legend__skipped-swatch" />
+            건너뜀
+          </span>
+        )}
+      </div>
+
+      {/* ── 격자 ── */}
+      <div className="wh-grid-wrap">
+        <div
+          className="wh-grid"
+          style={{
+            gridTemplateRows: `auto auto repeat(${slots.length}, var(--wh-cell-h)) auto auto`,
+          }}
+          onMouseLeave={() => setHover(null)}
+        >
+          <div className="wh-corner" />
+          {days.map((d) => {
+            const off = settings.excludeWeekends && isWeekend(d);
+            return (
+              <button
+                key={d}
+                type="button"
+                className={cn(
+                  "wh-day",
+                  d === today && "wh-day--today",
+                  off && "wh-day--off",
+                  hover?.day === d && "wh-day--hover",
+                )}
+                onClick={() => onDayOpen(d)}
+                title={`${formatDateKo(d)} 타임라인 열기`}
+              >
+                <span className="wh-day__weekday">{weekdayKo(d)}</span>
+                <span className="wh-day__date">{fromDateStr(d).getDate()}</span>
+              </button>
+            );
+          })}
+          <div className="wh-density-head" title="이 시간대에 기록한 날 수">
+            <Icon name="bar_chart" size={14} />
+          </div>
+
+          {/* 상단 확장 로우 — 자정 ~ 근무 시작 (24시간 입력) */}
+          {earlySlots.length > 0 ? (
+            <button
+              type="button"
+              className="wh-expander"
+              style={{ gridColumn: "1 / -1" }}
+              onClick={() => setShowEarly(!early)}
+            >
+              <Icon name={early ? "expand_less" : "expand_more"} size={15} />
+              {early
+                ? `00:00 ~ ${workStart} 접기`
+                : `00:00 ~ ${workStart} 펼치기${earlyLogCount > 0 ? ` · 기록 ${earlyLogCount}건` : ""}`}
+            </button>
+          ) : (
+            <div style={{ gridColumn: "1 / -1" }} />
+          )}
+
+          {slots.map((hm, si) => {
+            const excluded = isExcluded(hm, settings.exclusions);
+            const density = slotCounts.get(hm) ?? 0;
+            return (
+              <div key={hm} className="contents">
+                <div
+                  className={cn(
+                    "wh-time",
+                    hm.endsWith(":00") && "wh-time--hour",
+                    hover?.hm === hm && "wh-time--hover",
+                  )}
+                >
+                  {hm.endsWith(":00") ? hm : ""}
+                </div>
+                {days.map((d) => {
+                  const log = logMap.get(`${d}|${hm}`);
+                  const category = log?.categoryId
+                    ? catById.get(log.categoryId)
+                    : undefined;
+                  const off = settings.excludeWeekends && isWeekend(d);
+                  const dimmed =
+                    filterActive && category && !selectedCats.has(category.id);
+                  // 연속 블록 시각 연결 — 같은 카테고리 인접 셀의 틈을 잇는다
+                  const prevLog =
+                    si > 0 ? logMap.get(`${d}|${slots[si - 1]}`) : undefined;
+                  const nextLog =
+                    si < slots.length - 1
+                      ? logMap.get(`${d}|${slots[si + 1]}`)
+                      : undefined;
+                  const connTop =
+                    !!category &&
+                    !!prevLog?.categoryId &&
+                    !prevLog.skipped &&
+                    prevLog.categoryId === log!.categoryId;
+                  const connBottom =
+                    !!category &&
+                    !!nextLog?.categoryId &&
+                    !nextLog.skipped &&
+                    nextLog.categoryId === log!.categoryId;
+                  const guide =
+                    hover !== null &&
+                    (hover.day === d || hover.hm === hm) &&
+                    !(hover.day === d && hover.hm === hm);
+                  const label = log
+                    ? log.skipped
+                      ? `${formatDateKo(d)} ${hm} · 건너뜀`
+                      : `${formatDateKo(d)} ${hm} · ${category?.name ?? "미분류"}${log.memo ? ` · ${log.memo}` : ""}`
+                    : `${formatDateKo(d)} ${hm} · 기록 없음`;
+                  return (
+                    <button
+                      key={d}
+                      type="button"
+                      aria-label={label}
+                      className={cn(
+                        "wh-cell",
+                        category && "wh-cell--cat",
+                        log?.skipped && "wh-cell--skipped",
+                        !log && excluded && "wh-cell--excluded",
+                        !log && off && "wh-cell--offday",
+                        !log &&
+                          (hm < workStart || hm >= workEnd) &&
+                          "wh-cell--offhours",
+                        d === today && "wh-cell--today",
+                        d === today && hm === nowHm && "wh-cell--now",
+                        dimmed && "wh-cell--dimmed",
+                        connTop && "wh-cell--conn-top",
+                        connBottom && "wh-cell--conn-bottom",
+                        guide && "wh-cell--guide",
+                      )}
+                      style={
+                        category
+                          ? ({
+                              "--cell-color": category.color,
+                            } as React.CSSProperties)
+                          : undefined
+                      }
+                      onMouseEnter={(e) => {
+                        const r = e.currentTarget.getBoundingClientRect();
+                        setHover({
+                          day: d,
+                          hm,
+                          x: r.left + r.width / 2,
+                          top: r.top,
+                          bottom: r.bottom,
+                        });
+                      }}
+                      onClick={() => onCellClick(d, hm)}
+                    />
+                  );
+                })}
+                <div className="wh-density" title={`7일 중 ${density}일 기록`}>
+                  <span
+                    className="wh-density__bar"
+                    style={{ width: `${(density / 7) * 100}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+
+          {/* ── 하단: 일별 합계 ── */}
+          {/* 하단 확장 로우 — 근무 종료 ~ 자정 (24시간 입력) */}
+          {lateSlots.length > 0 ? (
+            <button
+              type="button"
+              className="wh-expander"
+              style={{ gridColumn: "1 / -1" }}
+              onClick={() => setShowLate(!late)}
+            >
+              <Icon name={late ? "expand_less" : "expand_more"} size={15} />
+              {late
+                ? `${workEnd} ~ 24:00 접기`
+                : `${workEnd} ~ 24:00 펼치기${lateLogCount > 0 ? ` · 기록 ${lateLogCount}건` : ""}`}
+            </button>
+          ) : (
+            <div style={{ gridColumn: "1 / -1" }} />
+          )}
+
+          <div className="wh-foot-corner">합계</div>
+          {days.map((d) => {
+            const total = dayTotals.get(d) ?? 0;
+            return (
+              <div
+                key={d}
+                className={cn("wh-foot", hover?.day === d && "wh-foot--hover")}
+                title={total > 0 ? formatMinutes(total) : "기록 없음"}
+              >
+                <span className="wh-foot__num">{fmtCompact(total)}</span>
+                <span className="wh-foot__track">
+                  <span
+                    className="wh-foot__bar"
+                    style={{ width: `${(total / maxDayTotal) * 100}%` }}
+                  />
+                </span>
+              </div>
+            );
+          })}
+          <div />
+        </div>
+      </div>
+
+      {/* ── 리치 툴팁 ── */}
+      {hover && (
+        <div
+          className={cn("wh-tip", hover.top < 130 && "wh-tip--below")}
+          style={{
+            left: Math.min(Math.max(hover.x, 130),
+              (typeof window !== "undefined" ? window.innerWidth : 1280) - 130),
+            top: hover.top < 130 ? hover.bottom + 8 : hover.top - 8,
+          }}
+          aria-hidden
+        >
+          <p className="wh-tip__when">
+            {formatDateKo(hover.day)} · {hover.hm} ~ {slotEndHm(hover.hm)}
+          </p>
+          {hoverLog && !hoverLog.skipped && hoverCat ? (
+            <>
+              <p className="wh-tip__cat">
+                <CategoryDot color={hoverCat.color} name={hoverCat.name} />
+              </p>
+              {hoverLog.memo && <p className="wh-tip__memo">{hoverLog.memo}</p>}
+              {hoverTask && (
+                <p className="wh-tip__task">
+                  <Icon name="assignment" size={13} />
+                  {hoverTask.title}
+                </p>
+              )}
+            </>
+          ) : hoverLog?.skipped ? (
+            <p className="wh-tip__empty">건너뛴 슬롯 — 클릭해 기록</p>
+          ) : (
+            <p className="wh-tip__empty">
+              {hoverExcluded ? "제외 시간대 · " : ""}기록 없음 — 클릭해 기록
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** 로딩 스켈레톤 — 격자 형태 */
+function WeekHeatmapSkeleton() {
+  return (
+    <div className="wh">
+      <Skeleton className="h-20 w-full" />
+      <Skeleton className="h-8 w-3/4" />
+      <div className="wh-grid-wrap">
+        <div className="wh-grid wh-grid--skeleton">
+          <div className="wh-corner" />
+          {Array.from({ length: 7 }, (_, i) => (
+            <Skeleton key={i} className="mx-auto h-10 w-8" />
+          ))}
+          <div />
+          {Array.from({ length: 10 }, (_, r) => (
+            <div key={r} className="contents">
+              <div className="wh-time" />
+              {Array.from({ length: 7 }, (_, c) => (
+                <Skeleton key={c} className="h-full w-full" />
+              ))}
+              <div />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,15 @@
+/* M3 톤 가로 막대 차트 — 축 텍스트·커서 색은 CSS로 통일 */
+.chart-catbar {
+  width: 100%;
+  font-size: 12px;
+}
+
+.chart-catbar .recharts-cartesian-axis-tick text {
+  fill: var(--color-on-surface-variant);
+  font-size: 12px;
+  font-family: inherit;
+}
+
+.chart-catbar .recharts-tooltip-cursor {
+  fill: var(--color-surface-container);
+}

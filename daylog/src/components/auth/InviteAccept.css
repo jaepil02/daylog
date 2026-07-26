@@ -1,0 +1,78 @@
+/* AUTH-INVITE — 초대 수락 화면(auth-page/auth-card 공용 위에 초대 전용 요소) */
+
+.invite-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-m3-lg);
+  background: var(--color-surface-container-low);
+}
+
+.invite-info__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+}
+
+.invite-info__row + .invite-info__row {
+  border-top: 1px solid var(--color-outline-variant);
+}
+
+.invite-info dt {
+  flex-shrink: 0;
+  font-size: 0.8125rem;
+  color: var(--color-on-surface-variant);
+}
+
+.invite-info dd {
+  font-weight: 600;
+  color: var(--color-on-surface);
+  text-align: right;
+  word-break: break-all;
+}
+
+.invite-rule {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: -4px;
+  font-size: 0.8125rem;
+  color: var(--color-on-surface-variant);
+}
+
+.invite-rule--ok {
+  color: var(--color-primary);
+}
+
+/* 만료·무효 링크 상태 */
+.invite-invalid {
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+  padding: 32px 24px;
+}
+
+.invite-invalid__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--color-surface-container-high);
+  color: var(--color-on-surface-variant);
+}
+
+.invite-invalid__link {
+  color: var(--color-primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.invite-invalid__link:hover {
+  text-decoration: underline;
+}

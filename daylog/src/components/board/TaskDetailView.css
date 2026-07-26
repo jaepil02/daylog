@@ -1,0 +1,372 @@
+/* 태스크 상세 — 라우트가 아니라 제자리 다이얼로그 본문이다(UI 원칙 5) */
+
+/**
+ * 다이얼로그 패널 폭 확장.
+ * Dialog 컴포넌트는 size 3종(sm 400 / md 560 / lg 720)만 받고 className을 받지 않는다.
+ * 상세는 필드 그리드 + 탭 패널이라 720px로는 세로로 길어져 상한 min(85dvh,720px)을
+ * 넘긴다(개정된 Dialog는 overflow:hidden이라 넘치면 잘린다) —
+ * 폭을 넓혀 세로를 줄이는 편이 무스크롤 수납에 맞다(UI 원칙 1·7).
+ * 공용 Dialog.css를 건드리지 않고 **이 본문을 가진 패널만** :has()로 좁혀 잡는다.
+ */
+.m3-dialog:has(.task-detail) {
+  max-width: min(1000px, 96vw);
+}
+
+.task-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* ── 제목 줄 ─────────────────────────────────────────────────────────────── */
+
+.task-detail__titlebar {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+/* 제목 인라인 편집 — 표시 모드 버튼 */
+.task-detail__title {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 4px 8px;
+  border: 0;
+  background: transparent;
+  border-radius: var(--radius-m3-sm);
+  cursor: text;
+  text-align: left;
+}
+
+.task-detail__title-text {
+  font-size: var(--text-title-md);
+  font-weight: 700;
+  color: var(--color-on-surface);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.task-detail__title-icon {
+  color: var(--color-on-surface-variant);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  flex-shrink: 0;
+}
+
+.task-detail__title:hover .task-detail__title-icon,
+.task-detail__title:focus-visible .task-detail__title-icon {
+  opacity: 1;
+}
+
+.task-detail__title-field {
+  flex: 1;
+}
+
+.task-detail__title-field .m3-field__input {
+  font-size: var(--text-title-md);
+  font-weight: 700;
+}
+
+/* ── 상하위 전환 칩 — 다이얼로그를 닫지 않고 대상만 갈아탄다 ─────────────── */
+
+.task-detail__tree {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.task-detail__tree-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 260px;
+  padding: 3px 10px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-m3-full);
+  background: transparent;
+  color: var(--color-on-surface-variant);
+  font-size: var(--text-label-md);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.task-detail__tree-chip:hover {
+  background: var(--color-surface-container-high);
+  color: var(--color-on-surface);
+}
+
+/* ── 탭 패널 ─────────────────────────────────────────────────────────────── */
+
+/**
+ * 탭을 옮길 때 다이얼로그 높이가 출렁이지 않도록 하한만 준다.
+ * **내부 스크롤을 두지 않는다**(UI 원칙 1) — 길이가 정해지지 않은 목록은
+ * SectionPager가 쪽을 나눠 이 높이 안에 들어오게 한다.
+ *
+ * 하한을 낮게 잡는 이유: 개정된 Dialog는 상한 min(85dvh,720px) + overflow:hidden이라
+ * 하한이 예산보다 크면 스크롤이 아니라 **잘린다**. 세로 768px 화면에서 본문 예산은
+ * ~440px이고 제목 줄·상하위 칩·탭 바가 ~150px를 먼저 쓴다.
+ */
+.task-detail__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 260px;
+  min-width: 0;
+}
+
+.task-detail__card-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-title-sm);
+  font-weight: 600;
+  color: var(--color-on-surface);
+}
+
+/* 정보 탭 — 데스크톱 3열, 태블릿 2열, 모바일 1열 */
+.task-detail__fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px 16px;
+}
+
+@media (width >= 640px) {
+  .task-detail__fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (width >= 900px) {
+  .task-detail__fields {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* 투입 시간 — 카드가 아니라 한 줄 배너다(세로 예산 절약: ~148px → ~44px) */
+.task-detail__spent {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius-m3-md);
+  background: var(--color-surface-container-low);
+  color: var(--color-on-surface-variant);
+}
+
+.task-detail__spent-value {
+  font-size: var(--text-title-sm);
+  font-weight: 700;
+  color: var(--color-primary);
+  white-space: nowrap;
+}
+
+/* 진행 막대만 남는 폭을 가져간다 — 수치·설명은 자기 크기를 지킨다 */
+.task-detail__spent .m3-progress {
+  flex: 1;
+  min-width: 60px;
+}
+
+.task-detail__spent-note {
+  font-size: var(--text-body-sm);
+  white-space: nowrap;
+}
+
+.task-detail__caption {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+/* 하단 액션 줄의 인라인 삭제 확인(UI 원칙 6 — 팝업 내 팝업 금지) */
+.task-detail__confirm-text {
+  margin-right: auto;
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+/* ── 연결 업무 기록 ──────────────────────────────────────────────────────── */
+
+.task-detail__logs-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.task-detail__logs-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 20px 10px;
+}
+
+.task-detail__logs {
+  display: flex;
+  flex-direction: column;
+}
+
+.task-detail__log {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 20px;
+  border-top: 1px solid var(--color-outline-variant);
+  font-size: var(--text-body-md);
+}
+
+.task-detail__log-time {
+  color: var(--color-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.task-detail__log .m3-cat-dot {
+  flex-shrink: 0;
+}
+
+.task-detail__log-memo {
+  color: var(--color-on-surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.task-detail__log-memo--empty {
+  color: var(--color-on-surface-variant);
+  opacity: 0.7;
+}
+
+/* ── 이슈 스레드 (F-TEAM-07·08) ─────────────────────────────────────────── */
+
+.task-issues__form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 20px 12px;
+  border-bottom: 1px solid var(--color-outline-variant);
+}
+
+.task-issues__form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* 인라인 해결 사유 입력 — 다이얼로그를 하나 더 띄우지 않는다(UI 원칙 6) */
+.task-issues__resolve {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.task-issues {
+  display: flex;
+  flex-direction: column;
+}
+
+.task-issues__item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--color-outline-variant);
+}
+
+.task-issues__item:first-child {
+  border-top: none;
+}
+
+/* 미해결은 좌측 강조선으로 스레드 안에서 즉시 구분한다 */
+.task-issues__item--open {
+  box-shadow: inset 3px 0 0 var(--color-warning);
+  background: color-mix(in srgb, var(--color-warning-container) 22%, transparent);
+}
+
+.task-issues__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.task-issues__time {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+.task-issues__content {
+  font-size: var(--text-body-md);
+  color: var(--color-on-surface);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.task-issues__resolved {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+  overflow-wrap: anywhere;
+}
+
+/* ── 난이도·잠금 표시 ────────────────────────────────────────────────────── */
+
+.task-detail__difficulty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.task-detail__difficulty-label {
+  font-size: var(--text-label-md);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+}
+
+/* 리더 전용 컬럼의 읽기 전용 표시(난이도·제한 시간·담당자) */
+.task-detail__locked {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.task-detail__locked-label {
+  font-size: var(--text-label-md);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+}
+
+/* ── 모바일 ──────────────────────────────────────────────────────────────── */
+
+@media (width < 640px) {
+  .task-detail__panel {
+    min-height: 0;
+  }
+
+  /* 좁은 폭에서는 배너가 두 줄로 접힌다 — 진행 막대가 30px로 눌리지 않게 */
+  .task-detail__spent {
+    flex-wrap: wrap;
+  }
+
+  .task-detail__spent .m3-progress {
+    flex-basis: 100%;
+  }
+
+  .task-detail__log {
+    gap: 8px;
+    padding: 8px 14px;
+  }
+
+  .task-detail__tree-chip {
+    max-width: 100%;
+  }
+}

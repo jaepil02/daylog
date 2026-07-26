@@ -1,0 +1,65 @@
+/* 카테고리 분포 (F-DASH-02) — 위젯 칸이 준 높이 안에서 차트가 유동적으로 줄어든다.
+
+   모바일에서 세로 스택(차트 위 / 범례 아래)으로 바꾸지 않는다: 칸 높이가 격자로 고정돼
+   있어 세로로 쌓으면 둘 다 납작해져 도넛이 먼저 사라진다. 좁은 폭에서도 가로 배치를
+   유지하고 차트 지름만 줄이는 편이 읽힌다. */
+.dash-donut {
+  display: flex;
+  /* stretch — 차트가 칸의 전 높이를 받아야 지름이 유동적으로 정해진다(center면 내용 높이) */
+  align-items: stretch;
+  gap: clamp(8px, 1.6vw, 20px);
+  flex: 1;
+  min-height: 0;
+}
+
+.dash-donut__chart {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+
+/* DonutChart는 height prop을 인라인 style로 박는다(고정 px). 대시보드에서는 칸 높이가
+   격자로 정해지므로 그 고정값을 덮어 100%로 만든다 — 인라인 style이라 !important가 필요하다.
+   (DonutChart는 charts 팀 소유라 컴포넌트 쪽 시그니처는 건드리지 않는다.) */
+.dash-donut__chart .chart-donut {
+  height: 100% !important;
+}
+
+/* 로딩 자리표시 원 — 칸 높이에 맞춰 지름이 정해지도록 정사각으로 가둔다 */
+.dash-donut__chart-skeleton {
+  height: 100%;
+  aspect-ratio: 1;
+  margin: auto;
+}
+
+/* 범례는 카테고리 수가 가변이라 여백 조절로 흡수되지 않는다 —
+   이 카드에서 유일하게 스크롤을 갖는 **데이터 목록 구획**이다(원칙 2 예외). */
+.dash-donut__legend {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(4px, 0.8dvh, 10px);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.dash-donut__legend-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.dash-donut__legend-value {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+  white-space: nowrap;
+  flex-shrink: 0;
+}

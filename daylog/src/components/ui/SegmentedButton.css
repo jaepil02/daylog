@@ -1,0 +1,40 @@
+/* M3 세그먼티드 버튼 */
+.m3-segmented {
+  display: inline-flex;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-m3-full);
+  overflow: hidden;
+}
+
+.m3-segmented__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 16px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: var(--text-label-lg);
+  font-weight: 500;
+  color: var(--color-on-surface);
+  white-space: nowrap;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.m3-segmented__btn + .m3-segmented__btn {
+  border-left: 1px solid var(--color-outline-variant);
+}
+
+.m3-segmented__btn--active {
+  background: var(--color-secondary-container);
+  color: var(--color-on-secondary-container);
+  font-weight: 600;
+}
+
+.m3-segmented--sm .m3-segmented__btn {
+  height: 32px;
+  padding: 0 12px;
+  font-size: var(--text-label-md);
+}

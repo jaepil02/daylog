@@ -1,0 +1,37 @@
+/* 상태 배지 */
+.m3-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-m3-full);
+  font-size: var(--text-label-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.m3-badge--primary {
+  background: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+}
+.m3-badge--secondary {
+  background: var(--color-secondary-container);
+  color: var(--color-on-secondary-container);
+}
+.m3-badge--success {
+  background: var(--color-success-container);
+  color: var(--color-on-success-container);
+}
+.m3-badge--warning {
+  background: var(--color-warning-container);
+  color: var(--color-on-warning-container);
+}
+.m3-badge--error {
+  background: var(--color-error-container);
+  color: var(--color-on-error-container);
+}
+.m3-badge--neutral {
+  background: var(--color-surface-container-high);
+  color: var(--color-on-surface-variant);
+}

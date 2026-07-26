@@ -1,0 +1,67 @@
+/* 최소 마크다운 렌더러 — M3 타이포 매핑 */
+.md-view {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: var(--text-body-md);
+  line-height: 1.55;
+  color: var(--color-on-surface);
+  overflow-wrap: anywhere;
+}
+
+.md-view h1 {
+  font-size: var(--text-title-lg);
+  line-height: var(--text-title-lg--line-height);
+  font-weight: 700;
+}
+
+.md-view h2 {
+  font-size: var(--text-title-md);
+  font-weight: 600;
+  margin-top: 6px;
+}
+
+.md-view h3 {
+  font-size: var(--text-title-sm);
+  font-weight: 600;
+  margin-top: 4px;
+}
+
+.md-view blockquote {
+  border-left: 3px solid var(--color-primary);
+  border-radius: 0 var(--radius-m3-sm) var(--radius-m3-sm) 0;
+  background: var(--color-surface-container-low);
+  padding: 8px 12px;
+  color: var(--color-on-surface-variant);
+}
+
+.md-view ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.md-view li {
+  position: relative;
+  padding-left: 18px;
+}
+
+.md-view li::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 9px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--color-outline);
+}
+
+.md-view .md-view__li--nested {
+  margin-left: 18px;
+  color: var(--color-on-surface-variant);
+}
+
+.md-view strong {
+  font-weight: 700;
+}

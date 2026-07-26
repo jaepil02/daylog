@@ -1,0 +1,80 @@
+/* 태스크별 투입 시간 표 — 375px에서는 가로 스크롤 */
+.task-minutes__scroll {
+  overflow-x: auto;
+}
+
+.task-minutes {
+  width: 100%;
+  min-width: 560px;
+  border-collapse: collapse;
+}
+
+.task-minutes th {
+  text-align: left;
+  font-size: var(--text-label-md);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--color-outline-variant);
+  white-space: nowrap;
+}
+
+.task-minutes td {
+  padding: 10px 12px;
+  font-size: var(--text-body-md);
+  color: var(--color-on-surface);
+  border-bottom: 1px solid var(--color-outline-variant);
+  vertical-align: middle;
+}
+
+.task-minutes tbody tr:last-child td {
+  border-bottom: none;
+}
+
+/* /board?task={id} — 허브 위 제자리 상세 다이얼로그를 여는 링크다(구 /board/[id] 폐지) */
+.task-minutes__title {
+  color: var(--color-primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.task-minutes__title:hover {
+  text-decoration: underline;
+}
+
+.task-minutes__num {
+  white-space: nowrap;
+}
+
+th.task-minutes__num {
+  text-align: left;
+}
+
+.task-minutes__na {
+  color: var(--color-on-surface-variant);
+}
+
+.task-minutes__ratio {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 140px;
+}
+
+.task-minutes__bar {
+  flex: 1;
+}
+
+.task-minutes__pct {
+  font-size: var(--text-label-md);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+  white-space: nowrap;
+}
+
+.task-minutes__empty {
+  padding: 24px 0;
+  text-align: center;
+  font-size: var(--text-body-md);
+  color: var(--color-on-surface-variant);
+}

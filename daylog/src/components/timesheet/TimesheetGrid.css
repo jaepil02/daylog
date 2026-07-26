@@ -1,0 +1,218 @@
+/* 타임시트 집계 그리드 — 화면 + 인쇄(PDF) 레이아웃 공용 */
+
+/* 화면에서는 그리드만 스크롤을 소유한다(UI/UX 원칙 2) — 인쇄에서는 아래 @media print가 푼다 */
+.ts-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* 인쇄 머리글은 화면에서 숨긴다 — 툴바가 같은 정보를 이미 담고 있다 */
+.ts-grid__print-head {
+  display: none;
+}
+
+/* 요약 6칸 — 점유·투입·밀도·기록일수·휴가·공휴일 */
+.ts-summary {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (width < 1100px) {
+  .ts-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (width < 640px) {
+  .ts-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.ts-summary__cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-m3-md, 12px);
+  background: var(--color-surface-container-low);
+}
+
+.ts-summary__label {
+  font-size: var(--text-label-md);
+  color: var(--color-on-surface-variant);
+}
+
+.ts-summary__value {
+  font-size: var(--text-title-md);
+  font-weight: 600;
+  color: var(--color-on-surface);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 값의 근거(분모·기준)를 한 줄로 붙인다 — 점유와 투입이 왜 다른지 표만 보고 알게 한다 */
+.ts-summary__sub {
+  font-size: var(--text-label-sm);
+  color: var(--color-on-surface-variant);
+}
+
+.ts-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ts-section__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-label-lg);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+}
+
+.ts-scroll {
+  overflow-x: auto;
+}
+
+.ts-table {
+  width: 100%;
+  /* 일자 표가 7열(날짜·요일·점유·투입·항목·밀도·구분)이라 이보다 좁으면 셀이 겹친다 */
+  min-width: 640px;
+  border-collapse: collapse;
+}
+
+.ts-table th {
+  text-align: left;
+  font-size: var(--text-label-md);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--color-outline-variant);
+  white-space: nowrap;
+}
+
+.ts-table td {
+  padding: 8px 12px;
+  font-size: var(--text-body-md);
+  color: var(--color-on-surface);
+  border-bottom: 1px solid var(--color-outline-variant);
+  vertical-align: middle;
+}
+
+.ts-table__num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 휴가·공휴일 행은 근무일과 시각적으로 갈라 둔다 — 0분의 사유가 한눈에 들어와야 한다 */
+.ts-table__row--off td {
+  background: var(--color-surface-container-low);
+}
+
+.ts-table__muted {
+  color: var(--color-on-surface-variant);
+}
+
+.ts-table tfoot td {
+  font-weight: 600;
+  border-bottom: none;
+  border-top: 2px solid var(--color-outline-variant);
+}
+
+.ts-cat {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ts-cat__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-m3-full, 999px);
+  flex-shrink: 0;
+}
+
+.ts-empty {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+  padding: 8px 0;
+}
+
+/* ── 인쇄(PDF) — F-TEAM-16 ────────────────────────────────────────────────
+   인쇄 전용 라우트를 두지 않고 현재 페이지에서 그리드만 남긴다.
+
+   관용적인 `body * { visibility: hidden }` 패턴을 쓰지 않는다 — 숨긴 요소가 레이아웃에서
+   자리를 계속 차지해 **내용 없는 페이지가 뒤에 따라붙는다**. 정산 근거로 출력하는 문서에
+   백지가 붙는 것은 결함이라 display로 걷어낸다.
+
+   대신 :has()로 "인쇄 대상의 조상"을 골라 남긴다 — display:none은 조상 체인을 끊어
+   자손을 되살릴 수 없으므로, 조상만 살리고 그 형제들을 지우는 방식이어야 한다.
+   앱 셸의 클래스 이름에 의존하지 않아 레이아웃이 바뀌어도 따라 깨지지 않는다. */
+@media print {
+  body
+    *:not(:has(.ts-print-area)):not(.ts-print-area):not(.ts-print-area *) {
+    display: none !important;
+  }
+
+  /* 인쇄에서는 화면용 스크롤 컨테이너를 푼다 — 잘린 그리드가 아니라 전량이 페이지 분할로 나가야 한다 */
+  .ts-print-area {
+    width: 100%;
+    padding: 0;
+    gap: 16px;
+    flex: none;
+    min-height: 0;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .ts-grid__print-head {
+    display: block;
+    margin-bottom: 8px;
+  }
+
+  .ts-grid__print-head h2 {
+    font-size: 16pt;
+    font-weight: 700;
+  }
+
+  .ts-grid__print-head p {
+    font-size: 9pt;
+    color: #444;
+  }
+
+  .ts-scroll {
+    overflow: visible;
+  }
+
+  .ts-table {
+    min-width: 0;
+    font-size: 9pt;
+  }
+
+  /* 표가 페이지를 넘어갈 때 행 중간이 잘리지 않게 한다 */
+  .ts-table tr {
+    break-inside: avoid;
+  }
+
+  .ts-section {
+    break-inside: auto;
+  }
+
+  .ts-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .ts-table__row--off td {
+    background: #f2f2f2;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

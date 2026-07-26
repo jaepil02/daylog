@@ -1,0 +1,88 @@
+/* M3 텍스트 필드 (outlined, 상단 레이블형) */
+.m3-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.m3-field__label {
+  font-size: var(--text-label-md);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+}
+
+.m3-field__label--required::after {
+  content: " *";
+  color: var(--color-error);
+}
+
+.m3-field__box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-m3-sm);
+  background: var(--color-surface-container-lowest);
+  padding: 0 12px;
+  min-height: 44px;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.m3-field__box:focus-within {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 1px var(--color-primary);
+}
+
+.m3-field--error .m3-field__box {
+  border-color: var(--color-error);
+}
+.m3-field--error .m3-field__box:focus-within {
+  box-shadow: 0 0 0 1px var(--color-error);
+}
+
+.m3-field__input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--color-on-surface);
+  font-size: var(--text-body-md);
+  line-height: 1.4;
+  padding: 10px 0;
+  font-family: inherit;
+}
+
+.m3-field__input::placeholder {
+  color: var(--color-outline);
+}
+
+textarea.m3-field__input {
+  resize: vertical;
+  min-height: 80px;
+}
+
+.m3-field__icon {
+  color: var(--color-on-surface-variant);
+}
+
+.m3-field__supporting {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+  min-height: 1rem;
+}
+
+.m3-field--error .m3-field__supporting {
+  color: var(--color-error);
+}
+
+.m3-field--disabled {
+  opacity: 0.5;
+}
+
+/* 시간·날짜 input 네이티브 아이콘 톤 보정 */
+.m3-field__input[type="time"],
+.m3-field__input[type="date"] {
+  color-scheme: light;
+}

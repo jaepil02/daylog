@@ -1,0 +1,91 @@
+/* 휴가 등록·취소 다이얼로그 (F-LOG-15·17) — SlotEditDialog.css와 같은 폼 리듬을 따른다.
+   **팝업 무스크롤 계약**(ui/Dialog.css): 본문에 스크롤 축이 없고 넘치면 잘린다. 그래서
+   ① 액션은 고정 푸터로 뺐고 ② 낮은 뷰포트에서는 아래 height 쿼리로 간격·여백을 줄여
+   상한(min(85dvh,720px)) 안에 수납한다. */
+
+.leave-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.leave-dialog__range {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.leave-dialog__count {
+  margin-top: -8px;
+  min-height: 16px;
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+.leave-dialog__note {
+  padding: 10px 12px;
+  border-radius: var(--radius-m3-md, 8px);
+  background: var(--color-surface-container-low);
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+/* Dialog의 고정 푸터(.m3-dialog__actions, justify-content:flex-end) 안에 들어간다 —
+   flex:1로 폭을 다 받아야 '휴가 취소(좌) ↔ 닫기·저장(우)' 양끝 배치가 성립한다. */
+.leave-dialog__actions {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.leave-dialog__actions-left,
+.leave-dialog__actions-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.leave-dialog__confirm {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+/* 낮은 뷰포트 수납 — 잘림(=미수납) 대신 간격·여백을 비율로 줄인다 */
+@media (height < 720px) {
+  .leave-dialog {
+    gap: 10px;
+  }
+
+  .leave-dialog__note {
+    padding: 8px 10px;
+  }
+}
+
+/* 더 낮은 뷰포트(모바일 세로 ~667px) — 설명 문단을 접고 메모 입력 높이를 줄인다.
+   "불필요한 설명 제거"는 Dialog.css가 명시한 수납 수단이다. 입력·액션은 남긴다. */
+@media (height < 680px) {
+  .leave-dialog__note {
+    display: none;
+  }
+
+  .leave-dialog textarea.m3-field__input {
+    min-height: 0;
+    height: 3.25rem;
+  }
+}
+
+@media (width < 640px) {
+  .leave-dialog__range {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* 액션은 세로 스택으로 강제하지 않는다 — 푸터가 그만큼 높아져 본문을 밀어낸다.
+     기본 row + flex-wrap이라 좁아지면 필요한 만큼만 두 줄로 접힌다. */
+  .leave-dialog__actions-right {
+    margin-left: auto;
+  }
+}

@@ -1,0 +1,119 @@
+/* 태스크별 공수 정확도(estimate_rate) 드릴다운 — 375px에서는 가로 스크롤 */
+.adherence__summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+.adherence__summary strong {
+  font-size: var(--text-label-lg);
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+.adherence__summary-note {
+  color: var(--color-on-surface-variant);
+}
+
+.adherence__scroll {
+  overflow-x: auto;
+}
+
+.adherence {
+  width: 100%;
+  min-width: 620px;
+  border-collapse: collapse;
+}
+
+.adherence th {
+  text-align: left;
+  font-size: var(--text-label-md);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--color-outline-variant);
+  white-space: nowrap;
+}
+
+.adherence td {
+  padding: 10px 12px;
+  font-size: var(--text-body-md);
+  color: var(--color-on-surface);
+  border-bottom: 1px solid var(--color-outline-variant);
+  vertical-align: middle;
+}
+
+.adherence tbody tr:last-child td {
+  border-bottom: none;
+}
+
+/* /board?task={id} — 허브 위 제자리 상세 다이얼로그를 여는 링크다(구 /board/[id] 폐지) */
+.adherence__title {
+  color: var(--color-primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.adherence__title:hover {
+  text-decoration: underline;
+}
+
+.adherence__num {
+  white-space: nowrap;
+}
+
+th.adherence__num {
+  text-align: left;
+}
+
+/* 실투입이 제한 시간을 넘어선 행(r < 1)을 색으로 구분한다 */
+.adherence__over {
+  color: var(--color-error);
+  font-weight: 600;
+}
+
+.adherence__under {
+  color: var(--color-on-surface);
+}
+
+.adherence__difficulty {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.adherence__cap {
+  font-size: var(--text-label-sm);
+  color: var(--color-on-surface-variant);
+}
+
+.adherence__score {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.adherence__caption {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+.adherence__empty {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 24px 0;
+  text-align: center;
+  font-size: var(--text-body-md);
+  color: var(--color-on-surface-variant);
+}
+
+.adherence__empty-sub {
+  font-size: var(--text-body-sm);
+}

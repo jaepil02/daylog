@@ -1,0 +1,102 @@
+/* SET-MAIN 2단 레이아웃 (docs/07_screen/11_settings.md 레이아웃 항).
+   데스크톱 = 좌측 섹션 목차(고정) + 우측 폼. **스크롤 소유자는 폼 영역 하나뿐**이고
+   페이지는 스크롤하지 않는다. 폭 상한을 두지 않는다 — 콘텐츠 전면 사용(원칙 7). */
+
+.set-main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  gap: 20px;
+}
+
+/* 목차 — 고정(스크롤하지 않는다). 항목이 7개라 높이 조절 없이 수납된다 */
+.set-main__toc {
+  flex-shrink: 0;
+  width: 208px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.set-main__toc-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: none;
+  border-radius: var(--radius-m3-full);
+  background: none;
+  color: var(--color-on-surface-variant);
+  font-size: var(--text-body-md);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+/* 배경 틴트는 .state-layer가 얹는다 — 여기서는 글자색만 승격한다(이중 적용 방지) */
+.set-main__toc-item:hover {
+  color: var(--color-on-surface);
+}
+
+.set-main__toc-item--active {
+  background: var(--color-secondary-container);
+  color: var(--color-on-secondary-container);
+  font-weight: 600;
+}
+
+.set-main__toc-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 폼 영역 — 잔여 높이 안의 유일한 스크롤 소유자 */
+.set-main__forms {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-right: 4px;
+}
+
+/* 목차 이동 시 섹션 제목이 상단에 딱 붙지 않게 여유를 준다 */
+.set-main__anchor {
+  scroll-margin-top: 8px;
+}
+
+/* 768px 미만 — 목차를 상단 섹션 탭으로 접고 한 번에 한 섹션만 보여준다.
+   탭은 가로 스크롤 대신 줄바꿈으로 수납한다(스크롤 축을 새로 만들지 않는다). */
+@media (width < 768px) {
+  .set-main {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .set-main__toc {
+    width: auto;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .set-main__toc-item {
+    padding: 7px 12px;
+    border: 1px solid var(--color-outline-variant);
+    font-size: var(--text-body-sm);
+  }
+
+  .set-main__toc-item--active {
+    border-color: transparent;
+  }
+
+  .set-main__forms {
+    padding-right: 0;
+  }
+}

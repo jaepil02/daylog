@@ -1,0 +1,586 @@
+/* ==========================================================================
+   WEEK-HEATMAP — 패턴 인식 최적화 히트맵
+   인사이트 요약 · 인터랙티브 범례 · 마지널 집계(일별 합계/시간대 밀도)
+   · 크로스헤어 · 연속 블록 연결 · 리치 툴팁
+   ========================================================================== */
+
+.wh {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* ── 인사이트 요약 ──────────────────────────────────── */
+
+.wh-summary {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.wh-stat {
+  flex: 1 1 150px;
+  min-width: 140px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: var(--radius-m3-md);
+  background: var(--color-surface-container-low);
+}
+
+.wh-stat__label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+}
+
+.wh-stat__value {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--color-on-surface);
+  font-variant-numeric: tabular-nums;
+}
+
+.wh-stat__value--sm {
+  font-size: 15px;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.wh-stat__value--sm em {
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-on-surface-variant);
+}
+
+.wh-stat__delta {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.wh-stat__delta--up {
+  color: var(--color-success);
+}
+
+.wh-stat__delta--down {
+  color: var(--color-error);
+}
+
+/* ── 인터랙티브 범례 (카테고리 하이라이트) ──────────── */
+
+.wh-legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.wh-cat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--radius-m3-full);
+  border: 1px solid var(--color-outline-variant);
+  background: var(--color-surface-container-lowest);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--color-on-surface);
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease,
+    opacity 120ms ease;
+}
+
+.wh-cat-chip:hover {
+  background: var(--color-surface-container-low);
+}
+
+.wh-cat-chip__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.wh-cat-chip em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--color-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+
+.wh-cat-chip--active {
+  border-color: var(--color-primary);
+  background: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+  font-weight: 600;
+}
+
+.wh-cat-chip--muted {
+  opacity: 0.45;
+}
+
+.wh-legend__clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--radius-m3-full);
+  background: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-primary);
+  cursor: pointer;
+}
+
+.wh-legend__clear:hover {
+  background: var(--color-primary-container);
+}
+
+.wh-legend__skipped {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 4px;
+  font-size: 12px;
+  color: var(--color-on-surface-variant);
+}
+
+.wh-legend__skipped-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--color-surface-container-high),
+    var(--color-surface-container-high) 3px,
+    var(--color-outline-variant) 3px,
+    var(--color-outline-variant) 6px
+  );
+}
+
+/* ── 격자 ───────────────────────────────────────────── */
+
+.wh-grid-wrap {
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-m3-md);
+  background: var(--color-surface-container-lowest);
+  padding: 12px;
+}
+
+.wh-grid {
+  --wh-cell-h: 20px;
+  --wh-gap: 2px;
+  display: grid;
+  grid-template-columns: 48px repeat(7, minmax(0, 1fr)) 34px;
+  gap: var(--wh-gap);
+}
+
+/* 타임라인과 폭·비례를 맞춘다 — 레일 56px 정렬, 셀 높이 상향 */
+@media (width >= 768px) {
+  .wh-grid {
+    --wh-cell-h: 28px;
+    grid-template-columns: 56px repeat(7, minmax(0, 1fr)) 40px;
+  }
+}
+
+.wh-corner {
+  grid-column: 1;
+}
+
+/* 요일 헤더 — 클릭 시 타임라인 */
+.wh-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 4px 0 6px;
+  border: none;
+  border-radius: var(--radius-m3-sm);
+  background: none;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.wh-day:hover,
+.wh-day--hover {
+  background: var(--color-surface-container);
+}
+
+.wh-day__weekday {
+  font-size: 12px;
+  color: var(--color-on-surface-variant);
+}
+
+.wh-day--off .wh-day__weekday {
+  color: var(--color-outline);
+}
+
+.wh-day__date {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-on-surface);
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+}
+
+.wh-day--today .wh-day__weekday {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.wh-day--today .wh-day__date {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+/* 밀도 컬럼 헤더 */
+.wh-density-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 6px;
+  color: var(--color-outline);
+}
+
+/* 시간 라벨 */
+.wh-time {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding-right: 8px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-outline);
+  transform: translateY(-6px);
+  user-select: none;
+  border-radius: 4px;
+  transition: color 100ms ease;
+}
+
+.wh-time--hour {
+  color: var(--color-on-surface-variant);
+  font-weight: 600;
+}
+
+.wh-time--hover {
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+/* ── 24시간 확장 로우 ───────────────────────────────── */
+
+.wh-expander {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 26px;
+  margin: 2px 0;
+  border: 1px dashed var(--color-outline-variant);
+  border-radius: var(--radius-m3-sm);
+  background: var(--color-surface-container-low);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.wh-expander:hover {
+  background: var(--color-surface-container);
+  color: var(--color-primary);
+}
+
+/* 근무 외 시간 빈 셀 톤다운 */
+.wh-cell--offhours {
+  background: var(--color-surface-container-low);
+}
+
+/* ── 셀 ─────────────────────────────────────────────── */
+
+.wh-cell {
+  position: relative;
+  height: var(--wh-cell-h);
+  border-radius: 4px;
+  border: none;
+  padding: 0;
+  background: var(--color-surface-container);
+  cursor: pointer;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, opacity 0.15s ease,
+    filter 0.15s ease;
+}
+
+.wh-cell--cat {
+  background: var(--cell-color);
+}
+
+.wh-cell:hover {
+  transform: scale(1.08);
+  box-shadow: var(--shadow-e1);
+  z-index: 3;
+}
+
+/* 크로스헤어 가이드 — 호버 행/열의 배경 셀 강조 */
+.wh-cell--guide:not(.wh-cell--cat) {
+  background: var(--color-surface-container-highest);
+}
+
+.wh-cell--guide.wh-cell--cat {
+  filter: brightness(1.06) saturate(1.08);
+}
+
+/* 연속 블록 연결 — 같은 카테고리 인접 셀의 틈을 잇는다 */
+.wh-cell--conn-top {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.wh-cell--conn-bottom {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.wh-cell--conn-bottom::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: var(--wh-gap);
+  background: var(--cell-color);
+}
+
+/* 카테고리 하이라이트 — 비선택 카테고리 흐리게 */
+.wh-cell--dimmed {
+  opacity: 0.14;
+  filter: saturate(0.2);
+}
+
+.wh-cell--dimmed::after {
+  opacity: 0.14;
+}
+
+.wh-cell--excluded {
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--color-surface-container-low),
+    var(--color-surface-container-low) 4px,
+    var(--color-surface-container) 4px,
+    var(--color-surface-container) 8px
+  );
+}
+
+.wh-cell--skipped {
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--color-surface-container-high),
+    var(--color-surface-container-high) 4px,
+    var(--color-outline-variant) 4px,
+    var(--color-outline-variant) 8px
+  );
+}
+
+.wh-cell--offday {
+  background: var(--color-surface-container-low);
+  opacity: 0.7;
+}
+
+.wh-cell--today:not(.wh-cell--cat):not(.wh-cell--skipped):not(.wh-cell--excluded) {
+  background: var(--color-surface-container-high);
+}
+
+/* 현재 슬롯 링 (오늘 컬럼) */
+.wh-cell--now {
+  box-shadow: 0 0 0 2px var(--color-error);
+  z-index: 2;
+}
+
+/* ── 시간대 밀도 (우측 마지널) ──────────────────────── */
+
+.wh-density {
+  display: flex;
+  align-items: center;
+  padding-left: 6px;
+}
+
+.wh-density__bar {
+  display: block;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--color-primary);
+  opacity: 0.45;
+  min-width: 0;
+  transition: width 200ms ease;
+}
+
+/* ── 일별 합계 (하단 마지널) ────────────────────────── */
+
+.wh-foot-corner {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 8px 8px 0 0;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--color-outline);
+}
+
+.wh-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding-top: 8px;
+  border-radius: var(--radius-m3-sm);
+}
+
+.wh-foot--hover {
+  background: var(--color-surface-container);
+}
+
+.wh-foot__num {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--color-on-surface);
+  font-variant-numeric: tabular-nums;
+}
+
+.wh-foot__track {
+  width: 80%;
+  max-width: 72px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-surface-container-high);
+  overflow: hidden;
+}
+
+.wh-foot__bar {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--color-primary);
+  transition: width 200ms ease;
+}
+
+/* ── 리치 툴팁 ──────────────────────────────────────── */
+
+.wh-tip {
+  position: fixed;
+  z-index: 60;
+  transform: translate(-50%, -100%);
+  max-width: 250px;
+  padding: 10px 12px;
+  border-radius: var(--radius-m3-sm);
+  background: var(--color-inverse-surface);
+  color: var(--color-inverse-on-surface);
+  box-shadow: var(--shadow-e2);
+  pointer-events: none;
+  animation: wh-tip-in 100ms ease both;
+}
+
+.wh-tip--below {
+  transform: translate(-50%, 0);
+}
+
+@keyframes wh-tip-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.wh-tip__when {
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+}
+
+.wh-tip__cat {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.wh-tip__cat .m3-cat-dot__name {
+  color: inherit;
+  font-weight: 600;
+}
+
+.wh-tip__memo {
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.4;
+  opacity: 0.9;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.wh-tip__task {
+  margin-top: 5px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  opacity: 0.85;
+}
+
+.wh-tip__empty {
+  margin-top: 4px;
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+/* ── 반응형 (375px) ─────────────────────────────────── */
+
+@media (width < 640px) {
+  .wh-grid {
+    grid-template-columns: 38px repeat(7, minmax(0, 1fr)) 22px;
+    gap: 1.5px;
+    --wh-gap: 1.5px;
+  }
+
+  .wh-grid-wrap {
+    padding: 8px;
+  }
+
+  .wh-time {
+    font-size: 10px;
+    padding-right: 5px;
+  }
+
+  .wh-stat {
+    flex-basis: calc(50% - 5px);
+    min-width: 0;
+  }
+
+  .wh-foot__num {
+    font-size: 9.5px;
+  }
+
+  .wh-density {
+    padding-left: 3px;
+  }
+
+  .wh-tip {
+    max-width: 200px;
+  }
+}

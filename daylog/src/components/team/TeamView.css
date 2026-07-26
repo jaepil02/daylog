@@ -1,0 +1,652 @@
+/* TEAM-MAIN — 팀 관리 (멤버 하이브리드 표 + 드릴다운 드로어)
+   레이아웃 계약(UI/UX 원칙 2): 페이지는 스크롤하지 않는다. 헤더·툴바·고지는 고정이고
+   표 본문만 스크롤을 소유한다. AppShell content가 overflow를 갖지 않으므로 루트가
+   flex-1/min-height:0을 지켜야 잘리지 않는다. */
+
+.team-page {
+  display: flex;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.team-page__top {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ── 툴바(팀 선택) — 기간 피커는 드릴다운 소유다 ──────────────────────── */
+
+.team-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-m3-lg);
+  background: var(--color-surface-container-lowest);
+}
+
+.team-toolbar__team {
+  min-width: 200px;
+}
+
+.team-toolbar__team-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-title-md);
+  font-weight: 600;
+  color: var(--color-on-surface);
+}
+
+.team-page__notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+.team-page__notice > .material-symbols-outlined {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.team-skeleton {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ── 멤버 테이블 ───────────────────────────────────────────────────────── */
+
+/* 표만 스크롤을 소유한다 — 열이 많아 가로도 함께 흘리고, 헤더 행은 sticky로 남는다 */
+.team-table__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-m3-lg);
+  background: var(--color-surface-container-lowest);
+}
+
+.team-table {
+  width: 100%;
+  /* 데이터 10열 + ADMIN 액션 열 — 이보다 좁아지면 셀이 겹친다 */
+  min-width: 1080px;
+  border-collapse: collapse;
+  font-size: var(--text-body-md);
+}
+
+.team-table th,
+.team-table td {
+  padding: 10px 12px;
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--color-outline-variant);
+}
+
+.team-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--color-surface-container-low);
+  font-size: var(--text-label-md);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+}
+
+.team-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.team-table__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.team-table__sort-icon {
+  opacity: 0.4;
+}
+
+.team-table__sort-icon--active {
+  opacity: 1;
+  color: var(--color-primary);
+}
+
+.team-table__row {
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.team-table__row:hover,
+.team-table__row:focus-visible {
+  background: var(--color-surface-container);
+  outline: none;
+}
+
+.team-table__row:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--color-primary);
+}
+
+.team-table__name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+  color: var(--color-on-surface);
+}
+
+.team-table__avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-m3-full);
+  background: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+  font-size: var(--text-label-md);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.team-table__email,
+.team-table__work {
+  color: var(--color-on-surface-variant);
+}
+
+.team-table__muted {
+  color: var(--color-outline);
+}
+
+/* 점수 + 등급 뱃지 — 색만으로 구분하지 않도록 문자와 숫자를 함께 놓는다 */
+.team-table__score {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--color-on-surface);
+}
+
+.team-table__cell--num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.team-table__cell--num .team-table__sort {
+  justify-content: flex-end;
+}
+
+.team-table__cell--actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* 행 인라인 역할 셀렉트(ADMIN 전용) — 셀 안에 들어가야 해서 m3-field 프레임 대신 경량 스타일 */
+.team-table__role-select {
+  appearance: none;
+  padding: 4px 26px 4px 10px;
+  border: 1px solid var(--color-outline);
+  border-radius: var(--radius-m3-full);
+  background-color: var(--color-surface-container-lowest);
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    right 12px center,
+    right 7px center;
+  background-size:
+    5px 5px,
+    5px 5px;
+  background-repeat: no-repeat;
+  font-size: var(--text-label-md);
+  color: var(--color-on-surface);
+  cursor: pointer;
+}
+
+.team-table__role-select:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+
+/* ── 드릴다운 드로어 ───────────────────────────────────────────────────── */
+
+.team-drawer__scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  justify-content: flex-end;
+  background: color-mix(in srgb, var(--color-scrim) 32%, transparent);
+  animation: team-drawer-fade 0.15s ease;
+}
+
+.team-drawer {
+  display: flex;
+  flex-direction: column;
+  width: min(520px, 100%);
+  height: 100%;
+  background: var(--color-surface-container-lowest);
+  box-shadow: var(--shadow-e3);
+  animation: team-drawer-slide 0.2s ease;
+}
+
+@keyframes team-drawer-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes team-drawer-slide {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .team-drawer__scrim,
+  .team-drawer {
+    animation: none;
+  }
+}
+
+.team-drawer__header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px 20px 12px;
+}
+
+.team-drawer__avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-m3-full);
+  background: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+  font-size: var(--text-title-md);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.team-drawer__heading {
+  flex: 1;
+  min-width: 0;
+}
+
+.team-drawer__name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-title-lg);
+  font-weight: 700;
+  color: var(--color-on-surface);
+}
+
+.team-drawer__sub {
+  margin-top: 2px;
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+  overflow-wrap: anywhere;
+}
+
+/* 기간 피커 — 드릴다운 전용이다(팀원 표는 기간 인자를 받지 않는 현재 스냅샷) */
+.team-drawer__period {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 20px 12px;
+}
+
+.team-drawer__period-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.team-drawer__period-label {
+  min-width: 130px;
+  text-align: center;
+  font-size: var(--text-title-sm);
+  font-weight: 600;
+  color: var(--color-on-surface);
+}
+
+.team-drawer__period-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.team-drawer__tabs {
+  flex-shrink: 0;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--color-outline-variant);
+}
+
+/* 팝업 무스크롤 계약(UI/UX 원칙 1 · 12_team.md TEAM-MEMBER "내부 스크롤을 만들지 않는다").
+   드로어에는 스크롤 축이 아예 없다 — 수납 수단은 **탭 전환**과 **목록 페이지네이션**이며,
+   행 수는 MemberDrilldown.tsx의 ROWS_PER_PAGE가 정한다. 넘쳐 잘리면 그 숫자를 줄인다. */
+.team-drawer__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.team-drawer__pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 16px 20px 20px;
+}
+
+/* 쪽 나눔 컨트롤은 board의 공용 SectionPager를 그대로 쓴다(components/board/SectionPager.css).
+   그쪽 기본 패딩(6px 20px 10px)은 좌우 여백이 없는 다이얼로그 본문 기준이라, 이미 20px
+   좌우 패딩을 가진 이 드로어 pane 안에서는 40px로 겹친다 — 공용 파일을 고치지 않고
+   여기서 스코프 안에서만 되돌린다. 목록 아래에 고정되도록 shrink도 막는다. */
+.team-drawer__pane .section-pager {
+  flex-shrink: 0;
+  padding-right: 0;
+  padding-left: 0;
+}
+
+.team-drawer__caption {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-bottom: 12px;
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+.team-drawer__caption > .material-symbols-outlined {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+/* 기록 탭 — 요약 4칸 + 일자별 집계 표(원문 없음) */
+.team-drawer__stats {
+  display: grid;
+  flex-shrink: 0;
+  /* 좁은 폭에서도 2열을 유지한다 — 1열로 접으면 요약만으로 탭 높이를 다 먹는다
+     (12_team.md "768px 미만은 요약 카드를 2열 격자로 접고") */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.team-drawer__stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-m3-md);
+  background: var(--color-surface-container-low);
+}
+
+.team-drawer__stat-label {
+  font-size: var(--text-label-md);
+  color: var(--color-on-surface-variant);
+}
+
+.team-drawer__stat-value {
+  font-size: var(--text-title-sm);
+  font-weight: 700;
+  color: var(--color-on-surface);
+  font-variant-numeric: tabular-nums;
+}
+
+.team-drawer__stat-sub {
+  font-size: var(--text-label-sm);
+  color: var(--color-on-surface-variant);
+}
+
+/* 표는 페이지네이션으로 행 수가 고정돼 세로 스크롤이 필요 없다 — 가로만 흘린다 */
+.team-drawer__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-body-md);
+}
+
+.team-drawer__table th {
+  text-align: left;
+  padding: 6px 8px;
+  background: var(--color-surface-container-lowest);
+  border-bottom: 1px solid var(--color-outline-variant);
+  font-size: var(--text-label-md);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+  white-space: nowrap;
+}
+
+.team-drawer__table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--color-outline-variant);
+  color: var(--color-on-surface);
+  overflow-wrap: anywhere;
+}
+
+.team-drawer__num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+th.team-drawer__num {
+  text-align: right;
+}
+
+/* 분포 탭 */
+.team-drawer__section + .team-drawer__section {
+  margin-top: 20px;
+}
+
+.team-drawer__section-title {
+  margin-bottom: 8px;
+  font-size: var(--text-label-lg);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+}
+
+.team-drawer__empty {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+.team-drawer__mix {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.team-drawer__mix-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.team-drawer__mix-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--text-body-md);
+  color: var(--color-on-surface);
+  overflow-wrap: anywhere;
+}
+
+.team-drawer__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-m3-full);
+  flex-shrink: 0;
+}
+
+.team-drawer__mix-value {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 휴가 탭 */
+.team-leaves {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.team-leaves__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--color-outline-variant);
+  font-size: var(--text-body-md);
+}
+
+.team-leaves__item:last-child {
+  border-bottom: none;
+}
+
+.team-leaves__date {
+  min-width: 110px;
+  font-weight: 500;
+  color: var(--color-on-surface);
+}
+
+.team-leaves__memo {
+  flex-basis: 100%;
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+  overflow-wrap: anywhere;
+}
+
+/* 효율 탭 */
+.team-eff {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 4px;
+}
+
+.team-eff__score {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.team-eff__score-value {
+  font-size: var(--text-display-sm);
+  font-weight: 700;
+  color: var(--color-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.team-eff__score-unit {
+  font-size: var(--text-title-md);
+  color: var(--color-on-surface-variant);
+}
+
+.team-eff__note {
+  margin-bottom: 12px;
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+/* 6축이 한 화면에 들어와야 하므로 행 간격을 좁힌다(성분은 페이지네이션 대상이 아니다) */
+.team-eff__list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.team-eff__row-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.team-eff__label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: var(--text-body-md);
+  font-weight: 500;
+  color: var(--color-on-surface);
+}
+
+.team-eff__weight {
+  font-size: var(--text-label-sm);
+  color: var(--color-on-surface-variant);
+}
+
+.team-eff__value {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: var(--text-body-md);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-on-surface-variant);
+  white-space: nowrap;
+}
+
+/* 기여 점수는 값 옆에 붙인다 — 별도 줄로 빼면 6축이 한 화면에 들어오지 않는다 */
+.team-eff__contrib {
+  font-size: var(--text-label-sm);
+  color: var(--color-outline);
+}
+
+.team-eff__desc {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+/* ── 좁은 화면 ─────────────────────────────────────────────────────────── */
+
+@media (width < 768px) {
+  .team-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .team-drawer {
+    width: 100%;
+  }
+
+  .team-drawer__period-head {
+    justify-content: space-between;
+  }
+}

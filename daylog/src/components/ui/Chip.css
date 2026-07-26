@@ -1,0 +1,55 @@
+/* M3 칩 (assist/filter/input) */
+.m3-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: var(--radius-m3-sm);
+  border: 1px solid var(--color-outline-variant);
+  background: transparent;
+  color: var(--color-on-surface-variant);
+  font-size: var(--text-label-lg);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+.m3-chip--sm {
+  height: 26px;
+  padding: 0 10px;
+  font-size: var(--text-label-md);
+}
+
+.m3-chip--selected {
+  background: var(--color-secondary-container);
+  border-color: transparent;
+  color: var(--color-on-secondary-container);
+}
+
+.m3-chip--static {
+  cursor: default;
+}
+
+.m3-chip:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.m3-chip__remove {
+  display: inline-flex;
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: inherit;
+  padding: 0;
+  margin-right: -6px;
+  border-radius: 50%;
+}
+.m3-chip__remove:hover {
+  color: var(--color-error);
+}

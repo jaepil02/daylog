@@ -1,0 +1,59 @@
+/* ==========================================================================
+   DASH-HOME 수납 레이아웃 (F-DASH-06 / UI/UX 원칙 2·7)
+
+   대시보드는 **어떤 뷰포트에서도 페이지 스크롤을 만들지 않는다**. 방법은 셋이다.
+   ① 루트가 AppShell의 잔여 높이를 받는다(flex:1 + min-height:0).
+   ② 그리드가 그 높이를 행 비율로 나눈다(1fr) — 카드 높이는 내용이 아니라 격자가 정한다.
+   ③ 카드는 받은 높이 안에서 여백·글자 크기를 줄여 수납한다(WidgetCard.css의 clamp들).
+   항목 수가 가변이라 ③으로 흡수할 수 없는 **데이터 목록**만 자기 구획에서 스크롤한다
+   (미기록 시간대·진행 중 태스크 — 카드 프레임 자체는 스크롤하지 않는다).
+   ========================================================================== */
+
+.dash-page {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  gap: clamp(8px, 1.4dvh, 16px);
+}
+
+/* 헤더 아래 여백은 그리드 gap이 담당한다 — PageHeader 기본 24px를 겹쳐 쓰지 않는다.
+   .page-header와 묶어 특이도를 올린다: 같은 특이도면 CSS 임포트 순서에 승패가 달려
+   컴포넌트 임포트 순서를 바꾸는 것만으로 여백이 되살아난다. */
+.page-header.dash-page__header {
+  margin-bottom: 0;
+  flex-shrink: 0;
+}
+
+.dash-grid {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  gap: clamp(8px, 1.4dvh, 16px);
+  /* 모바일: 1열 4행 균등 분배. minmax(0,1fr)이라야 내용이 행을 밀어 늘리지 못한다 */
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+}
+
+/* 데스크톱(≥1024): 12열 2행 — 기록률 5 / 분포 7 · 미기록 5 / 태스크 7 */
+@media (width >= 1024px) {
+  .dash-grid {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+  }
+  .dash-grid__rate,
+  .dash-grid__missed {
+    grid-column: span 5;
+  }
+  .dash-grid__donut,
+  .dash-grid__tasks {
+    grid-column: span 7;
+  }
+}
+
+/* 격자 칸이 준 높이를 넘기지 않게 — min-height:0이 없으면 자동 최소 크기가 행을 밀어낸다 */
+.dash-grid > * {
+  min-height: 0;
+  min-width: 0;
+}
