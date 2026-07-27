@@ -17,8 +17,8 @@
   --breakpoint-md: 768px;
   --breakpoint-lg: 1024px;
 
-  /* 폰트 */
-  --font-sans: var(--font-noto-sans-kr), "Apple SD Gothic Neo", "Segoe UI",
+  /* 폰트 — fontsource 가변 폰트(layout.tsx에서 import)의 패밀리명을 직접 쓴다 */
+  --font-sans: "Noto Sans KR Variable", "Apple SD Gothic Neo", "Segoe UI",
     ui-sans-serif, system-ui, sans-serif;
 
   /* --- M3 색상 역할 (seed: indigo #4A5AB9) --- */
