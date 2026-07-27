@@ -69,9 +69,31 @@
 
 /* ── 멤버 테이블 ───────────────────────────────────────────────────────── */
 
-/* 표만 스크롤을 소유한다 — 열이 많아 가로도 함께 흘리고, 헤더 행은 sticky로 남는다 */
+/* 총 팀원 수 — 표 상단 우측(직원 관리 카운트와 같은 시각 규약) */
+.team-table__meta {
+  flex-shrink: 0;
+  align-self: flex-end;
+  margin-bottom: 6px;
+  color: var(--color-on-surface-variant);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.team-table__meta strong {
+  color: var(--color-on-surface);
+  font-weight: 700;
+}
+
+.team-table__meta-sub {
+  font-size: 0.75rem;
+}
+
+/* 표만 스크롤을 소유한다 — 열이 많아 가로도 함께 흘리고, 헤더 행은 sticky로 남는다.
+   flex:0 1 auto — 팀원 수만큼 내용 높이로 차오르다 가용 영역을 넘으면(min-height:0)
+   그때부터 본문이 스크롤한다(직원 관리 패널과 같은 규약). 로딩·빈 상태는 이 패널 밖
+   분기라 별도 처리가 필요 없다. */
 .team-table__scroll {
-  flex: 1;
+  flex: 0 1 auto;
   min-height: 0;
   overflow: auto;
   border: 1px solid var(--color-outline-variant);

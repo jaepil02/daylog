@@ -183,6 +183,15 @@ export function TeamMemberTable({
 
   return (
     <>
+      {/* 총 팀원 수 — 직원 관리의 카운트와 같은 규약(role=status로 변화를 알린다) */}
+      <p className="team-table__meta" role="status">
+        총 <strong>{members.length}</strong>명
+        <span className="team-table__meta-sub">
+          {" "}
+          · 리더 {members.filter((m) => m.role === "LEADER").length} · 팀원{" "}
+          {members.filter((m) => m.role === "MEMBER").length}
+        </span>
+      </p>
       {/* 표 본문만 스크롤을 소유한다(UI/UX 원칙 2) — 헤더 행은 sticky로 남는다 */}
       <div className="team-table__scroll">
         <table className="team-table">
