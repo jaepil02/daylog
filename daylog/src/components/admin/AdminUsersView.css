@@ -27,12 +27,38 @@
   gap: 8px;
 }
 
+.admin-users__search-group {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 .admin-users__search {
   width: 280px;
   max-width: 100%;
 }
 
-/* ── 표 패널 — 남은 높이를 채우고 내부만 스크롤 ──────────────────────────── */
+/* 총 직원 수 — 검색 입력 좌측. 입력 박스 하단에 맞춰 정렬한다(search-group
+   flex-end). role="status"로 필터·검색에 따라 바뀌는 값을 스크린리더에 알린다. */
+.admin-users__count {
+  padding-bottom: 12px;
+  color: var(--color-on-surface-variant);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.admin-users__count strong {
+  color: var(--color-on-surface);
+  font-weight: 700;
+}
+
+/* ── 표 패널 — 직원 수만큼 내용 높이로 차오르다 가용 영역을 넘으면 내부 스크롤
+   ─────────────────────────────────────────────────────────────────────────
+   기본(로딩·에러·빈 상태)은 flex:1로 가용 영역을 채워 중앙 정렬을 유지하고,
+   표 본문이 실제로 렌더링될 때만 --fit이 flex:0 1 auto로 내용 높이를 따르다
+   .admin-users(가용 영역)를 넘으면 축소되며 .admin-users__scroll이 스크롤을
+   갖는다(min-height:0이 축소를 허용한다). 페이지 전체 스크롤은 생기지 않는다. */
 .admin-users__panel {
   flex: 1;
   min-height: 0;
@@ -42,6 +68,10 @@
   border-radius: var(--radius-m3-lg);
   background: var(--color-surface-container-lowest, var(--color-surface));
   overflow: hidden;
+}
+
+.admin-users__panel--fit {
+  flex: 0 1 auto;
 }
 
 .admin-users__scroll {
@@ -200,8 +230,14 @@
     align-items: stretch;
   }
 
-  .admin-users__search {
+  .admin-users__search-group {
     width: 100%;
+  }
+
+  .admin-users__search {
+    flex: 1;
+    width: auto;
+    min-width: 0;
   }
 
   .admin-users__table thead {

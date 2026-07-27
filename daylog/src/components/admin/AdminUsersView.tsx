@@ -27,6 +27,7 @@ import {
   type AdminUserStatus,
 } from "@/lib/data/admin";
 import { USER_ROLE_LABEL } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import {
   DeactivateDialog,
   HandoverDialog,
@@ -103,6 +104,14 @@ export function AdminUsersView() {
     });
   }, [users, filter, search]);
 
+  // 총 직원 수 — 로딩·에러 중에는 표시하지 않는다(§상태 처리).
+  const showCount = !isLoading && !isError && users !== null;
+  const isFiltered = filter !== "ALL" || search.trim().length > 0;
+  const totalCount = users?.length ?? 0;
+  // 표 본문이 실제로 렌더링되는 상태에서만 패널이 내용 높이만큼 차오르다 스크롤로
+  // 전환된다 — 로딩·에러·빈 상태는 기존처럼 가용 영역을 채워 중앙 정렬을 유지한다.
+  const showTable = !isLoading && !isError && filtered.length > 0;
+
   const menuItemsFor = (u: AdminUser): MenuItem[] => {
     const items: MenuItem[] = [];
     if (u.status === "INVITED") {
@@ -173,17 +182,33 @@ export function AdminUsersView() {
             </Chip>
           ))}
         </div>
-        <TextField
-          label="이름·이메일 검색"
-          leadingIcon="search"
-          placeholder="이름 또는 이메일"
-          value={search}
-          className="admin-users__search"
-          onChange={(e) => setSearch(e.target.value)}
-        />
+        <div className="admin-users__search-group">
+          {showCount && (
+            <span className="admin-users__count" role="status">
+              {isFiltered ? (
+                <>
+                  표시 <strong>{filtered.length}</strong>명 · 총{" "}
+                  <strong>{totalCount}</strong>명
+                </>
+              ) : (
+                <>
+                  총 <strong>{totalCount}</strong>명
+                </>
+              )}
+            </span>
+          )}
+          <TextField
+            label="이름·이메일 검색"
+            leadingIcon="search"
+            placeholder="이름 또는 이메일"
+            value={search}
+            className="admin-users__search"
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
       </div>
 
-      <div className="admin-users__panel">
+      <div className={cn("admin-users__panel", showTable && "admin-users__panel--fit")}>
         {isLoading ? (
           <div className="admin-users__skeleton" aria-hidden>
             {Array.from({ length: 6 }).map((_, i) => (
