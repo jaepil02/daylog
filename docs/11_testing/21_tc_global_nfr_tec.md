@@ -4,6 +4,7 @@
 > **작성일**: 2026-07-25
 > **개정일**: 2026-07-26 — 배분 분 폐기(동시 진행 전환)에 따라 REQ-GLB-06 절을 **동시 진행 시간 축 검증**으로, REQ-GLB-18 절을 **두 시간 축의 integer 검증**으로 재작성하고 member_task_entries 반환 컬럼을 engaged_minutes로 바꿨다(D-17)
 > **원천**: [../03_requirements/01_global_rules.md](../03_requirements/01_global_rules.md) · [../03_requirements/13_nonfunctional.md](../03_requirements/13_nonfunctional.md) · [../README.md](../README.md)(전역 불변식) · [../05_database/07_constraints_integrity.md](../05_database/07_constraints_integrity.md) · [../05_database/08_rls_policies.md](../05_database/08_rls_policies.md) · [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md) · [../05_database/10_migrations_seed.md](../05_database/10_migrations_seed.md) · [../10_security](../10_security/README.md) · [../04_architecture/08_deployment_topology.md](../04_architecture/08_deployment_topology.md) · [01_test_strategy.md](./01_test_strategy.md)
+> **개정일**: 2026-07-27 — stats_task_minutes 반환에 allocated_minutes(integer)가 더해져 TC-GLB-18-C1의 정수 축 열거에 넣는다(효율 산식 v5)
 
 기능ID가 없는 횡단 요구사항이므로 **H2가 REQ 단위**이고 TC ID는 기능번호 자리에 REQ 번호를 쓴다(예 TC-GLB-07-S1). 이 파일은 **DB·형상 계층 검증의 본진**이다 — 판정 대상이 화면이 아니라 카탈로그 조회 결과·정책 정의 문자열·권한 부여 상태·빌드 산출물·마이그레이션 실행 결과다. 여기서 통과하지 못하면 도메인 파일의 케이스가 전부 성립하지 않는다. 상위 게이트 **G-1**(스키마 계약 실증)과 **G-2**(기록 비확장 강제 지점 5개)의 형상 축이 이 파일에 있다.
 
@@ -225,7 +226,7 @@
 |-------|------|:---:|----------|------|---------|----------------|------|
 | TC-GLB-18-X1 | 엣지 | P0 | — | 기간값 컬럼 타입 확인 | — | estimated_minutes · base_work_minutes · break_minutes 등이 **integer 분** | REQ-GLB-18 |
 | TC-GLB-18-B1 | 경계 | P0 | 항목 6개 슬롯(상한) | 투입 분·점유 분의 값과 타입 확인 | 항목당 30 · 점유 30 | **둘 다 integer이며 numeric 예외가 없다** — 항목 수와 무관하게 30의 배수라 소수점이 생길 자리가 없다 | REQ-GLB-18·REQ-GLB-06 |
-| TC-GLB-18-C1 | 동시성·정합 | P0 | 임의 슬롯 | 집계 경로 전수의 시간값 반환 타입 확인 | — | stats_category_minutes의 total_minutes·occupied_minutes · stats_task_minutes의 total_minutes · member_task_entries의 engaged_minutes · week_grid entries의 engaged_minutes가 **전부 integer**다. numeric으로 선언된 것은 비율·계수뿐이며 — 동시 진행 밀도 · 효율 성분 · 생산성 가중치 · 효율 점수 — 이들은 기간값이 아니다 | REQ-GLB-18·REQ-GLB-06 |
+| TC-GLB-18-C1 | 동시성·정합 | P0 | 임의 슬롯 | 집계 경로 전수의 시간값 반환 타입 확인 | — | stats_category_minutes의 total_minutes·occupied_minutes · stats_task_minutes의 total_minutes·allocated_minutes · member_task_entries의 engaged_minutes · week_grid entries의 engaged_minutes가 **전부 integer**다. numeric으로 선언된 것은 비율·계수뿐이며 — 동시 진행 밀도 · 효율 성분 · 생산성 가중치 · 효율 점수 — 이들은 기간값이 아니다 | REQ-GLB-18·REQ-GLB-06 |
 
 ## REQ-GLB-19 판정 강제 위치  P0
 

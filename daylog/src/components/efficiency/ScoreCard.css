@@ -18,32 +18,42 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 2px;
 }
 
+/* 점수는 보조 표기다 — 등급 아래 한 줄로 작게 둔다 */
 .eff-score__value-row {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 4px;
 }
 
 .eff-score__value {
-  font-size: var(--text-display-sm);
-  line-height: var(--text-display-sm--line-height);
-  font-weight: 700;
-  color: var(--color-primary);
+  font-size: var(--text-title-md);
+  font-weight: 600;
+  color: var(--color-on-surface);
+  font-variant-numeric: tabular-nums;
 }
 
 .eff-score__max {
-  font-size: var(--text-title-sm);
+  font-size: var(--text-body-sm);
   color: var(--color-on-surface-variant);
 }
 
-/* 서버 등급 배지 — 문자와 점수를 함께 표기한다(색만으로 구분하지 않는다) */
+/* 서버 등급 — 이 카드의 주인공이다(미팅 요구 9). 색은 보조 축이며 문자·점수를 함께 표기한다 */
 .eff-score__grade {
-  font-size: var(--text-title-sm);
+  font-size: var(--text-display-lg);
+  line-height: 1.05;
   font-weight: 700;
-  padding: 4px 14px;
+  letter-spacing: 0.02em;
+}
+
+/* 등급 색은 grade.css가 유일 정의처다(eff-grade--*) — 여기서 다시 주지 않는다. */
+
+.eff-score__grade-none {
+  font-size: var(--text-title-md);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
 }
 
 .eff-score__insufficient {

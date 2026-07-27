@@ -319,7 +319,14 @@ export interface TaskMinutes {
   title: string;
   status: TaskStatus;
   estimatedMinutes: number | null;
+  /** 원시 투입 분 — 그 태스크가 놓인 슬롯 수 × 30. 표시 축(불변) */
   minutes: number;
+  /**
+   * 배분 투입 분 — Σ(30 × 그 항목의 생산성 가중치 ÷ 슬롯 내 가중치 합). 슬롯 합계는 항상 30이다.
+   * 효율 공수 2성분(공수 정확도·공수 소화율)이 쓰는 내부 축이며(산식 v5), 화면에서는 공수
+   * 정확도 드릴다운만 원시 투입과 나란히 표기한다 — 카테고리·태스크 통계의 시간 축은 minutes다.
+   */
+  allocatedMinutes: number;
 }
 
 // ── 팀·권한 ────────────────────────────────────────────────────────────────

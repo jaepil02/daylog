@@ -6,6 +6,7 @@
 > **개정일**: 2026-07-26 — 배분 분 폐기(동시 진행 전환). 태스크 실투입을 **투입 분 합**(놓인 슬롯 수 × 30)으로 고치고 투입 내역 두 표면의 allocated_minutes numeric을 **engaged_minutes integer**로 바꿨다(D-17)
 > **개정일**: 2026-07-26 — updateTask 컬럼 가드를 6컬럼으로 넓히고(+ start_date · due_date), createTask에 타인 배정 시 team_id 필수 조건을 반영했다. set_task_dates의 권한 판정처를 컬럼 가드 하나로 명확히 했다(D-18)
 > **원천**: [../02_features/06_board_tasks.md](../02_features/06_board_tasks.md)(F-BOARD-01~17 · F-TASK-01~09) · [../05_database/04_tasks.md](../05_database/04_tasks.md) · [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md)(move_task · set_task_dates · add_subtask · promote_issue_to_task · wbs_tree · stats_task_minutes) · [../../0724_meet.md](../../0724_meet.md)(4번 태스크 이력 · 12번 이슈 태스크 승격 · 13번 WBS) · .omc/handoffs/rbac_task_creation_change.md(태스크 생성 권한 축소 + 협업 표면 신설 계약 — 채번·수치 정본) · .omc/handoffs/metric_integrity_guard.md(가드 6컬럼·tasks_insert 4번째 조건 — 채번·수치 정본)
+> **개정일**: 2026-07-27 — stats_task_minutes 반환에 allocated_minutes를 더한다(효율 산식 v5). **보드 카드가 쓰는 값은 total_minutes 그대로**이며 배분 축은 효율 공수 2성분 전용이다
 
 업무 허브는 한 데이터 원천 위의 4탭(칸반·할일·간트·WBS)이다. 네 탭이 같은 tasks 테이블을 다른 축으로 그리므로 **조회 캐시를 공유**하고, 순서·기간·계층 변경은 이웃 행 계산이 필요해 RPC로 처리한다. /board/new 별도 생성 페이지를 두지 않고 생성 모달이 흡수한다(D-14).
 
@@ -99,7 +100,7 @@ stats_task_minutes(
   p_task_id uuid DEFAULT NULL,
   p_from    date DEFAULT NULL,
   p_to      date DEFAULT NULL
-) RETURNS TABLE (task_id uuid, title text, total_minutes integer)
+) RETURNS TABLE (task_id uuid, title text, total_minutes integer, allocated_minutes integer)
 ```
 
 | 항목 | 내용 |
@@ -107,12 +108,13 @@ stats_task_minutes(
 | 계층 | 원자·복합 연산(집계 함수 · security invoker · STABLE) |
 | 쿼리 키 | ['task-minutes', taskId, from, to] — 목록 모드는 taskId 자리에 null |
 | 모드 | p_task_id를 주면 단건, NULL이면 **전 태스크 목록**(0분 포함). 기간 인자는 선택 |
-| 반환 | 태스크별 **투입 분 합계**(integer 파생값 — 저장하지 않는다) = 그 태스크가 놓인 슬롯 수 × 30 |
+| 반환 | 태스크별 **투입 분 합계**(total_minutes = 그 태스크가 놓인 슬롯 수 × 30)와 **배분 투입 분 합계**(allocated_minutes). 둘 다 integer 파생값이며 저장하지 않는다 |
 | 권한 | **본인 고정** — invoker라 **호출자 본인의 기록에서만** 산출한다 |
 | 금지 | **타인 태스크 상세에서 호출하지 않는다** |
 
 - **목록 모드를 두는 이유**: 단건 함수만 있으면 카드 수만큼 왕복(N+1)해야 하고, 그 우회로 클라이언트 집계를 하게 되어 **카드 값과 상세 값이 어긋난다**.
-- **태스크 실투입은 투입 분 합이다** — 한 슬롯에 태스크 둘을 적으면 그 30분 동안 둘을 동시에 진행한 것이라 **각 태스크가 30분씩 받는다**. 그래서 태스크별 합계의 총합은 그 사람의 점유 분을 넘을 수 있고 그것이 정상이다. 이 값은 공수 정확도의 실투입과 같은 정의다([08_efficiency.md](./08_efficiency.md)).
+- **보드 카드가 쓰는 값은 total_minutes다** — 한 슬롯에 태스크 둘을 적으면 그 30분 동안 둘을 동시에 진행한 것이라 **각 태스크가 30분씩 받는다**. 그래서 태스크별 합계의 총합은 그 사람의 점유 분을 넘을 수 있고 그것이 정상이다.
+- **allocated_minutes는 효율 공수 2성분이 쓰는 축이며 카드에 쓰지 않는다**(v5) — 공수 정확도의 실투입은 total_minutes가 아니라 이 값이다([08_efficiency.md](./08_efficiency.md)). 두 값을 섞으면 카드의 투입 시간과 효율 드릴다운의 실투입이 뒤바뀌므로 표면마다 어느 축인지 못 박는다.
 - **타인 태스크에서 이 함수를 부르면 조용히 틀린 값이 나온다**: invoker라 호출자 본인의 기록만 집계되므로, 팀장이 팀원 태스크 상세에서 호출하면 **팀장 자신이 그 태스크에 적은 분**(보통 0)이 그 태스크의 총 투입 시간처럼 표시된다. 오류가 나지 않아 화면이 그것을 정상값으로 그린다 — 그래서 호출자별로 표면을 갈라 둔다(#3b · #3c).
 
 ### 3b·3c. 태스크 상세 투입 내역 — 반환 타입이 다른 두 표면 (F-TASK-02)

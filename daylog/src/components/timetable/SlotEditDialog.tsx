@@ -9,7 +9,10 @@
 //  - 항목이 2개 이상이면 상단에 압축 행 목록(카테고리 점·태스크·메모 미리보기)이 서고,
 //    아래 편집기는 **활성 항목 하나만** 편집한다 — 폼을 N벌 쌓지 않아 팝업 높이가 유계다.
 //  - 항목 추가·삭제·전환·새 태스크 생성 모두 같은 레이어의 제자리 전환이다(팝업 내 팝업 금지).
-//  - 항목 수 상한은 app_settings.max_entries_per_slot(DB 트리거가 최종 강제)를 따른다.
+//  - **항목 수 상한을 두지 않는다**(효율 산식 v5 · 2026-07-27). 상한의 존재 이유는 한 슬롯의
+//    30분이 항목 수만큼 팽창하는 것을 막는 데 있었는데, v5가 슬롯 30분을 생산성 가중치에
+//    비례 배분하면서 항목을 늘려도 공수 성분이 커지지 않는다 — 막을 근거가 사라졌다.
+//    DB의 work_log_entries_limit_guard도 상한 검사를 버리고 건너뜀 슬롯 가드만 남긴다.
 
 import { useMemo, useState } from "react";
 import type { Category, Task, WorkLog, WorkLogEntry } from "@/lib/types";
@@ -22,7 +25,6 @@ import {
 } from "@/lib/data/mutations/worklog";
 import { createTask } from "@/lib/data/mutations/tasks";
 import { useProfile } from "@/lib/data/queries";
-import { useAppSettings } from "@/lib/data/work-schedules";
 import { useTaskCreateTeams } from "@/components/board/useTaskCreateTeams";
 import { formatMinutes, slotEndHm, slotIso } from "@/lib/time";
 import { cn } from "@/lib/utils";
@@ -37,8 +39,6 @@ import { useToast } from "@/components/ui/Toast";
 import "./SlotEditDialog.css";
 
 const MEMO_MAX = 500;
-/** DB 기본값과 동일한 폴백 — 정본은 app_settings.max_entries_per_slot(트리거 강제)다 */
-const FALLBACK_MAX_ENTRIES = 6;
 
 /** 편집 중 항목 초안 — 빈 문자열이 "미선택"이다(저장 시 검증·null 변환) */
 interface EntryDraft {
@@ -82,7 +82,6 @@ export function SlotEditDialog({
 }: SlotEditDialogProps) {
   const toast = useToast();
   const myId = useProfile()?.id ?? null;
-  const maxEntries = useAppSettings()?.maxEntriesPerSlot ?? FALLBACK_MAX_ENTRIES;
 
   // 보관된 카테고리를 가리키던 항목은 카테고리 미선택으로 떨어뜨린다(재선택 유도)
   const toDraft = (e: WorkLogEntry): EntryDraft => ({
@@ -119,7 +118,6 @@ export function SlotEditDialog({
   };
 
   const addEntry = () => {
-    if (drafts.length >= maxEntries) return;
     setDrafts((prev) => [...prev, EMPTY_DRAFT]);
     setActiveIdx(drafts.length);
     setError(null);
@@ -443,23 +441,16 @@ export function SlotEditDialog({
             ))}
         </div>
 
-        {/* ── 동시 진행 항목 추가 (F-LOG-04 — 미팅 요구 1) ── */}
+        {/* ── 동시 진행 항목 추가 (미팅 요구 1) — 개수 상한 없음(효율 산식 v5) ── */}
         <button
           type="button"
           className="slot-edit__add-entry"
-          disabled={drafts.length >= maxEntries}
-          title={
-            drafts.length >= maxEntries
-              ? `한 슬롯에 최대 ${maxEntries}개까지 기록할 수 있습니다`
-              : "같은 30분에 동시에 진행한 업무를 항목으로 추가합니다"
-          }
+          title="같은 30분에 동시에 진행한 업무를 항목으로 추가합니다"
           onClick={addEntry}
         >
           <Icon name="playlist_add" size={16} />
           동시 진행 항목 추가
-          <span className="slot-edit__add-entry-count">
-            {drafts.length}/{maxEntries}
-          </span>
+          <span className="slot-edit__add-entry-count">{drafts.length}개</span>
         </button>
 
         <div className="slot-edit__actions">

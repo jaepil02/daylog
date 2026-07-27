@@ -1,6 +1,6 @@
 # 09_functions_triggers — 함수·트리거
 
-> **대상**: DayLog — 효율 산식 v4(정본) · 집계 함수 6종 · 팀 집계 definer 4종 · private 헬퍼 5종 + 산출 코어 1종 · 트리거 함수 12종 · 앱 RPC 14종
+> **대상**: DayLog — 효율 산식 v5(정본) · 집계 함수 6종 · 팀 집계 definer 4종 · private 헬퍼 5종 + 산출 코어 1종 · 트리거 함수 12종 · 앱 RPC 14종
 > **작성일**: 2026-07-25
 > **개정일**: 2026-07-26 — create_timesheet 처리 순서에 ③′(leave_dates·holiday_dates 2키 추가)와 위임하지 않는 근거를 명문화(F-TEAM-17 이행 방식)
 > **원천**: .omc/handoffs/design_contract.md(8절 효율 산식 · 9절 함수·트리거·RPC 목록 · D-04 팀장 열람 범위 · D-12 열람 감사) · [../../.omc/handoffs/rbac_task_creation_change.md](../../.omc/handoffs/rbac_task_creation_change.md)(7절 트리거 변경) · [../../reference/db_migration/0300_functions.sql](../../reference/db_migration/0300_functions.sql) · [../../reference/db_migration/0750_efficiency_v2.sql](../../reference/db_migration/0750_efficiency_v2.sql) · [../../reference/db_migration/0950_efficiency_v21.sql](../../reference/db_migration/0950_efficiency_v21.sql) · [../../reference/db_migration/0740_triggers_team.sql](../../reference/db_migration/0740_triggers_team.sql)
@@ -8,6 +8,7 @@
 > **개정일**: 2026-07-26 — tasks_column_guard의 잠금 컬럼을 4 → **6**(+ start_date · due_date)으로 넓히고 set_task_dates가 가드를 그대로 통과함을 명시(D-18). **트리거 함수 12종 · security definer 16종 · 앱 RPC 14종은 전부 그대로다** — 기존 가드 본문의 컬럼 목록만 넓힌다
 > **개정일**: 2026-07-26 — 효율 산식 v3 → **v4**. 배분 분 폐기(동시 진행 전환)에 따라 focus_rate를 슬롯 균등 평균으로, 실투입을 투입 분 합으로 바꾸고 **공수 소화율(throughput_rate)을 6번째 성분으로 신설**해 가중을 15/15/22/18/18/12로 재배분했다. **함수 종수·security 속성은 전부 그대로다**(D-17)
 > **개정일**: 2026-07-26 — **실행 의미론 충돌 2건 해소**(D-19). ① public.calc_efficiency를 invoker → **definer**로 바꾼다 — invoker 본문은 호출자 권한으로 실행되므로 execute가 revoke된 코어를 부를 수 없어 호출이 42501로 실패했다. security definer 전수가 16 → **17종**이 된다. ② PROMOTED_FROM_ISSUE 기록 주체를 promote_issue_to_task RPC → **task_activity_log 트리거**로 옮긴다 — RPC가 invoker라 세션 INSERT 정책이 없는 task_activities에 직접 쓸 수 없었다. **트리거 함수 12종 · 앱 RPC 14종 · 정책 62개는 그대로다**
+> **개정일**: 2026-07-27 — 효율 산식 v4 → **v5**(가중 배분 전환). ① calc_efficiency_core의 공수 2성분이 태스크 투입을 세는 축을 항목당 상수 30에서 **배분 투입 분**(슬롯 30분 × 생산성 가중치 ÷ 슬롯 내 가중치 합)으로 바꾼다. ② stats_task_minutes 반환에 allocated_minutes를 더해 3 → **4컬럼**이 된다. ③ work_log_entries_limit_guard에서 슬롯 항목 수 상한 검사를 빼고 건너뜀 가드만 남긴다. **함수 종수·security 속성·성분 6축·가중치·분모 window·게이트·등급 컷오프는 전부 그대로다**
 
 **집계는 DB에서 수행한다.** 효율 6축 산식의 유일한 정의처는 **private.calc_efficiency_core**(security definer)이며, 본인 조회는 definer 래퍼 public.calc_efficiency가, 타인 조회는 팀 집계 definer 함수 2종이 코어를 호출한다. 여기에 역할 판정을 위한 private 헬퍼, 상태 자동화·컬럼 가드 트리거, 원자 연산 RPC가 더해진다.
 
@@ -52,9 +53,9 @@
 
 ---
 
-## 효율 산식 v4 — private.calc_efficiency_core (정본) + 래퍼
+## 효율 산식 v5 — private.calc_efficiency_core (정본) + 래퍼
 
-효율 점수를 일자별로 산출한다. **성과 중심 6축**이며, 기록률에 낮은 배점을 주고 표본 부족 게이트로 쓰는 것이 이 산식의 성격을 규정한다. v4에서 **공수 소화율**이 6번째 성분으로 들어와 동시 진행의 성과가 점수에 반영된다(D-17).
+효율 점수를 일자별로 산출한다. **성과 중심 6축**이며, 기록률에 낮은 배점을 주고 표본 부족 게이트로 쓰는 것이 이 산식의 성격을 규정한다. v4에서 **공수 소화율**이 6번째 성분으로 들어와 동시 진행의 성과가 점수에 반영된다(D-17). v5는 성분·가중치를 건드리지 않고 **공수 2성분이 태스크 투입을 세는 축만** 바꾼다 — 항목당 상수 30에서 **배분 투입 분**(슬롯 30분의 생산성 가중치 비례 배분)으로 옮기고, 그 대가로 슬롯 항목 수 상한을 폐지한다.
 
 **산식의 정의처는 하나다.** private.calc_efficiency_core가 6축 산식의 유일한 구현이고, 그것을 부르는 경로가 셋이다.
 
@@ -108,6 +109,10 @@ AS $$
   --           (동시 진행 — 슬롯의 항목 수로 나누지 않는다)
   --           점유 분 = count(distinct work_log_id) * 30
   --           밀도    = count(*) / nullif(count(distinct work_log_id), 0)
+  -- 6-b) alloc — **배분 투입 분**(v5 · 공수 2성분 전용 축). 대상자 전 항목에 대해
+  --           30 * (그 항목의 productivity_weight / 슬롯 내 가중치 합) — 슬롯 합은 항상 30.
+  --           가중치 합이 0인 퇴화 슬롯은 30 / 항목 수로 균등 분할한다.
+  --           기간으로 자르지 않는다(자르는 쪽은 공수 소화율의 소비 시점이다).
   -- 7) 성분 6종 산출(아래 표) · NULL 성분은 가용 가중치로 재정규화
   -- 8) score = round(100 * Σ(가중×성분) / Σ(가용 가중), 1)
   --    logged_slots < 4 이면 score NULL · grade NULL
@@ -148,9 +153,21 @@ $$;
 | 업무 집중 비중 | focus_rate | **15** | Σ_슬롯(그 슬롯 항목들의 productivity_weight 평균) ÷ logged_slots — **슬롯 균등 평균** |
 | 계획 이행률 | plan_rate | **22** | 기간 내 DONE ÷ (기간 내 DONE + 기간 내 마감 도래 미완료). 모집단 0 → NULL |
 | 납기 준수율 | due_rate | **18** | due_date 있는 기간 내 DONE 중 완료일 ≤ due_date 비율. 모집단 0 → NULL |
-| 공수 정확도 | estimate_rate | **18** | 아래 산출. 모집단 0 → NULL |
-| 공수 소화율 | throughput_rate | **12** | 아래 산출. 모집단 0 → NULL |
+| 공수 정확도 | estimate_rate | **18** | 아래 산출(배분 축). 모집단 0 → NULL |
+| 공수 소화율 | throughput_rate | **12** | 아래 산출(배분 축). 모집단 0 → NULL |
 | **합계** | score | **100** | score = 100 × Σ(가중 × 성분) ÷ Σ(가용 가중) |
+
+**배분 투입 분(v5)** — 공수 2성분만 쓰는 내부 축이며 표시 축이 아니다.
+
+```
+항목의 배분 투입 분 = 30 × (그 항목의 productivity_weight ÷ 그 슬롯 항목 가중치 합)
+슬롯의 배분 합      = 항상 30                -- 가중치가 같으면 균등 분할
+가중치 합이 0이면   = 30 ÷ 그 슬롯 항목 수    -- 0 나눗셈 방어(퇴화 처리)
+```
+
+- **왜 도입하는가**: 상수 30 축에서는 한 슬롯에 태스크를 여러 개 등록하는 것만으로 공수 소화율의 분자가 등록 수에 비례해 팽창한다. 슬롯 항목 수 상한이 그 팽창 폭을 묶고 있었으므로 **상한 폐지와 배분 도입은 한 몸이다** — 상한만 없애면 산식이 뚫리고, 배분만 넣으면 상한이 무의미해진다.
+- **왜 productivity_weight인가**: 비중이 사용자가 만들 수 있는 값이면 배분 자체가 조작 표면이 된다. productivity_weight는 admin만 편집하므로(02_categories.md) 계수가 정책값으로 고정되고, 규약도 한 줄로 설명된다.
+- **표시 축은 바뀌지 않는다**: 투입 분 소비처 넷과 점유 분·동시 진행 밀도는 그대로다([03_work_logs.md](./03_work_logs.md)). 배분 축이 반환면에 나오는 자리는 stats_task_minutes의 allocated_minutes 하나이며, 그것도 원시 투입 total_minutes와 나란히 실린다.
 
 - **기록률에 15점만 주는 이유**: 기록률에 높은 배점을 주면 "기록 성실도 = 인사고과"가 되어 등급이 왜곡된다. 기록률은 **신뢰 전제**이므로 배점을 낮추고 표본 부족 게이트(< 4슬롯 → NULL)로 쓴다.
 - **업무 집중 비중은 슬롯 균등 평균이다**: 슬롯마다 그 안 항목들의 productivity_weight 평균을 구하고, 그 값들을 **슬롯 단위로 다시 평균**한다. 시간 가중이 아니므로 **투입 분 소비처 넷에 들어가지 않는다**([03_work_logs.md](./03_work_logs.md)). 항목별 투입 분(상수 30)으로 시간 가중 평균을 내면 30이 약분되어 **항목 수 가중**이 되고, 항목을 많이 적은 슬롯이 성분을 지배해 자기 채점 여지가 생긴다 — 슬롯 균등이라야 "어떤 분류의 일을 했는가"만 남는다. productivity_weight는 admin만 편집하므로 계수 자체도 조작할 수 없다([02_categories.md](./02_categories.md)).
@@ -162,33 +179,38 @@ $$;
 **공수 정확도 산출**
 
 ```
-모집단      = 기간 내 DONE 중 estimated_minutes IS NOT NULL AND 실투입 > 0
-실투입      = 그 태스크에 연결된 work_log_entries의 투입 분 합 = 연결된 슬롯 수 × 30
+모집단      = 기간 내 DONE 중 estimated_minutes IS NOT NULL AND 배분 실투입 > 0
+배분 실투입 = 그 태스크에 연결된 work_log_entries의 **배분 투입 분 합**
               (조회 기간으로 자르지 않는다)
-준수율 r    = estimated_minutes ÷ 실투입        -- r > 1 조기 완료 · r < 1 초과
+준수율 r    = estimated_minutes ÷ 배분 실투입   -- r > 1 조기 완료 · r < 1 초과
 난이도 상한 = 1 + 0.1 × difficulty              -- 난이도 1 → 1.1 … 5 → 1.5
 task_score  = clamp(r, 0, 난이도 상한)
 공수 정확도 = min(1.0, Σ(task_score × difficulty) ÷ Σ(difficulty))
 ```
 
-- **실투입이 투입 분 합으로 바뀌면서 r이 정직해진다**(v4): v3의 배분 분은 병행한 태스크의 실투입을 항목 수만큼 나눠 계상했다 — 한 슬롯에 태스크 둘을 적으면 각각 15분만 받아 **r이 2배로 부풀고 동시 진행이 "조기 완료"로 위장**됐다. 투입 분은 그 태스크가 놓인 슬롯의 30분을 온전히 주므로 순차 진행과 동시 진행이 같은 태스크에 대해 같은 r을 낸다. 동시 진행의 이득은 이 성분이 아니라 **공수 소화율과 계획 이행률**에서 나타나야 한다.
-- **실투입을 조회 기간으로 자르지 않는다**: 기간을 걸치며 진행된 태스크의 투입이 잘리면 r이 부풀어 공수 정확도가 과대평가된다. 조인이 task_id로 좁혀져 부분 인덱스를 타므로 전 기간이어도 전량 스캔은 아니다.
+- **분모를 배분 축으로 옮긴 이유**(v5): 상수 30 축은 한 슬롯의 30분을 병행 태스크 각각에 온전히 주므로 슬롯 하나가 만들어 내는 총 실투입이 항목 수에 비례해 늘어난다. 상한이 없어진 뒤에는 그것이 실투입 팽창 경로가 되고, 팽창한 실투입은 r을 낮춰 성분을 깎는다 — 정직하게 병행 기록을 남긴 사람이 손해를 본다. 배분 축은 슬롯이 만들어 내는 총량을 30분으로 묶어 그 왜곡을 없앤다.
+- **반대 방향의 조작은 상한 두 겹이 막는다**: 항목을 잘게 늘려 배분 실투입을 줄이면 r이 커지지만, task_score가 난이도 상한(최대 1.5)에서 잘리고 성분 전체가 다시 min(1.0)에서 잘린다. 항목을 늘려 성분을 1.0 위로 올릴 방법은 없다.
+- **v3·v4와의 관계**: v3의 배분 분은 슬롯 30분을 **항목 수로 균등 분할**했고, v4는 배분을 폐기해 상수 30을 주었으며, v5는 다시 배분하되 **가중치 비례**로 나눈다. v3이 폐기된 이유는 균등 분할이 병행 태스크의 실투입을 기계적으로 반토막 내 r을 부풀린 것이었는데, v5는 그 값을 산식의 조작 방어에 쓰면서 상한 두 겹으로 상승을 묶어 같은 함정에 빠지지 않는다.
+- **배분 실투입을 조회 기간으로 자르지 않는다**: 기간을 걸치며 진행된 태스크의 투입이 잘리면 r이 부풀어 공수 정확도가 과대평가된다. 조인이 task_id로 좁혀져 부분 인덱스를 타므로 전 기간이어도 전량 스캔은 아니다.
 - **상한(min 1.0)은 가중 평균 산출 후에 적용된다**: 개별 태스크의 cap 초과분은 task_score 단계에서 이미 잘리고, 남은 초과 여지는 **다른 태스크의 미달을 상쇄하는 데** 쓰인다. 즉 "어려운 태스크 조기완료"의 보상은 미달분을 메우는 범위까지만 실효이며, 전 태스크가 이미 준수 상태면 추가 보상이 점수에 나타나지 않는다.
 - **하한 클램프는 형식적이다**: r은 양수 실수라 0 미만이 나올 수 없다. clamp의 하한 0은 방어값이다.
 
-**공수 소화율 산출** (v4 신설 · D-17)
+**공수 소화율 산출** (v4 신설 · D-17 / v5에서 배분 축으로 전환)
 
 ```
 모집단      = 기간 내 DONE 중 estimated_minutes IS NOT NULL
-소화 공수   = Σ_task min(그 태스크의 **기간 내** 투입 분, estimated_minutes)
+기간 내 투입 = 그 태스크의 기간 내·skipped 제외 **배분 투입 분 합**
+소화 공수   = Σ_task min(그 태스크의 기간 내 투입, estimated_minutes)
 공수 소화율 = min(1.0, 소화 공수 ÷ 점유 분)     -- 점유 분 = logged_slots × 30
 ```
 
-- **동시 진행의 성과를 재는 축이다**: 같은 점유 시간에 더 많은 예정 공수를 소화하면 값이 오른다. 8시간(16슬롯) 중 8슬롯에서 태스크 둘을 병행해 완료하고 남은 8슬롯으로 하나를 더 완료하면 소화 공수가 점유 분을 넘어 1.0에 닿는다 — 순차로 같은 시간에 둘만 완료하면 그만큼 낮다.
-- **분자를 기간 안으로 한정한다 — 공수 정확도와 정반대다**: 공수 정확도는 견적 대비 실제를 재므로 태스크의 전 기간 투입을 봐야 하고, 공수 소화율은 **그 기간에 얼마나 소화했는가**를 재므로 기간 내 투입만 센다. 제한 시간 전액을 완료 시점 기간에 몰아주면 어제 대부분 진행한 태스크를 오늘 완료했다는 이유로 오늘 점수가 만점이 된다.
+- **동시 진행의 성과를 재는 축이다**: 같은 점유 시간에 더 많은 예정 공수를 소화하면 값이 오른다. 다만 v5에서는 한 슬롯이 낼 수 있는 소화 공수가 배분 합 30분으로 묶이므로, 성분이 오르는 것은 여러 계획 공수를 실제로 같은 점유 시간에 진척시킨 경우이며 **등록 수를 늘리는 것만으로는 오르지 않는다**.
+- **v4에서 이 성분이 뚫려 있었다**: 상수 30 축에서 소화 공수 Σ min(기간 내 투입, 제한 시간)이 등록 수에 비례해 팽창했다. 실측(0432 적용 전)에서 기록된 10개 슬롯에 완료 태스크 둘을 덧등록하자 이 성분이 0.0000에서 0.4186으로 올랐고 총점이 51.0(D)에서 63.0(C)으로 뛰었다. 같은 데이터에 배분 축을 적용하면 0.1319로 떨어진다.
+- **분자를 기간 안으로 한정한다 — 공수 정확도와 정반대다**: 두 성분 다 배분 축을 쓰지만 기간 취급이 반대다. 공수 정확도는 견적 대비 실제를 재므로 태스크의 전 기간 투입을 봐야 하고, 공수 소화율은 **그 기간에 얼마나 소화했는가**를 재므로 기간 내 투입만 센다. 제한 시간 전액을 완료 시점 기간에 몰아주면 어제 대부분 진행한 태스크를 오늘 완료했다는 이유로 오늘 점수가 만점이 된다.
 - **min(투입 분, 제한 시간)이 조작 상한이다**: 태스크 하나가 낼 수 있는 공수는 estimated_minutes를 넘지 못한다. 이 값은 **팀 태스크에서 팀장·관리자만 편집**하므로 본인이 분자를 만들어낼 수 없다 — productivity_weight를 admin 전용으로 둔 것과 같은 방어다([04_tasks.md](./04_tasks.md)).
 - **동시 진행 밀도를 성분으로 쓰지 않는 이유가 여기 있다**: 밀도는 사용자가 입력하는 항목 수가 곧 분자라 항목을 많이 적는 것 자체가 가점이 된다. 소화율은 **완료라는 결과**와 **팀장이 부여한 제한 시간**을 통과해야 오르므로 같은 의도를 조작 불가능한 형태로 잰다.
 - **분모는 전체 점유 분이다**: 태스크에 연결되지 않은 기록(회의·문서 등)도 분모에 들어간다. 근무 시간 전체를 어떻게 썼는지를 묻는 성분이라 분모를 태스크 작업 슬롯으로 좁히지 않는다.
+- **분자와 분모의 슬롯 집합이 완전히 같지는 않다**: 분자는 기간 내 건너뜀 아닌 슬롯 전부를 세지만 분모(logged_slots)는 **근무 window와 맞물린 슬롯만** 센다. 근무 시간 밖에 남긴 기록은 분자에만 들어가므로 비율이 1을 넘을 수 있고, 그때는 min(1.0)이 잘라 낸다. v4부터 있던 성질이며 배분 전환이 바꾸지 않는다 — 분모를 넓히면 근무 외 기록이 기록 충실도 분모까지 흔들어 분모 window 단일 정본이 깨진다.
 - **상한 1.0은 곧 목표 배수 1.0이다** — 점유 시간만큼의 예정 공수를 소화하면 만점이다. 배수를 조정할 필요가 생기면 등급 컷오프처럼 app_settings 정책값으로 옮긴다(현재는 상수라 산식에 나타나지 않는다).
 - **모집단이 0이면 NULL**이라 태스크를 쓰지 않는 사용자는 재정규화로 빠진다.
 
@@ -227,13 +249,14 @@ task_score  = clamp(r, 0, 난이도 상한)
 | 함수 | 반환 | 역할 |
 |------|------|------|
 | **stats_category_minutes(p_from date, p_to date)** | TABLE (category_id uuid, category_name text, color text, total_minutes integer, occupied_minutes integer) | 기간 내 카테고리별 **투입 분 합계**와 **점유 분**(전 카테고리 공통 단일값 — 도넛 라벨의 "총 N시간(점유 M시간)" 표기용). categories를 조인해 이름·색까지 반환하므로 클라이언트가 추가 조회 없이 차트를 그린다. 근무 외 슬롯도 포함한다(분모 한정은 기록률·효율에만 적용) |
-| **stats_task_minutes(p_task_id uuid DEFAULT NULL, p_from date DEFAULT NULL, p_to date DEFAULT NULL)** | TABLE (task_id uuid, title text, total_minutes integer) | 태스크별 **투입 분 합계** = 그 태스크가 놓인 슬롯 수 × 30. p_task_id를 주면 단건, NULL이면 전 태스크 목록(0분 포함). 기간 인자는 선택 |
+| **stats_task_minutes(p_task_id uuid DEFAULT NULL, p_from date DEFAULT NULL, p_to date DEFAULT NULL)** | TABLE (task_id uuid, title text, total_minutes integer, **allocated_minutes integer**) | 태스크별 **투입 분 합계** = 그 태스크가 놓인 슬롯 수 × 30, 그리고 **배분 투입 분 합계**(효율 공수 2성분이 쓰는 축). p_task_id를 주면 단건, NULL이면 전 태스크 목록. 기간 인자는 선택 |
 | **week_grid(p_from date, p_to date)** | TABLE (day date, slot_min integer, logged_at timestamptz, skipped boolean, entry_count integer, entries jsonb) | 주간 히트맵·주간 타임테이블의 **단일 조회**. 슬롯별로 항목 요약을 jsonb 배열로 접어 반환한다 |
 | **dashboard_today()** | TABLE (logged_slots integer, total_slots integer, log_rate numeric, entry_count integer, occupied_minutes integer, concurrency numeric, top_category_id uuid, open_task_count integer, overdue_task_count integer, next_due_date date) | 대시보드 한 화면이 요구하는 값 전부를 1회 왕복으로 반환한다. **점유 분과 동시 진행 밀도를 함께 반환**해 클라이언트가 entry_count ÷ logged_slots를 직접 나누지 않게 한다(집계는 DB에서) |
 | **wbs_tree(p_root_id uuid DEFAULT NULL)** | TABLE (id uuid, parent_id uuid, depth integer, wbs_code text, sort_path numeric[], title text, status task_status, user_id uuid) | WBS 계층 코드(1.2.3)를 **재귀 CTE로 계산**해 반환한다 |
 
 - **세 함수 모두 STABLE로 선언한다** — 읽기 전용 집계라 같은 스냅샷 안의 재호출에서 플랜 캐시를 허용한다. 선언을 생략하면 VOLATILE이 되어 최적화가 막힌다.
 - **투입 분을 반환값에 쓰고 점유 분을 함께 실어 보낸다**: 항목별 투입 분은 상수 30이므로 카테고리별·태스크별 합계는 **그 카테고리·태스크가 놓인 슬롯 수 × 30**이다. 동시 진행 때문에 이 합계들의 총합은 점유 분을 넘을 수 있고 그것이 정상이다 — 그래서 stats_category_minutes가 점유 분을 함께 반환해 화면이 두 값을 나란히 표시할 수 있게 한다. **투입 분 합계를 근로 시간으로 읽는 표면을 만들지 않는다**([03_work_logs.md](./03_work_logs.md)).
+- **stats_task_minutes가 두 시간 축을 함께 반환하는 이유**(v5): 공수 정확도 드릴다운(F-EFF-09)은 이 함수와 tasks를 합쳐 서버 성분의 **근거 표**를 만든다. 서버가 배분 축으로 성분을 내는데 함수가 원시 투입만 주면 표의 task_score가 서버 값과 재구성되지 않아 표가 근거 구실을 못 한다. 그렇다고 원시 투입을 배분 값으로 갈아 끼우면 태스크별 투입 시간 표(F-EFF-08)와 값이 갈리므로, **두 축을 나란히 반환하고 화면이 어느 쪽이 점수 축인지 밝힌다**.
 - **stats_task_minutes를 단건 전용으로 두지 않는 이유**: 화면이 요구하는 것은 "카드 목록의 투입 시간"과 "태스크별 투입 시간 목록"이다. 단건 함수만 두면 태스크 수만큼 RPC를 왕복(N+1)해야 하고, 그 우회로 클라이언트 집계를 하게 되어 카드 값과 상세 값이 어긋난다.
 - **week_grid가 N+1 금지의 근거다**: 슬롯 원장과 항목이 두 테이블로 나뉘면서, 클라이언트가 슬롯 목록을 받고 항목을 다시 조회하면 **N+1이 슬롯 수만큼** 발생한다(주 5일 × 16슬롯 = 80회). 함수가 슬롯 축과 항목 배열을 한 번에 접어 반환하고, entries jsonb에는 항목 id·category_id·category_name·color·task_id·task_title·**engaged_minutes**(상수 30)를 담는다. 주간 화면이 메모를 표시하지 않으므로 **memo는 entries에 넣지 않는다** — 일간 상세만 원본 행을 조회한다.
 - **dashboard_today가 한 함수인 이유**: 대시보드는 기록률 카드·근무시간 카드·태스크 카드를 함께 그린다. 카드별로 조회하면 3~4회 왕복이 생기고 각 카드가 서로 다른 시점의 데이터를 보일 수 있다.
@@ -388,7 +411,7 @@ GRANT EXECUTE ON FUNCTION private.<fn>(...) TO authenticated;
 | 트리거 | 시점·대상 | 판정 | 위반 시 |
 |--------|----------|------|---------|
 | **auto_start_task** | AFTER INSERT OR UPDATE OF task_id ON work_log_entries | task_id가 새로 연결되면 대상 태스크가 BACKLOG·TODO일 때 IN_PROGRESS로 전이 + IN_PROGRESS 컬럼 맨 뒤 sort_key(max + 1000) 부여 | — (자동화) |
-| **work_log_entries_limit_guard** | BEFORE INSERT ON work_log_entries | ① 그 슬롯의 기존 항목 수 + 1 > app_settings.max_entries_per_slot이면 거부 ② 대상 슬롯이 skipped = true면 거부 | log.entry_limit_exceeded 422 · log.entry_on_skipped_slot 409 |
+| **work_log_entries_limit_guard** | BEFORE INSERT ON work_log_entries | 대상 슬롯이 skipped = true면 거부한다. **슬롯 항목 수 상한은 검사하지 않는다**(v5 폐지 — 아래) | log.entry_on_skipped_slot 409 |
 | **tasks_column_guard** | BEFORE INSERT OR UPDATE ON tasks | UPDATE에서 **리더 전용 6컬럼**(difficulty · estimated_minutes · user_id · team_id · **start_date · due_date**) 변경 권한 + **INSERT에서는 담당자의 그 팀 소속 검증 하나** | team.field_locked 403 · team.not_member 403 |
 | **tasks_hierarchy_guard** (definer) | BEFORE INSERT OR UPDATE OF parent_id ON tasks | 자기참조 · 순환(재귀 CTE) · 깊이 3단계 상한 | board.invalid_hierarchy 422 |
 | **task_issues_guard** | BEFORE UPDATE ON task_issues | 허용 변경 컬럼 **넷**(status · resolved_at · promoted_task_id · **resolution**) · content 불변 · **resolution은 NULL → 값 1회만 허용** · resolved_by를 auth.uid()로 강제 · **RESOLVED → OPEN 재오픈 거부** | task.issue_content_immutable 403 · **task.issue_resolution_immutable 403** |
@@ -417,7 +440,8 @@ GRANT EXECUTE ON FUNCTION private.<fn>(...) TO authenticated;
   - 전이 방향도 함께 본다 — **비NULL → NULL만** 통과시킨다. NULL → 비NULL(귀속 날조)이나 다른 사용자로의 교체는 depth와 무관하게 거부한다.
   - **이 예외가 필요한 컬럼은 스키마 전체에서 이것 하나뿐이다**: SET NULL 대상이면서 동시에 BEFORE UPDATE 가드가 그 컬럼을 잠그는 조합이 timesheets.created_by에만 있다. tasks.created_by · categories.created_by · task_activities.actor_id · **task_comments.author_id · task_attachments.uploader_id**는 잠그는 가드가 없어 RI 액션이 그대로 통과한다.
 - **auto_start_task가 AFTER인 이유**: work_log_entries 행이 확정된 뒤 tasks를 갱신해야 복합 FK 검사와 순서가 어긋나지 않는다.
-- **work_log_entries_limit_guard가 invoker인 이유**: 읽는 것이 app_settings(전원 읽기)와 대상 슬롯의 work_logs(본인 소유 — 복합 FK가 이미 소유자 일치를 강제하므로 항상 가시)뿐이라 RLS에 가려질 행이 없다.
+- **work_log_entries_limit_guard가 invoker인 이유**: 읽는 것이 대상 슬롯의 work_logs(본인 소유 — 복합 FK가 이미 소유자 일치를 강제하므로 항상 가시)뿐이라 RLS에 가려질 행이 없다.
+- **상한 검사를 뺀 이유**(v5): 상한의 실질 효용은 한 슬롯의 30분이 항목 수만큼 팽창하는 것을 막는 데 있었는데, 효율 산식이 배분 규약으로 그 팽창을 없앴다. 개수를 막을 산식상 근거가 사라졌고 동시 진행 업무가 여섯을 넘는 슬롯이 현실에 존재하므로 상한을 두지 않는다. **app_settings.max_entries_per_slot 컬럼과 CHECK(1~10)는 하위 호환으로 남되 강제되지 않으며**, 에러 코드 log.entry_limit_exceeded도 사전에서 지우지 않는다 — 등재된 코드를 지우면 클라이언트 매핑에 결번이 생긴다. 함수명은 트리거 연결을 유지하려고 그대로 둔다.
 - **task_activity_log가 남기는 것**: tasks INSERT → CREATED, status 변경 → STATUS_CHANGED, user_id 변경 → ASSIGNED, due_date → DUE_DATE_CHANGED, estimated_minutes → ESTIMATE_CHANGED, difficulty → DIFFICULTY_CHANGED, task_issues INSERT → ISSUE_REPORTED, OPEN → RESOLVED → ISSUE_RESOLVED, **promoted_task_id NULL → 값 → PROMOTED_FROM_ISSUE**.
   - **PROMOTED_FROM_ISSUE도 이 트리거가 남긴다**(D-19). 종전 서술은 promote_issue_to_task RPC가 직접 기록하도록 했으나, 그 RPC는 invoker이고 task_activities에는 **사용자 세션 INSERT 정책이 없어**(정책 부재가 곧 설계다) 직접 INSERT가 RLS에 막힌다. 기록 경로를 트리거로 일원화해 "definer 트리거만이 유일한 기록 경로"라는 계약을 유지한다.
   - 발화 대상 컬럼에 promoted_task_id가 들어가며(0310), 기록되는 task_id는 이슈가 달린 태스크가 아니라 **승격 결과 태스크**다. to_value에 원본 이슈 id를 실어 출처를 되짚게 한다.
@@ -435,7 +459,7 @@ GRANT EXECUTE ON FUNCTION private.<fn>(...) TO authenticated;
 | # | 함수 | 시그니처 | security | 역할 | 주요 에러 |
 |---|------|----------|:--------:|------|----------|
 | 1 | **complete_onboarding** | (p_display_name text, p_timezone text, p_work_start time, p_work_end time, **p_disclosure_ack boolean**) RETURNS void | invoker | 최초 로그인 확인 원자 처리 — profiles·notification_settings·mail_settings 생성·갱신 + onboarded_at·disclosure_ack_at 기록. p_disclosure_ack이 true가 아니면(NULL 포함) 어떤 쓰기보다 먼저 onb.disclosure_required로 거부한다(REQ-ONB-07) | — (멱등) |
-| 2 | **upsert_work_log** | (p_logged_at timestamptz, p_skipped boolean, p_entries jsonb) RETURNS uuid | invoker | **슬롯 + 항목 원자 교체** — 슬롯 upsert 후 항목 전량 교체 | log.invalid_slot 422 · log.entry_limit_exceeded 422 · log.category_archived 422 |
+| 2 | **upsert_work_log** | (p_logged_at timestamptz, p_skipped boolean, p_entries jsonb) RETURNS uuid | invoker | **슬롯 + 항목 원자 교체** — 슬롯 upsert 후 항목 전량 교체 | log.invalid_slot 422 · log.category_archived 422 |
 | 3 | **copy_previous_slot** | (p_logged_at timestamptz) RETURNS uuid | invoker | 직전 슬롯의 항목 구성을 그대로 복제해 이 슬롯에 기록 | common.not_found 404 |
 | 4 | **move_task** | (p_id uuid, p_to_status task_status, p_to_index integer) RETURNS void | invoker | 드래그 이동 — 이웃 sort_key 중간값 1행 갱신 | common.not_found 404 |
 | 5 | **set_task_dates** | (p_id uuid, p_start date, p_due date) RETURNS void | invoker | 간트 기간 조정 — start_date·due_date 1행 갱신. **권한 판정은 tasks_column_guard가 진다** | board.invalid_date_range 422 · **team.field_locked 403** · common.not_found 404 |

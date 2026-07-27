@@ -4,6 +4,7 @@
 > **작성일**: 2026-07-25
 > **원천**: 확정 의사결정 18건([../01_overview/06_design_decisions.md](../01_overview/06_design_decisions.md)) · [../05_database/README.md](../05_database/README.md) · reference/db_migration(스키마 자산)
 > **개정일**: 2026-07-26 — 산출 코어 설명을 효율 6축으로 교체(D-17)
+> **개정일**: 2026-07-27 — 효율 산식 v5로 슬롯 항목 수 상한을 폐지한다. work_log_entries의 INSERT 가드가 건너뜀 슬롯 하나로 줄어든다
 
 백엔드·데이터 계층의 구성과 접근 패턴을 정한다. 테이블·제약·RLS 정책·함수의 명세 정본은 [../05_database](../05_database/README.md)이며 본 문서는 스택 관점의 구성만 담는다.
 
@@ -43,7 +44,7 @@ RLS는 행 단위라 컬럼 권한을 표현하지 못한다. 컬럼 권한은 B
 | tasks | parent_id | 자기참조·순환·3단계 초과를 차단한다 |
 | task_issues | content · resolution | 해결 처리 UPDATE에서 본문 변경을 거부하고, 처리 내용은 NULL → 값 1회 기록만 허용한다. resolved_by는 트리거가 강제 기록한다 |
 | timesheets | superseded_at 외 전 컬럼 | 관리자 UPDATE도 대체 마킹만 허용한다 — 확정 스냅샷은 불변이다 |
-| work_log_entries | 슬롯 항목 수 · 건너뜀 슬롯 | 항목 수 상한 초과와 건너뜀 슬롯 항목 추가를 INSERT 시점에 거부한다 |
+| work_log_entries | 건너뜀 슬롯 | 건너뜀 슬롯 항목 추가를 INSERT 시점에 거부한다. 항목 수 상한은 두지 않는다(v5) |
 
 ## 데이터 접근 패턴
 

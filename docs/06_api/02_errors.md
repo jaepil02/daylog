@@ -9,6 +9,7 @@
 에러는 {domain}.{snake_case} 코드로 식별한다. 변이 함수는 실패 시 ApiError(code, status, message)를 throw하고 소비처가 잡아 통지하며, RPC는 같은 코드를 RAISE해 클라이언트 데이터 계층이 ApiError로 재구성하고, Route Handler는 { code, message } JSON을 HTTP 상태와 함께 반환한다. 세 경로가 같은 코드 공간을 쓴다 — 같은 사유에 두 코드를 두면 클라이언트 분기가 갈린다.
 
 > **본 문서는 미러다.** 아래 도메인별 코드 표는 **정본 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md)** 를 그대로 옮긴 것이다. 신규 코드는 정본에 먼저 등재한 뒤 이 문서에 반영한다 — 반대 순서로 진행하면 미러가 정본을 앞질러 두 문서가 갈린다. 정본 파일의 소유자와 본 문서의 소유자가 다르므로 **여기서 코드를 신설·개명·폐기하지 않는다.**
+> **개정일**: 2026-07-27 — 효율 산식 v5로 슬롯 항목 수 상한을 폐지한다. log.entry_limit_exceeded는 사전 등재만 유지하고 발화 지점이 없다 — **에러 코드 수는 그대로다**
 
 ---
 
@@ -124,7 +125,7 @@
 |------|:----:|------|
 | log.invalid_slot | 422 | 30분 경계가 아닌 시각(F-LOG-01·06) |
 | log.category_archived | 422 | 보관된 카테고리로 신규 기록 시도(F-LOG-02) |
-| log.entry_limit_exceeded | 422 | 슬롯 항목 수가 회사 정책 상한을 초과(F-LOG-04) |
+| log.entry_limit_exceeded | 422 | 슬롯 항목 수가 회사 정책 상한을 초과(F-LOG-04). v5 상한 폐지로 현재 발화하지 않으며 사전 등재만 유지한다 |
 | log.entry_on_skipped_slot | 409 | 건너뜀 슬롯에 항목 추가 시도(F-LOG-04) |
 | log.duplicate_task_entry | 409 | 같은 슬롯에 같은 태스크를 중복 연결(F-LOG-04) |
 | log.leave_invalid_range | 422 | 휴가 종료일이 시작일보다 이름(F-LOG-14) |

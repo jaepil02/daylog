@@ -5,6 +5,7 @@
 > **개정일**: 2026-07-26 — tasks 생성·삭제 축 통일과 task_comments·task_attachments 신설 반영 · 정책 62개(ADR-27)
 > **개정일**: 2026-07-26 — 컬럼 가드 잠금 컬럼을 6종으로 넓히고 tasks_insert의 타인 배정 시 팀 필수 조건을 반영(ADR-29 · D-18)
 > **원천**: .omc/handoffs/design_contract.md(7절 접근 모델 · D-02 · D-04 · D-12) · .omc/handoffs/rbac_task_creation_change.md(6절 정책 확정안) · **정책 정본** [../05_database/08_rls_policies.md](../05_database/08_rls_policies.md) · [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md) · [09_decision_records.md](./09_decision_records.md)(ADR-12·13·14·15) · [../../reference/docs/04_architecture/03_rls_owner_isolation.md](../../reference/docs/04_architecture/03_rls_owner_isolation.md)(형식 정본)
+> **개정일**: 2026-07-27 — 효율 산식 v5로 슬롯 항목 수 상한을 폐지한다. work_log_entries의 트리거 가드가 건너뜀 슬롯 하나로 줄어든다
 
 DayLog의 격리는 애플리케이션 코드가 아니라 **DB 계층의 RLS**로 강제한다. 기본은 소유자 본인(auth.uid()) 접근이고, 확장은 **명시 정책으로만** 연다. 본 문서는 접근 모델의 아키텍처 서술이며 **정책 표현식의 정본은 [../05_database/08_rls_policies.md](../05_database/08_rls_policies.md)** 다 — 둘이 어긋나면 05_database가 우선한다.
 
@@ -87,7 +88,7 @@ RLS가 표현하지 못하는 컬럼 권한은 트리거가 강제한다. 판정
 | task_issues | content | 해결 처리 UPDATE에서 본문 변경 거부. 처리자는 트리거가 강제 |
 | task_issues | **resolution** | NULL → 값 **1회만** 허용. 값 → 다른 값, 값 → NULL 모두 거부(task.issue_resolution_immutable 403) |
 | timesheets | superseded_at 외 전 컬럼 | admin UPDATE도 마킹만 허용 — 확정 스냅샷 불변 |
-| work_log_entries | (INSERT 시) 슬롯 항목 수 · 건너뜀 슬롯 | app_settings.max_entries_per_slot 초과 거부, 건너뜀 슬롯 항목 거부 |
+| work_log_entries | (INSERT 시) 건너뜀 슬롯 | 건너뜀 슬롯 항목 거부. 항목 수 상한은 두지 않는다(v5) |
 
 - **기간 두 컬럼(start_date · due_date)이 잠금 목록에 있는 이유**: due_date는 **계획 이행률(가중 22)의 마감 도래 판정**과 **납기 준수율(가중 18)의 기준일** 두 곳의 입력이라, 담당자가 마감을 미루면 그 태스크가 계획 이행률 분모에서 빠지고 납기 준수율이 만점이 되어 **가중 40/100이 자기 채점된다**. difficulty를 잠근 근거와 같은 논리다. start_date는 산식의 직접 입력은 아니지만 간트 기간이 한 쌍으로 조정되므로 같은 축에 둔다 — 한쪽만 잠그면 리사이즈 핸들이 한 방향으로만 동작하는 UI가 된다(ADR-29 · D-18). 간트 기간 조정 RPC(set_task_dates)는 invoker라 이 가드를 그대로 통과해야 하며 **RPC에 별도 권한 분기를 두지 않는다**.
 - **개인 태스크를 가드에서 면제하는 1항의 전제는 tasks_insert가 지킨다**: 면제가 안전한 근거는 "개인 태스크의 소유자가 곧 생성자"라는 것인데, tasks_insert의 **타인 배정 시 team_id 필수** 조건이 **세션 INSERT 경로에서** 그 전제를 참으로 유지한다(team.assignment_requires_team 422). 이 조건이 없으면 리더가 team_id NULL 태스크를 팀원에게 배정할 수 있고 그 태스크에서는 6컬럼이 전부 담당자에게 열린다. **전제가 성립하지 않는 표면이 하나 남는다** — service role 인수인계는 tasks.user_id를 이관하므로 팀장의 개인 태스크가 팀원에게 넘어갈 수 있고, auth.uid()가 NULL이라 가드도 적용되지 않는다. RLS 밖 표면이라는 성질이 그대로 드러나는 자리이며 대상 선정에서 다룬다.

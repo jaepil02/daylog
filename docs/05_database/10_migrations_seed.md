@@ -5,6 +5,7 @@
 > **원천**: .omc/handoffs/design_contract.md(D-15 마이그레이션 경로 · 11절 채번 정책 · 5~9절 스키마 확정안) · [../../.omc/handoffs/rbac_task_creation_change.md](../../.omc/handoffs/rbac_task_creation_change.md)(8절 마이그레이션) · [../../feature-list.md](../../feature-list.md)(공통요건 형상 관리) · [../../reference/db_migration](../../reference/db_migration)(파일 구성 승계)
 > **개정일**: 2026-07-26 — 결정0726 반영. 0045_task_collab.sql 신설(총 27개), 0040·0110·0210·0300 갱신, 정책 62개·테이블 22개로 검수 기준 조정
 > **개정일**: 2026-07-26 — 배분 분 폐기 반영. 0400_efficiency.sql을 6축 15/15/22/18/18/12로, 정책 시드의 max_entries_per_slot을 6으로 갱신(D-17)
+> **개정일**: 2026-07-27 — 효율 산식 v5(가중 배분 전환) 후속 파일 0432_efficiency_v5_weighted_allocation.sql을 더한다. 코어의 공수 2성분을 배분 축으로 옮기고 stats_task_minutes에 allocated_minutes를 더하며 슬롯 항목 수 상한 검사를 제거한다. 정책 시드의 max_entries_per_slot 6은 값 그대로 두되 강제되지 않는다. **0432는 0430·0431과 같은 후속 픽스 파일이라 기준 마이그레이션 27종에 들지 않는다**
 > **개정일**: 2026-07-26 — 0210(tasks_insert 네 번째 조건)·0300(tasks_column_guard 6컬럼) 서술 갱신(D-18). **파일 총수 27개 · 정책 62개 · 트리거 함수 12종은 그대로이며 신규 파일을 만들지 않는다**
 
 모든 스키마 변경은 마이그레이션 파일로 형상 관리한다. 로컬 → 운영 동일 순서 적용을 보장하며 파일명 번호(NNNN)로 실행 순서를 읽는다. 파일은 **supabase/migrations/** 에 두고 파일명은 **NNNN_{snake_case_name}.sql**(4자리 번호 접두)이다.
@@ -194,7 +195,7 @@
 
 | 시드 | 대상 | 내용 |
 |------|------|------|
-| **정책 시드**(0900) | app_settings | id = 1 단일 행. 출근 창 08:30~10:30 · base_work_minutes 450 · break_minutes 60 · grade_a_min 85 · grade_b_min 70 · grade_c_min 55 · **max_entries_per_slot 6** |
+| **정책 시드**(0900) | app_settings | id = 1 단일 행. 출근 창 08:30~10:30 · base_work_minutes 450 · break_minutes 60 · grade_a_min 85 · grade_b_min 70 · grade_c_min 55 · max_entries_per_slot 6(**미강제 — 하위 호환 값**) |
 | **전역 카테고리 시드**(0900) | categories | 전사 공용 기본 세트. **사용자별 시드가 아니다** |
 | **달력 시드**(0900) | holidays | 창립기념일 **4월 10일** 당해·익년 2행(source = COMPANY). 공휴일(source = API)은 시드가 아니라 배치 크론이 채운다 |
 | **조직 시드**(0910) | teams · team_members · profiles | 최초 팀 1행 + 지정 이메일 사용자를 그 팀 LEADER로 등재하고 **profiles.is_admin = true**로 승격 |

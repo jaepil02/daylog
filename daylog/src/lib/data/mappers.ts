@@ -451,9 +451,17 @@ export function rpcToCategoryMinutes(
   }));
 }
 
-/** stats_task_minutes 반환에 태스크 status·estimatedMinutes를 병합해 TaskMinutes 복원 */
+/**
+ * stats_task_minutes 반환에 태스크 status·estimatedMinutes를 병합해 TaskMinutes 복원.
+ * allocated_minutes는 배분 축(산식 v5)이며 구 세대 응답에 없을 수 있어 int0가 0으로 좁힌다.
+ */
 export function rpcToTaskMinutes(
-  rows: { task_id: string; title: string; total_minutes: number }[],
+  rows: {
+    task_id: string;
+    title: string;
+    total_minutes: number;
+    allocated_minutes?: number | null;
+  }[],
   tasksById: Map<string, { status: TaskStatus; estimatedMinutes: number | null }>,
 ): TaskMinutes[] {
   return rows.map((r) => {
@@ -464,6 +472,7 @@ export function rpcToTaskMinutes(
       status: t?.status ?? "BACKLOG",
       estimatedMinutes: t?.estimatedMinutes ?? null,
       minutes: int0(r.total_minutes),
+      allocatedMinutes: int0(r.allocated_minutes),
     };
   });
 }

@@ -58,8 +58,9 @@ function assertMemo(memo?: string | null) {
 
 /**
  * 기록 항목 배열 선검증 — 항목 1개 이상, 메모 상한, **같은 태스크 중복 연결 금지**.
- * 항목 수 상한(app_settings.max_entries_per_slot)은 DB 트리거가 정본이라 여기 상수를
- * 두지 않는다(log.entry_limit_exceeded로 되돌아온다) — UI는 useAppSettings로 선차단한다.
+ * **항목 수 상한은 검증하지 않는다** — 효율 산식 v5가 슬롯 30분을 생산성 가중치에 비례
+ * 배분하면서 항목 수가 공수 성분을 팽창시키지 못하게 됐고, DB 가드도 상한 검사를 버렸다
+ * (app_settings.max_entries_per_slot 컬럼은 하위 호환으로 남되 강제되지 않는다).
  */
 function assertEntries(entries: WorkLogEntryInput[]) {
   if (entries.length === 0) {
@@ -109,6 +110,8 @@ const LOG_ERROR_TEXT: Record<string, { status: number; message: string }> = {
     status: 422,
     message: "보관된 카테고리로는 기록할 수 없습니다. 다른 카테고리를 선택해 주세요.",
   },
+  // v5에서 상한 강제가 사라져 현재 서버가 던지지 않는 코드지만 매핑은 남긴다 —
+  // 사전 등재된 코드를 지우면 구 세대 서버·재도입 시 문안이 코드 문자열로 노출된다.
   "log.entry_limit_exceeded": {
     status: 422,
     message: "한 슬롯에 등록할 수 있는 항목 수를 초과했습니다.",

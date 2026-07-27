@@ -5,6 +5,7 @@
 > **원천**: .omc/handoffs/design_contract.md(5절 테이블 20종) · [../../.omc/handoffs/rbac_task_creation_change.md](../../.omc/handoffs/rbac_task_creation_change.md)(5절 — task_comments · task_attachments 신설) · 본 폴더 도메인 명세(01~06·11~14) · [07_constraints_integrity.md](./07_constraints_integrity.md)(FK ON DELETE 정책) · [../../reference/db_migration](../../reference/db_migration)(관계 표기 승계)
 > **개정일**: 2026-07-26 — 결정0726 반영. task_comments·task_attachments를 블록 ①에 추가하고 관계·번호 표를 22테이블로 갱신
 > **개정일**: 2026-07-26 — 동시 진행 전환에 따라 app_settings.max_entries_per_slot 기본값을 6으로 갱신(D-17)
+> **개정일**: 2026-07-27 — 효율 산식 v5(가중 배분 전환)로 슬롯 항목 수 상한을 강제하지 않는다. app_settings.max_entries_per_slot 컬럼과 기본값 6은 하위 호환으로 남되 트리거가 읽지 않는다
 
 DayLog 전체 스키마의 개체·관계를 한 장으로 담은 정본 ERD다. 개별 테이블의 컬럼 전체 명세는 도메인 파일(01~06·11~14)에 있고, 본 문서는 **전역 조감도와 관계 요약**을 고정한다 — 각 테이블의 상세 컬럼은 도메인 파일의 부분 ERD가 소유하므로 여기서는 관계와 핵심 컬럼만 싣는다.
 
@@ -287,7 +288,7 @@ erDiagram
         numeric grade_a_min "DEFAULT 85"
         numeric grade_b_min "DEFAULT 70"
         numeric grade_c_min "DEFAULT 55"
-        smallint max_entries_per_slot "DEFAULT 6"
+        smallint max_entries_per_slot "DEFAULT 6 · 미강제(하위 호환)"
         timestamptz updated_at "set_updated_at"
     }
 ```

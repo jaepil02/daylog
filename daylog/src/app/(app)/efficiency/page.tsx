@@ -24,6 +24,7 @@ import {
   useTaskMinutes,
   useTasks,
   useTeamMembers,
+  useTeamOverview,
 } from "@/lib/data/queries";
 import { useAdminTeams } from "@/lib/data/admin";
 import { useTeamRole, type LedTeam } from "@/components/team/useTeamRole";
@@ -51,6 +52,7 @@ import { buildAdherenceRows } from "@/components/efficiency/adherence";
 import { BreakdownCard } from "@/components/efficiency/BreakdownCard";
 import { ScoreCard } from "@/components/efficiency/ScoreCard";
 import { TaskMinutesTable } from "@/components/efficiency/TaskMinutesTable";
+import { TeamEfficiencyOverview } from "@/components/efficiency/TeamEfficiencyOverview";
 
 type EffPreset = "THIS_WEEK" | "LAST_WEEK" | "THIS_MONTH" | "CUSTOM";
 
@@ -123,6 +125,12 @@ export default function EfficiencyPage() {
   // 캐시를 그대로 재사용한다(기간 축 휴가 집계를 새로 타지 않는다).
   const memberRows = useTeamMembers(activeTeamId);
   const [targetId, setTargetId] = useState<string>(SELF_OPTION);
+  /**
+   * 팀 효율 개요(F-EFF-11) — team_overview(p_team_id) **1회 호출**이다.
+   * 리더·admin일 때만 훅을 켠다(팀원 세션에는 호출 자체를 만들지 않는다). 호출 1회가
+   * 구성원 수만큼 감사 행을 남기므로 teamId 단위 캐시 키에 합쳐 반복 호출을 막는다.
+   */
+  const teamOverview = useTeamOverview(canSelectTarget ? activeTeamId : null);
 
   function selectPreset(next: EffPreset) {
     setPreset(next);
@@ -431,7 +439,26 @@ export default function EfficiencyPage() {
       </div>
 
       {/* 지표 본문만 스크롤을 소유한다 — 페이지 전체 스크롤 금지 */}
-      <div className="min-h-0 flex-1 overflow-y-auto pb-2">{body}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto pb-2">
+        {/* 팀 효율 개요는 **body 분기 밖**에 둔다 — 대상자가 무기록이면 body가 빈 상태로
+            바뀌는데, 개요를 body 안에 두면 그 순간 사라져 다른 구성원으로 옮길 길이 없어진다 */}
+        {canSelectTarget && (
+          <div className="mb-4">
+            <TeamEfficiencyOverview
+              rows={teamOverview}
+              teamName={
+                selectableTeams.find((t) => t.id === activeTeamId)?.name ?? null
+              }
+              selectedUserId={viewingSelf ? selfId : targetId}
+              selfId={selfId}
+              onSelect={(userId) =>
+                setTargetId(userId === selfId ? SELF_OPTION : userId)
+              }
+            />
+          </div>
+        )}
+        {body}
+      </div>
     </div>
   );
 }

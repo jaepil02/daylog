@@ -5,6 +5,7 @@
 > **개정일**: 2026-07-26 — 배분 분 폐기(동시 진행 전환). DATA-LOG-06·TASK-01·EFF-01~03·TEAM-05·DASH-02를 두 시간 축 기준으로 고치고 **DATA-EFF-11(공수 소화율 분자·분모)을 신설**했다(D-17)
 > **개정일**: 2026-07-26 — 지표 입력 자기 조작 차단(D-18). DATA-BOARD-06의 가드 컬럼을 **4 → 6**(+ start_date · due_date)으로 넓히고 비가드 예시에서 기간을 뺐으며 **DATA-BOARD-08(타인 배정 시 팀 필수)을 신설**했다
 > **원천**: [../05_database](../05_database/README.md)(스키마·제약·RLS·함수·마이그레이션) · [../10_security/02_rls_owner_isolation.md](../10_security/02_rls_owner_isolation.md)(교차 계정 10항 · 교차 팀 T-1~T-33 · 파생 8항 포함 41항) · [../10_security/06_threat_model.md](../10_security/06_threat_model.md)(G-1~G-15) · [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md) · [01_test_strategy.md](./01_test_strategy.md)
+> **개정일**: 2026-07-27 — 효율 산식 v5로 슬롯 항목 수 상한을 폐지한다. DATA-LOG-07을 상한 미강제 확인 + 건너뜀 가드 확인으로 바꾼다
 
 도메인 상세 케이스(10~22)의 "기대 DB / 검증" 열은 이 문서의 **DATA-\* 앵커**를 참조한다. 여기에는 케이스마다 반복될 검증 절차를 한 번만 정의하고, 각 TC는 앵커 번호로 인용한다. 시각은 timestamptz(UTC) 저장이고 표시·경계는 profiles.timezone 기준이다. **검증 SQL의 실행 주체는 대상 역할의 실세션**이다 — 서비스 롤·마이그레이션 세션으로 조회하면 RLS가 우회되어 격리 검증이 무의미해진다. 이 문서는 설계 정본이며 실행 가능한 SQL 본문은 구현 시 확정한다.
 
@@ -79,7 +80,7 @@
 - [ ] **DATA-LOG-04** 삭제 — work_logs 행 제거 시 복합 FK CASCADE로 work_log_entries가 동반 제거되어 **잔여 0행**
 - [ ] **DATA-LOG-05** 동시 저장 — 같은 (user_id, logged_at)에 병렬 저장 후 **정확히 1행**(AC-03). 마지막 쓰기의 항목 집합만 남는다
 - [ ] **DATA-LOG-06** 시간 축 — 항목 1·2·3·6개 슬롯에서 **항목당 투입 분이 전부 30**이고 슬롯 점유 분은 항상 **30**, 동시 진행 밀도는 1.0·2.0·3.0·6.0이다. 두 시간 축 모두 **integer**이며 **투입 분·점유 분·밀도 컬럼이 스키마에 없다**
-- [ ] **DATA-LOG-07** 항목 상한 — 직접 INSERT로 상한 초과 시도가 **work_log_entries_limit_guard**에 거부된다(log.entry_limit_exceeded 422). skipped 슬롯 항목은 log.entry_on_skipped_slot(409)
+- [ ] **DATA-LOG-07** 항목 가드 — 직접 INSERT로 정책값(max_entries_per_slot)을 넘겨도 **거부되지 않는다**(v5 상한 폐지). skipped 슬롯 항목은 **work_log_entries_limit_guard**가 log.entry_on_skipped_slot(409)으로 거부한다
 - [ ] **DATA-LOG-08** 중복 태스크 — 같은 슬롯 같은 태스크 재연결이 부분 UNIQUE에 거부된다(log.duplicate_task_entry 409). task_id NULL 항목 다수는 허용된다
 - [ ] **DATA-LOG-09** 휴가 전개 — set_leave가 기간을 일자별 leaves 행으로 전개하고 재실행 시 **행 수가 중복 증가하지 않는다**(ON CONFLICT). 366일 초과는 **전개 전에** 거부(log.leave_range_too_long 422)
 - [ ] **DATA-LOG-10** 일별 근무시간 — set_daily_schedule이 (user_id, work_date) 멱등 upsert. **분 단위 값이 허용**되며 출근 창 밖 입력도 저장된다(소프트 제약)

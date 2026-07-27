@@ -6,6 +6,7 @@
 > **개정일**: 2026-07-26 — 효율 산식 v3 → **v4**. 5축 → **6축**(공수 소화율 throughput_rate 신설)으로 가중을 15/15/22/18/18/12로 재배분하고, calc_efficiency 반환을 **13컬럼**(throughput_rate · occupied_minutes · concurrency 추가)으로, 실투입을 **투입 분 합**으로 고쳤다(D-17)
 >
 > **개정일**: 2026-07-26(2차) — 반환을 **skipped_slots를 더해 14컬럼**으로 고쳤다. 분모 window 절이 본래 요구하던 컬럼인데 RETURNS TABLE에서 빠져 있었고, 없으면 EFF-STATS가 분모 구성 요약을 채울 수 없다. 같은 변경에서 **member_summary의 skipped_slots도 코어 반환을 그대로 싣도록** 고쳤다 — 자체 계수는 근무 window 밖 건너뜀까지 세어 같은 사람·기간인데 표면마다 값이 갈린다.
+> **개정일**: 2026-07-27 — 효율 산식 v4 → **v5**(가중 배분 전환). 공수 2성분의 실투입을 배분 투입 분 합으로 바꾸고 stats_task_minutes 반환에 allocated_minutes를 더해 3 → **4컬럼**이 된다. calc_efficiency 반환 컬럼·성분·가중치는 그대로다
 
 효율 산식의 정의처는 **private.calc_efficiency_core 하나**이며 **성과 중심 6축**이다(v4 · D-17). 그것을 부르는 경로가 셋이고 각 경로가 대상과 감사 책임을 진다.
 
@@ -29,7 +30,7 @@
 | 분모 소비처 | 효율 · 대시보드 기록률 · 주간 히트맵 · 미기록 리마인더 대상 판정 · 메일 리포트 기록률 · 빠른 기록 질의 대상 판정 **여섯**이 참조만 하고 재정의하지 않는다(F-EFF-03) |
 | 가중치 | 기록 충실도 15 · 업무 집중 비중 15 · 계획 이행률 22 · 납기 준수율 18 · 공수 정확도 18 · **공수 소화율 12** = 100(**6축**) |
 | 재정규화 | NULL 성분은 분자에서 빠지는 만큼 **가중치 합에서도 뺀다**. 0으로 채우지 않는다. 태스크 계열 **네 성분**(plan·due·estimate·throughput)이 전부 NULL이면 기본 가중 합은 **30**이다 |
-| 시간 축 | 실투입은 **투입 분 합**(항목이 놓인 슬롯당 30)이고 공수 소화율의 분모는 **점유 분**(logged_slots × 30)이다. 두 축 모두 정수 분이며 저장하지 않는다 |
+| 시간 축 | 공수 2성분의 실투입은 **배분 투입 분 합**(슬롯 30분 × 그 항목의 생산성 가중치 ÷ 슬롯 내 가중치 합 · 슬롯 합계는 항상 30)이고, 공수 소화율의 분모는 **점유 분**(logged_slots × 30)이다. 화면 표시용 **투입 분**(항목이 놓인 슬롯당 30)은 별개 축으로 남는다. 세 축 모두 저장하지 않는다 |
 | 표본 부족 | 기록 슬롯 < 4면 score·grade가 NULL이다. 화면은 점수 대신 안내를 표시한다(F-EFF-05) |
 | 등급 | score ≥ grade_a_min(85) → A · ≥ grade_b_min(70) → B · ≥ grade_c_min(55) → C · 미만 D. **컷오프는 app_settings에서 읽는다** |
 | 반올림 | score는 **서버가 소수 1자리로** 반올림한다. 성분(log_rate 등)은 0~1 원값으로 반환하며 반올림하지 않는다 |
@@ -113,10 +114,10 @@ RETURNS TABLE (
 **공수 정확도 산출**
 
 ```
-모집단      = 기간 내 DONE 중 estimated_minutes IS NOT NULL AND 실투입 > 0
-실투입      = 그 태스크에 연결된 work_log_entries의 투입 분 합
-              = 그 태스크가 놓인 슬롯 수 × 30 (조회 기간으로 자르지 않는다)
-준수율 r    = estimated_minutes ÷ 실투입
+모집단      = 기간 내 DONE 중 estimated_minutes IS NOT NULL AND 배분 실투입 > 0
+배분 실투입 = 그 태스크에 연결된 work_log_entries의 배분 투입 분 합
+              = Σ(30 × 그 항목의 생산성 가중치 ÷ 슬롯 내 가중치 합) (조회 기간으로 자르지 않는다)
+준수율 r    = estimated_minutes ÷ 배분 실투입
 난이도 상한 = 1 + 0.1 × difficulty
 task_score  = clamp(r, 0, 난이도 상한)
 공수 정확도 = min(1.0, Σ(task_score × difficulty) ÷ Σ(difficulty))
@@ -166,10 +167,11 @@ RETURNS TABLE (category_id uuid, category_name text, color text, total_minutes i
 | 계층 | 원자·복합 연산(집계 함수 · security invoker · STABLE) |
 | 쿼리 키 | ['task-minutes', taskId, from, to] |
 | 용도 | **공수 정확도 드릴다운**(F-EFF-09) — estimate_rate가 왜 그 값인지 태스크 단위로 펼친다 |
-| 반환 | task_id · title · total_minutes(**투입 분 합계** integer = 그 태스크가 놓인 슬롯 수 × 30) |
-| 병합 | 화면은 이 반환에 tasks의 estimated_minutes·difficulty·completed_at을 병합해 태스크별 준수율 r과 task_score를 표시한다 |
+| 반환 | task_id · title · total_minutes(**투입 분 합계** integer = 그 태스크가 놓인 슬롯 수 × 30) · allocated_minutes(**배분 투입 분 합계** integer) |
+| 병합 | 화면은 이 반환에 tasks의 estimated_minutes·difficulty·completed_at을 병합해 태스크별 준수율 r과 task_score를 표시한다. **r의 분모는 allocated_minutes다** — total_minutes로 계산하면 서버 성분과 재구성되지 않는다. 표는 두 값을 나란히 싣고 어느 쪽이 점수 축인지 밝힌다 |
 
 - **드릴다운의 실투입은 조회 기간으로 자르지 않은 값**이다 — 산식과 같은 기준이어야 화면 수치와 점수가 맞는다. 기간을 걸치며 진행된 태스크의 투입이 잘리면 r이 부풀어 보인다.
+- **두 시간 축을 함께 반환하는 이유**: 점수를 만드는 값(배분 투입 분)과 다른 화면이 쓰는 값(투입 분)이 다르므로, 하나만 주면 드릴다운이 서버 성분과 재구성되지 않거나 태스크별 투입 시간 표와 값이 갈린다.
 - 보드 화면의 카드 투입 시간과 같은 함수다([06_board_tasks.md](./06_board_tasks.md)).
 
 ### 4. 팀원·전사 효율 조회 (참조 · F-EFF-11)

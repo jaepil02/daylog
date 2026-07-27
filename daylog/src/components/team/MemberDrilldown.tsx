@@ -85,15 +85,16 @@ const ROWS_PER_PAGE = {
   leaves: 6,
 } as const;
 
-/** 등급 색 — 문자와 점수를 함께 표기하므로 색은 보조 축이다 */
+/** 등급 색 — 문자와 점수를 함께 표기하므로 색은 보조 축이다.
+    D는 오류색을 쓰지 않는다 — 효율 화면의 등급 토큰(grade.ts)과 같은 규약(낙인 금지 §5-2). */
 const GRADE_BADGE: Record<
   EfficiencyGrade,
-  "success" | "primary" | "warning" | "error"
+  "success" | "primary" | "warning" | "neutral"
 > = {
   A: "success",
   B: "primary",
   C: "warning",
-  D: "error",
+  D: "neutral",
 };
 
 interface MemberDrilldownProps {

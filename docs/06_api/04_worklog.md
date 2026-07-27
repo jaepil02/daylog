@@ -4,6 +4,7 @@
 > **작성일**: 2026-07-25
 > **원천**: [../02_features/03_worklog.md](../02_features/03_worklog.md)(F-LOG-01~13) · [../02_features/04_quick_record.md](../02_features/04_quick_record.md)(F-QUICK-01~09) · [../02_features/05_weekly.md](../02_features/05_weekly.md)(F-WEEK-01~05) · [../05_database/03_work_logs.md](../05_database/03_work_logs.md) · [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md)(upsert_work_log · copy_previous_slot · week_grid) · [../../0724_meet.md](../../0724_meet.md)(1번 한 타임 다중 태스크)
 > **개정일**: 2026-07-26 — 배분 분 폐기(동시 진행 전환). 배분 분 규약을 **시간 축 규약**(투입 분·점유 분·동시 진행 밀도)으로 교체하고 entries의 allocated_minutes를 engaged_minutes(integer 상수 30)로, 슬롯 항목 상한 기본값을 4에서 **6**으로 고쳤다(D-17)
+> **개정일**: 2026-07-27 — 효율 산식 v5로 슬롯 항목 수 상한을 폐지한다. upsert_work_log·work_log_entries INSERT에서 log.entry_limit_exceeded가 발화하지 않는다
 
 업무 기록은 **work_logs(슬롯당 1행) 1:N work_log_entries N:1 tasks** 구조다. 슬롯 원장과 항목이 두 테이블로 나뉘어 있으므로 저장과 조회 양쪽에 원자성·단일 조회 계약이 걸린다.
 
@@ -19,7 +20,7 @@
 | 날짜 경계 | 사용자 시간대 date 경계를 **먼저 UTC 절대 시각으로 환산**한 뒤 범위 술어로 조회한다. 컬럼에 시간대 변환을 씌우지 않는다(인덱스 사용·판정 결정성) |
 | **시간 축** | 한 슬롯에 항목이 여럿인 것은 그 30분 동안 여러 업무를 **동시에 진행**했다는 뜻이며 각 항목이 슬롯의 30분을 온전히 갖는다. **투입 분**(engaged_minutes — 항목이 놓인 슬롯당 30 · 업무별 시간)과 **점유 분**(occupied_minutes — 기록 슬롯 수 × 30 · 사람이 소비한 시간)을 나눠 쓰고 **동시 진행 밀도**(concurrency — Σ항목 수 ÷ 기록 슬롯 수)를 함께 낸다. 셋 다 저장하지 않고 조회 시 산출하며 두 시간 축은 정수 분이다 |
 | 투입 분 소비처 | 카테고리별 시간 · 태스크 실투입 시간 · 타임시트 스냅샷 · AI 요약 입력 **넷**이다. **업무 집중 비중은 여기 들어가지 않는다** — 시간 가중이 아니라 슬롯 균등 평균이라 축이 다르다([../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md)) |
-| 항목 상한 | app_settings.max_entries_per_slot(기본 **6**). 상한의 근거는 시간 배분이 아니라 **화면 한 칸의 렌더 밀도와 현실적인 동시 진행 세션 수**다. 강제는 화면 검증이 아니라 BEFORE INSERT 트리거다 |
+| 항목 상한 | **없다**(효율 산식 v5 — 배분 규약이 산식 팽창을 막으므로 개수를 막을 근거가 없다). app_settings.max_entries_per_slot 컬럼은 하위 호환으로 남되 트리거가 읽지 않는다 |
 | 건너뜀 | skipped = true는 셋째 상태이며 **항목을 가질 수 없다**. 효율·기록률의 **분자와 분모 양쪽에서 빠진다**(REQ-QUICK-08) — 분자에서만 빼면 건너뛸수록 기록률이 내려가 사용자가 건너뛰기를 피하고 허위 기록을 남긴다 |
 | 카테고리 | 전사 공용 단일 세트. 보관된 카테고리로는 신규 기록을 만들 수 없다(RPC가 검증한다) |
 | 메모 | 500자 이내. **팀장·관리자는 어떤 경로로도 타인 메모를 읽지 못한다**(D-04) — 이 도메인의 전 조회 표면은 본인 데이터만 반환한다 |
@@ -222,7 +223,7 @@ copy_previous_slot(p_logged_at timestamptz) RETURNS uuid
 |------|:----:|------|
 | log.invalid_slot | 422 | 30분 경계가 아닌 시각으로 저장 시도 |
 | log.category_archived | 422 | 보관된 카테고리로 신규 기록 시도 |
-| log.entry_limit_exceeded | 422 | 슬롯 항목 수가 회사 정책 상한(기본 6)을 초과 |
+| log.entry_limit_exceeded | 422 | 슬롯 항목 수 상한 초과. v5 상한 폐지로 현재 발화하지 않으며 사전 등재만 유지한다 |
 | log.entry_on_skipped_slot | 409 | 건너뜀 슬롯에 항목 추가 시도 |
 | log.duplicate_task_entry | 409 | 같은 슬롯에 같은 태스크를 중복 연결 |
 | quick.slot_not_due | 409 | 아직 도래하지 않은 슬롯의 질의·저장 요청 |
@@ -239,7 +240,7 @@ copy_previous_slot(p_logged_at timestamptz) RETURNS uuid
 | **work_log_entries** | 기록 항목. 카테고리·메모·태스크 연결과 슬롯 내 순서를 갖는다 |
 | **categories** | 항목의 카테고리 이름·색 조인. 보관 여부 검증 |
 | **tasks** | 항목의 태스크 연결·제목 조인. 연결 시 자동 착수 전이 |
-| **app_settings** | max_entries_per_slot — 슬롯 항목 상한 |
+| **app_settings** | max_entries_per_slot — 슬롯 항목 상한(하위 호환 컬럼 · 미강제) |
 | **profiles** | timezone(경계 환산) · work_start·work_end(근무 window 폴백) |
 | **notification_settings** | exclusions · exclude_weekends — 미기록 판정 제외 축 |
 | **holidays** · **leaves** | 미기록 판정의 공휴일·휴가 제외 |

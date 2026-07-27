@@ -4,6 +4,7 @@
 > **작성일**: 2026-07-25
 > **원천**: .omc/handoffs/design_contract.md(5.19·5.20 · D-06 근무시간 모델 · 8절 분모) · [../../reference/db_migration/0940_work_schedules_policy.sql](../../reference/db_migration/0940_work_schedules_policy.sql)
 > **개정일**: 2026-07-26 — 동시 진행 전환 반영. max_entries_per_slot 기본값을 6으로 올리고 상한 근거를 렌더 밀도·동시 진행 세션 수로 교체(D-17)
+> **개정일**: 2026-07-27 — 효율 산식 v5(가중 배분 전환)로 슬롯 항목 수 상한을 폐지한다. max_entries_per_slot 컬럼·기본값·CHECK는 하위 호환으로 남되 강제하는 트리거가 없다
 
 자율출근제를 담는 도메인이다. 사용자는 그날 적용할 근무 window를 스스로 정하고, 퇴근 시각은 출근 + 기준 근무 + 휴게로 계산되되 **수동 조정할 수 있다**. 출근 창은 회사 정책이며 **소프트 제약**이다 — UI가 기본값을 제공하되 창 밖 입력을 허용하고 구분해 표시한다.
 
@@ -62,14 +63,14 @@
 | grade_a_min | numeric | N | | 효율 등급 A 하한. DEFAULT 85 |
 | grade_b_min | numeric | N | | B 하한. DEFAULT 70. CHECK grade_b_min < grade_a_min |
 | grade_c_min | numeric | N | | C 하한. DEFAULT 55. CHECK grade_c_min < grade_b_min. 미만은 D |
-| max_entries_per_slot | smallint | N | | 슬롯당 기록 항목 상한. **DEFAULT 6**. CHECK BETWEEN 1 AND 10 |
+| max_entries_per_slot | smallint | N | | 슬롯당 기록 항목 상한(**미강제 — 하위 호환**). DEFAULT 6. CHECK BETWEEN 1 AND 10 |
 | updated_at | timestamptz | N | | DEFAULT now() + set_updated_at 트리거 |
 
 - **단일 행 강제는 CHECK (id = 1)** 이다. PK가 1만 허용하면 두 번째 INSERT가 PK 충돌로 거부되므로 트리거를 쓰지 않는다 — 확장 가드 목록에 항목을 더하지 않는 이유이기도 하다.
 - **INSERT·DELETE 정책을 두지 않는다**: 행은 시드가 만들고 그 뒤로는 UPDATE만 일어난다. 정책이 없으면 RLS가 기본 거부하므로 삭제로 정책이 사라지는 경로가 닫힌다 — **행이 없으면 출근 창·기준 근무·등급 컷오프·슬롯 상한의 기준이 사라져 자율출근제와 효율 등급이 통째로 판정 불능**이 되므로, 삭제 가능성 자체를 없앤다.
 - **전원 읽기·admin 쓰기**: SELECT = authenticated 전원(모든 사용자가 자기 화면의 기본값과 자기 등급 컷오프를 알아야 한다), UPDATE = is_admin(). 비admin 쓰기 시도는 settings.admin_only(403)로 거부한다.
 - **등급 컷오프가 여기 있는 이유**: A/B/C/D 절대평가 컷오프를 함수에 하드코딩하면 조정할 때마다 마이그레이션이 필요하고, 화면이 "A는 85점 이상"을 별도로 적으면 두 값이 갈린다. 정책값을 한 행에 모아 함수와 화면이 같은 원천을 읽는다. **CHECK로 대소 관계를 강제**해 grade_c_min > grade_b_min 같은 뒤집힌 설정이 저장되지 않게 한다 — 뒤집히면 등급 산출이 조용히 무의미해진다.
-- **max_entries_per_slot이 여기 있는 이유**: 슬롯당 항목 상한은 정책이지 무결성이 아니다. CHECK는 상수만 담을 수 있고 admin이 값을 바꿀 수 있어야 하므로, 값을 이 테이블에 두고 **work_log_entries_limit_guard 트리거**가 읽어 강제한다(log.entry_limit_exceeded 422). **기본값 6의 근거는 화면 한 칸에 렌더할 수 있는 밀도와 현실적인 동시 진행 세션 수**다 — 한 슬롯에 항목이 여럿인 것은 그 30분 동안 여러 업무를 동시에 진행했다는 뜻이고 각 항목이 30분을 온전히 가지므로, 항목이 늘어도 한 항목의 시간이 잘게 쪼개지지 않는다(D-17). 상한 CHECK(1~10)는 값 자체의 방어이며, 10을 넘으면 한 칸이 읽히지 않을 만큼 빽빽해지고 실제로 병행할 수 있는 세션 수를 넘어 기록이 사실과 멀어진다([03_work_logs.md](./03_work_logs.md)).
+- **max_entries_per_slot이 남아 있는 이유**: 슬롯당 항목 상한은 정책이지 무결성이 아니었고, **v5에서 그 정책 자체를 폐지했다** — 효율 공수 2성분이 배분 투입 분(슬롯 30분 × 생산성 가중치 ÷ 슬롯 내 가중치 합)으로 옮겨 가면서 항목 수가 시간 총량을 팽창시키지 못하게 됐고, 개수를 막을 근거가 사라졌다. 컬럼과 CHECK(1~10)는 **하위 호환으로 존치**한다 — 설정 화면 반환·정책 시드·기존 행을 깨지 않기 위해서이며, 이 값을 읽어 강제하는 트리거는 없다(work_log_entries_limit_guard는 건너뜀 슬롯 가드만 남았다). 상한을 되살리려면 요구사항 REQ-LOG-07을 먼저 개정한다([03_work_logs.md](./03_work_logs.md)).
 - **정책값 변경은 과거에 소급하지 않는다**: base_work_minutes·break_minutes는 앞으로 저장될 daily_work_schedules의 기본값 계산에만 쓰이고 이미 저장된 행은 다시 계산되지 않는다. checkin_window_*도 표시·구분에만 쓰인다. **다만 등급 컷오프는 예외로 소급한다** — 효율 점수가 조회 시점 계산이라 컷오프를 바꾸면 과거 등급도 함께 바뀐다. 확정 산출물이 필요하면 timesheets 스냅샷이 담당한다([13_timesheets.md](./13_timesheets.md)).
 - updated_at을 두어 정책 변경 시각을 남긴다 — 분모·등급 해석이 달라지는 값이라 언제 바뀌었는지가 감사 대상이다.
 - 인덱스: 단일 행이라 PK 외 인덱스를 두지 않는다.
@@ -133,7 +134,7 @@ erDiagram
         numeric grade_a_min "DEFAULT 85"
         numeric grade_b_min "DEFAULT 70, < grade_a_min"
         numeric grade_c_min "DEFAULT 55, < grade_b_min"
-        smallint max_entries_per_slot "DEFAULT 6"
+        smallint max_entries_per_slot "DEFAULT 6 · 미강제(하위 호환)"
         timestamptz updated_at "set_updated_at"
     }
 ```

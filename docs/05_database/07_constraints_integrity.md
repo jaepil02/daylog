@@ -6,6 +6,7 @@
 > **개정일**: 2026-07-26 — 결정0726 반영. task_issues.resolution CHECK·UQ (task_id, id) 등재, task_comments·task_attachments의 CHECK·UNIQUE·FK·인덱스 등재(테이블 22개)
 > **개정일**: 2026-07-26 — 동시 진행 전환에 따라 슬롯당 항목 수 기본 상한을 6으로 보고 인덱스 선택도 서술을 갱신(D-17)
 > **개정일**: 2026-07-26 — tasks_column_guard의 잠금 컬럼을 4 → **6**(+ start_date · due_date)으로 넓히고 tasks_insert의 타인 배정 시 team_id 필수 조건을 등재(D-18)
+> **개정일**: 2026-07-27 — 효율 산식 v5로 슬롯 항목 수 상한을 폐지한다. work_log_entries_limit_guard는 건너뜀 슬롯 가드만 남기고, CHECK로 걸지 않는 것 넷 중 ②는 강제 주체가 없어졌음을 명시한다
 
 DayLog 22개 테이블의 제약·무결성 규칙을 한곳에 모은 참조표다. enum 10종, CHECK(30분 격자·시간 범위·글자수·hex 색상·가중치·난이도·첨부 용량·단일 행·등급 순서), UNIQUE(슬롯 유일·부분 UQ·AI 캐시 키·타임시트 기간·첨부 경로)·복합 PK, 조회 인덱스, FK ON DELETE 정책, 복합 FK에 의한 교차 소유자·교차 태스크 참조 차단, 컬럼 가드 트리거를 담는다. 각 규칙의 업무 맥락은 도메인 파일에, 함수·트리거 본문 설계는 [09_functions_triggers.md](./09_functions_triggers.md)에 있다.
 
@@ -68,11 +69,11 @@ PostgreSQL native enum으로 정의하며 전 도메인이 공유한다.
 | app_settings | (창 순서) | checkin_window_end > checkin_window_start |
 | app_settings | base_work_minutes · break_minutes | BETWEEN 1 AND 1440 · BETWEEN 0 AND 480 |
 | app_settings | (등급 순서) | grade_c_min < grade_b_min AND grade_b_min < grade_a_min — 뒤집힌 컷오프가 저장되면 등급 산출이 조용히 무의미해진다 |
-| app_settings | max_entries_per_slot | BETWEEN 1 AND 10 |
+| app_settings | max_entries_per_slot | BETWEEN 1 AND 10 — 값 자체의 방어이며 슬롯 항목 수를 강제하지는 않는다(v5) |
 
 > **30분 격자 CHECK를 date_bin으로 쓰는 이유**: EXTRACT(minute FROM timestamptz)는 세션 TimeZone GUC에 의존하는 STABLE 표현식이라 CHECK에 쓰면 세션마다 판정이 흔들린다. date_bin(PG14+)은 IMMUTABLE·절대 시각 연산이라 결정적이다. 이 CHECK의 의미는 **슬롯 그리드가 UTC 30분 경계**라는 것이며, 오프셋이 30분 배수인 시간대(KST +09:00 포함 대다수)에서는 벽시계 :00·:30과 일치한다. +05:45처럼 15분 오프셋인 시간대는 벽시계가 어긋나며 **v1 지원 범위 밖**이다.
 
-> **CHECK로 걸지 않는 것 넷을 명시한다.** ① **출근 창**(daily_work_schedules.start_time이 app_settings의 창 안인지) — 소프트 제약이라 창 밖 입력을 허용하고 화면에서 구분 표시한다. ② **슬롯당 항목 수 상한** — 정책값(app_settings.max_entries_per_slot)이라 CHECK가 담을 수 없고 트리거가 강제한다. ③ **보관 카테고리 참조 금지** — 부분 인덱스를 대상 키로 삼는 FK를 PostgreSQL이 지원하지 않아 제약으로 표현할 수 없다(아래 한계 절). ④ **첨부 MIME 허용 목록** — 운영 설정값이라 CHECK 표현식에 담을 수 없고 버킷 설정·애플리케이션 검증이 맡는다. 넷 다 "정책이지 무결성이 아닌 것" 또는 "제약으로 표현 불가능한 것"이며, 무결성 제약과 정책 판정을 섞지 않는다. **반대로 첨부 용량 상한(10MB)은 CHECK로 건다** — 운영 중 조정 요구가 없는 고정값이라 정책값으로 둘 이유가 없다.
+> **CHECK로 걸지 않는 것 넷을 명시한다.** ① **출근 창**(daily_work_schedules.start_time이 app_settings의 창 안인지) — 소프트 제약이라 창 밖 입력을 허용하고 화면에서 구분 표시한다. ② **슬롯당 항목 수 상한** — v5에서 폐지했다. 종전에는 정책값이라 CHECK가 담을 수 없어 트리거가 강제했고, 지금은 강제하는 주체 자체가 없다. ③ **보관 카테고리 참조 금지** — 부분 인덱스를 대상 키로 삼는 FK를 PostgreSQL이 지원하지 않아 제약으로 표현할 수 없다(아래 한계 절). ④ **첨부 MIME 허용 목록** — 운영 설정값이라 CHECK 표현식에 담을 수 없고 버킷 설정·애플리케이션 검증이 맡는다. 넷 다 "정책이지 무결성이 아닌 것" 또는 "제약으로 표현 불가능한 것"이며, 무결성 제약과 정책 판정을 섞지 않는다. **반대로 첨부 용량 상한(10MB)은 CHECK로 건다** — 운영 중 조정 요구가 없는 고정값이라 정책값으로 둘 이유가 없다.
 
 > **work_logs에 CHECK(skipped OR category_id IS NOT NULL)가 없다**: 카테고리가 항목(work_log_entries)으로 내려가면서 "카테고리 없는 슬롯"이 아니라 **"항목 없는 슬롯"** 이 건너뜀의 정의가 되었다. 조건부 CHECK 대신 work_log_entries.category_id를 NOT NULL로 두고, skipped 슬롯의 항목 금지는 트리거가 담당한다([03_work_logs.md](./03_work_logs.md)).
 
@@ -193,7 +194,7 @@ PostgreSQL native enum으로 정의하며 전 도메인이 공유한다.
 | 요구 | 왜 제약이 될 수 없는가 | 대체 방어 |
 |------|----------------------|----------|
 | 보관된 카테고리로의 신규 참조 금지 | 보관은 행 삭제가 아니라 컬럼 갱신이라 참조 대상이 여전히 존재한다. 부분 인덱스를 FK 대상 키로 삼는 것을 PostgreSQL이 지원하지 않는다 | upsert_work_log RPC가 검증하고 log.category_archived(422)를 던진다. **직접 INSERT 경로로는 통과할 수 있다** |
-| 슬롯당 항목 수 상한 | 값이 app_settings의 정책값이라 CHECK 표현식에 담을 수 없다(CHECK는 상수·같은 행 컬럼만 참조) | work_log_entries_limit_guard BEFORE INSERT 트리거 |
+| 슬롯당 항목 수 상한 | **v5에서 폐지** — 배분 규약이 산식 팽창을 막으므로 개수를 막을 근거가 없다 | 강제 주체 없음(app_settings 컬럼은 하위 호환으로만 존치) |
 | skipped 슬롯에 항목 금지 | 다른 테이블(work_logs.skipped)의 값을 봐야 한다 | 같은 트리거가 함께 판정 |
 | 태스크 계층 3단계·순환 금지 | 재귀 탐색이 필요하다 | tasks_hierarchy_guard BEFORE 트리거(definer) |
 | 컬럼 수준 권한(**리더 전용 6컬럼** 등) | RLS는 행 단위라 컬럼을 표현하지 못한다 | BEFORE UPDATE 컬럼 가드 |
@@ -212,7 +213,7 @@ PostgreSQL native enum으로 정의하며 전 도메인이 공유한다.
 | profiles · notification_settings · mail_settings · categories · work_logs · work_log_entries · tasks · ai_summaries · leaves · teams · daily_work_schedules · app_settings (**12개**) | **set_updated_at**(BEFORE UPDATE) | updated_at 보유 테이블 UPDATE 시 자동 갱신 |
 | tasks | **sync_completed_at**(BEFORE INSERT OR UPDATE) | status = DONE 진입 시 completed_at 기록 · **DONE 유지 시 기존 값 보존**(클라이언트 입력 무시) · DONE 이탈 시 NULL |
 | work_log_entries | **auto_start_task**(AFTER INSERT OR UPDATE OF task_id) | task_id 연결 시 대상 태스크가 BACKLOG·TODO면 IN_PROGRESS로 자동 전이 + IN_PROGRESS 컬럼 맨 뒤 sort_key(max + 1000) 부여 |
-| work_log_entries | **work_log_entries_limit_guard**(BEFORE INSERT) | 슬롯 항목 수가 app_settings.max_entries_per_slot을 넘으면 거부(log.entry_limit_exceeded 422) · skipped 슬롯에 항목을 넣으면 거부(log.entry_on_skipped_slot 409) |
+| work_log_entries | **work_log_entries_limit_guard**(BEFORE INSERT) | skipped 슬롯에 항목을 넣으면 거부(log.entry_on_skipped_slot 409). 슬롯 항목 수는 세지 않는다(v5 상한 폐지) |
 | tasks | **tasks_column_guard**(BEFORE INSERT OR UPDATE) | 팀 태스크의 **리더 전용 6컬럼**(difficulty · estimated_minutes · user_id · team_id · **start_date · due_date**) 변경을 비리더·비admin이 시도하면 거부(team.field_locked 403). 판정 기준은 변경 **전** 팀(OLD.team_id) · 개인 태스크는 가드 미적용(**tasks_insert가 타인 배정 개인 태스크를 막아 소유자가 곧 생성자다**) · team_id 변경은 admin 전용 · **INSERT 시 하는 일은 담당자의 그 팀 소속 검증**(team.not_member 403) 하나다 — 비리더의 INSERT는 tasks_insert 정책 단계에서 이미 거부되므로 강제 초기화 분기를 두지 않는다. **기간 두 컬럼을 넣는 근거**는 due_date가 계획 이행률(22)의 마감 도래 판정과 납기 준수율(18)의 기준일이라 **가중 40/100이 담당자 자기 채점 대상**이 되기 때문이다(D-18) |
 | tasks | **tasks_hierarchy_guard**(BEFORE INSERT OR UPDATE OF parent_id, **definer**) | 자기참조·순환(재귀 CTE)·깊이 3단계 상한 위반 거부(board.invalid_hierarchy 422). **DB 트리거가 정본, RPC·앱은 UX 사전 검증** |
 | task_issues | **task_issues_guard**(BEFORE UPDATE) | 허용 변경 컬럼은 status · resolved_at · promoted_task_id · **resolution** 넷이다 · content 불변(task.issue_content_immutable 403) · **resolution은 NULL → 값 1회만 허용**하고 값 변경·값 → NULL을 거부(task.issue_resolution_immutable 403) · resolved_by를 트리거가 auth.uid()로 강제 · **RESOLVED → OPEN 재오픈 거부**(team.field_locked 403) |

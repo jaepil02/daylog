@@ -4,6 +4,7 @@
 > **작성일**: 2026-07-25
 > **개정일**: 2026-07-26 — 배분 분 폐기(동시 진행 전환). 다중 항목 저장의 기대값을 항목당 30분 투입 분으로 뒤집고 슬롯 항목 상한 기본값을 6으로 갱신했다(D-17)
 > **원천**: [../02_features/04_quick_record.md](../02_features/04_quick_record.md) · [../03_requirements/05_quick_record.md](../03_requirements/05_quick_record.md) · [../05_database/03_work_logs.md](../05_database/03_work_logs.md) · [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md) · [../06_api/04_worklog.md](../06_api/04_worklog.md) · [../07_screen/06_quick_record.md](../07_screen/06_quick_record.md) · [01_test_strategy.md](./01_test_strategy.md)
+> **개정일**: 2026-07-27 — 효율 산식 v5(상한 폐지) 반영. TC-QUICK-02-B1의 기대값을 거부 → **허용**으로 뒤집고 에러 코드 커버에서 log.entry_limit_exceeded를 뺀다. **TC 수는 그대로다**
 
 30분 경계마다 전역 오버레이로 직전 슬롯을 묻는 입력 루프다. 검증의 핵심은 **"무엇이 DB에 남고 무엇이 남지 않는가"** 다 — 저장은 슬롯 + 항목 행을, 건너뛰기는 skipped 행 하나를 남기고, **스누즈는 아무것도 남기지 않는다**. 셋의 화면 결과는 "모달이 닫힌다"로 동일하므로 화면만 보면 구별되지 않는다. 또 하나의 축은 **경계 판정 방식**이다 — 장시간 setTimeout에 의존하면 비활성 탭에서 타이머가 지연·병합돼 경계를 통째로 건너뛰는데, 이것도 화면에서는 "알림이 안 왔다"로만 보인다.
 
@@ -52,7 +53,7 @@
 | TC-QUICK-02-S1 | 보안 | P0 | 모달·다이얼로그가 열린 상태 | 경계 도달 | **모달 위에 오버레이가 얹히지 않는다** | 동시 오버레이 레이어 수가 항상 1이다(미팅 요구 8) | REQ-QUICK-02·REQ-CMN-06 |
 | TC-QUICK-02-N2 | 정상 | P0 | 오버레이 표시 | 항목 2개 입력 후 저장 | 저장 완료 | work_logs 1행 + work_log_entries 2행 — **타임테이블과 같은 결과** | REQ-QUICK-03 |
 | TC-QUICK-02-C1 | 동시성·정합 | P0 | 위와 동일 | 같은 슬롯을 타임테이블에서도 저장 | 마지막 결과 표시 | 두 경로가 **같은 upsert_work_log RPC**를 쓰므로 결과가 동일하다 · work_logs 정확히 1행 | REQ-QUICK-03·REQ-LOG-11 |
-| TC-QUICK-02-B1 | 경계 | P1 | max_entries_per_slot 6 | 항목 6개 저장 / 7개 시도 | 성공 / 오류 | log.entry_limit_exceeded(422) — **work_log_entries_limit_guard 트리거**가 강제한다(화면 검증은 보조) | REQ-QUICK-03·REQ-LOG-07 |
+| TC-QUICK-02-B1 | 경계 | P1 | max_entries_per_slot 6 | 항목 6개 저장 / 7개 저장 | 둘 다 성공 | **상한이 폐지돼 정책값 6을 넘어도 저장된다**(v5). log.entry_limit_exceeded는 발화하지 않는다 | REQ-QUICK-03·REQ-LOG-07 |
 | TC-QUICK-02-B2 | 경계 | P0 | 항목 6개 저장 | 투입 분·점유 분·동시 진행 밀도 확인 | **항목당 30분** · 슬롯 점유 30분 · 밀도 6.0 | 타임테이블 경로와 같은 값이 나온다 — 두 경로가 같은 RPC를 쓰므로 한쪽만 항목 수로 나누면 같은 슬롯이 화면마다 다른 시간을 보인다 | REQ-QUICK-03·REQ-LOG-09·REQ-GLB-06 |
 | TC-QUICK-02-E1 | 오류 | P1 | 보관 카테고리 | 그 카테고리로 저장 | 오류 통지 | log.category_archived(422) | REQ-QUICK-03·REQ-LOG-03 |
 | TC-QUICK-02-E2 | 오류 | P1 | 같은 태스크를 두 항목에 연결 | 저장 | 오류 통지 | log.duplicate_task_entry(409) | REQ-QUICK-03·REQ-LOG-08 |
@@ -192,7 +193,7 @@
 - **기능 9/9 매핑 · 누락 0** — F-QUICK-01~09 전수가 ≥1 TC를 갖는다.
 - **REQ 12/12 매핑 · 누락 0** — REQ-QUICK-01~12 전수가 근거 REQ 줄에 등장한다.
 - 도메인 TC 정의 수 **68**.
-- **에러 코드 커버**: quick.slot_not_due(409 — TC-QUICK-01-E1·TC-QUICK-04-E1) · quick.notification_denied(403 — TC-QUICK-03-E1) · log.entry_limit_exceeded(422 — TC-QUICK-02-B1) · log.entry_on_skipped_slot(409 — TC-QUICK-04-E2) · log.duplicate_task_entry(409 — TC-QUICK-02-E2) · log.category_archived(422 — TC-QUICK-02-E1) · common.not_found(404 — TC-QUICK-09-X2). **도메인 에러 코드 2종 전수 커버**.
+- **에러 코드 커버**: quick.slot_not_due(409 — TC-QUICK-01-E1·TC-QUICK-04-E1) · quick.notification_denied(403 — TC-QUICK-03-E1) · log.entry_on_skipped_slot(409 — TC-QUICK-04-E2) · log.duplicate_task_entry(409 — TC-QUICK-02-E2) · log.category_archived(422 — TC-QUICK-02-E1) · common.not_found(404 — TC-QUICK-09-X2). **도메인 에러 코드 2종 전수 커버**.
 - **AC 연결**: **AC-02**(30분 경계 알림·스누즈·누락 처리 — TC-QUICK-01-N1·X1 · TC-QUICK-04-N2·N3·X1 · TC-QUICK-06-N1. **스누즈는 DB에 아무 행도 남기지 않고 건너뛰기만 skipped로 영속한다**는 AC 문구를 TC-QUICK-04-C2가 직접 판정한다) · **AC-03**(TC-QUICK-02-C1).
 - **분모 단일 정본 대조**: TC-QUICK-07-C1이 질의 대상 집합과 기록률 분모 집합의 동일성을 판정하며, 여섯 소비처 전체 일치는 [06](./06_critical_test_cases.md) CT-WIN-02와 [17](./17_tc_efficiency.md) TC-EFF-03-C1이 담당한다.
 

@@ -8,6 +8,7 @@
 > **원천**: [../02_features](../02_features/README.md) 전 15파일(150기능 채번 정본) · [README.md](./README.md)(화면 인벤토리 22본) · [01_standards.md](./01_standards.md)(접근권한·요소 규약) · 03~13 도메인 화면 명세 · .omc/handoffs/rbac_task_creation_change.md 4-1절
 
 > **이 문서의 지위**: **뼈대**다. 매핑의 화면 측 근거는 각 도메인 파일의 담은 기능ID이고 기능 측 정본은 02_features다. 두 쪽과 이 표의 최종 정합 검증은 추적성 담당자가 수행한다 — 어긋나면 02_features(기능)와 03~13(화면)이 우선하며 이 표를 근거로 기능·화면을 바꾸지 않는다.
+> **개정일**: 2026-07-27 — F-LOG-04의 기능명을 슬롯 항목 수 상한 → **슬롯 항목 가드**로 개정한다(효율 산식 v5 상한 폐지). 매핑 화면·기능ID 수는 그대로다
 
 **보장 조건**: 150개 기능ID 전부가 ≥ 1개 화면코드 또는 (서버)·(전역)·(크론)에 매핑된다(미매핑 0건).
 
@@ -69,7 +70,7 @@
 | F-LOG-01 | 30분 슬롯 타임테이블 | LOG-DAY |
 | F-LOG-02 | 슬롯 기록 작성 · 편집 · 삭제 | LOG-DAY |
 | F-LOG-03 | 슬롯 다중 업무 기록 | LOG-DAY · QUICK-MODAL |
-| F-LOG-04 | 슬롯 항목 수 상한 | LOG-DAY · QUICK-MODAL · (서버) |
+| F-LOG-04 | 슬롯 항목 가드 | LOG-DAY · QUICK-MODAL · (서버) |
 | F-LOG-05 | 슬롯 시간 축 규약 | LOG-DAY · QUICK-MODAL · DASH-HOME(소비) · WEEK-HEATMAP(소비) · TASK-DETAIL(소비) · EFF-STATS(소비) |
 | F-LOG-06 | 동일 시점 중복 기록 방지 | LOG-DAY · QUICK-MODAL · (서버) |
 | F-LOG-07 | 연속 구간 일괄 입력 | LOG-DAY |

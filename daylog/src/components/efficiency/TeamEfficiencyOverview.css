@@ -1,0 +1,114 @@
+/* 팀 효율 개요 — 컴팩트 표. 좁은 폭에서는 자체 가로 스크롤(페이지는 스크롤하지 않는다) */
+.team-eff__average {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+.team-eff__average strong {
+  font-size: var(--text-label-lg);
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+.team-eff__average-note {
+  color: var(--color-on-surface-variant);
+}
+
+.team-eff__scroll {
+  overflow-x: auto;
+}
+
+.team-eff {
+  width: 100%;
+  min-width: 560px;
+  border-collapse: collapse;
+}
+
+.team-eff th {
+  text-align: left;
+  font-size: var(--text-label-md);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--color-outline-variant);
+  white-space: nowrap;
+}
+
+.team-eff td {
+  padding: 6px 12px;
+  font-size: var(--text-body-md);
+  color: var(--color-on-surface);
+  border-bottom: 1px solid var(--color-outline-variant);
+  vertical-align: middle;
+}
+
+.team-eff tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.team-eff__row--selected {
+  background: var(--color-secondary-container);
+}
+
+.team-eff__name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--color-primary);
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.team-eff__name:hover {
+  text-decoration: underline;
+}
+
+.team-eff__self {
+  font-size: var(--text-label-sm);
+  font-weight: 500;
+  color: var(--color-on-surface-variant);
+  border: 1px solid var(--color-outline-variant);
+  border-radius: 999px;
+  padding: 0 6px;
+}
+
+/* 등급 문자 — 색은 grade.css의 eff-grade--* 가 준다(색만으로 구분하지 않는다) */
+.team-eff__grade {
+  font-size: var(--text-title-md);
+  font-weight: 700;
+}
+
+.team-eff__num {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+th.team-eff__num {
+  text-align: left;
+}
+
+.team-eff__sub {
+  margin-left: 6px;
+  font-size: var(--text-label-sm);
+  color: var(--color-on-surface-variant);
+}
+
+.team-eff__none {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+.team-eff__empty,
+.team-eff__caption {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}

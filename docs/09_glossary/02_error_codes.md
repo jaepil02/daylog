@@ -5,6 +5,7 @@
 > **개정일**: 2026-07-26 — 태스크 생성·삭제 권한 축소와 협업 표면(댓글·첨부·이슈 처리 내용) 신설에 따른 에러 코드 7종 등재(결정0726)
 > **개정일**: 2026-07-26 — 지표 입력 자기 조작 차단(D-18)에 따라 team.assignment_requires_team 1종을 신설해 71종 → 72종으로 갱신한다
 > **원천**: [../02_features](../02_features/README.md) 15파일의 에러 코드 절 전수 수집 · 확정 의사결정 18건([../01_overview/06_design_decisions.md](../01_overview/06_design_decisions.md))
+> **개정일**: 2026-07-27 — 효율 산식 v5로 슬롯 항목 수 상한을 폐지한다. log.entry_limit_exceeded는 발화 지점이 없어졌으나 **사전에서 지우지 않는다** — 등재된 코드를 지우면 클라이언트 매핑에 결번이 생긴다. 에러 코드 수는 그대로다
 
 에러는 **{domain}.{snake_case} 코드 + HTTP 상태**로 반환한다. 사용자 열거·정보 비노출 원칙을 지키고(로그인 실패는 통일 코드, 비소유 자원은 404) 클라이언트 검증은 UX 보조이며 **서버 검증이 최종 판단**이다. 본 표는 DayLog 전 문서에 등장하는 명시 에러 코드의 **유일 정본**이며, 새 코드는 여기서만 채번한다 — [../06_api/02_errors.md](../06_api/02_errors.md)는 미러다.
 
@@ -100,7 +101,7 @@
 | 코드 | HTTP | 발생 맥락 |
 |------|:----:|-----------|
 | log.invalid_slot | 422 | 30분 경계가 아닌 시각 또는 근무 window 범위 밖 입력(F-LOG-01·06) |
-| log.entry_limit_exceeded | 422 | 슬롯 항목 수가 회사 정책 상한을 초과(F-LOG-04) |
+| log.entry_limit_exceeded | 422 | 슬롯 항목 수가 회사 정책 상한을 초과(F-LOG-04). **v5에서 상한을 폐지해 현재 발화 지점이 없으며** 사전 등재만 유지한다 — 등재된 코드를 지우면 클라이언트 매핑에 결번이 생긴다 |
 | log.entry_on_skipped_slot | 409 | 건너뜀 슬롯에 항목 추가 시도(F-LOG-04) |
 | log.duplicate_task_entry | 409 | 같은 슬롯에 같은 태스크를 중복 연결(F-LOG-04) |
 | log.task_not_yours | 422 | 타인 담당 태스크를 기록에 연결 시도 — 복합 FK work_log_entries_task_fk(user_id, task_id) 위반을 앱이 좁힌 코드. UI는 선택지를 본인 담당으로 제한해 정상 경로에서는 나오지 않는다(F-BOARD-16) |
@@ -118,7 +119,7 @@
 | quick.slot_not_due | 409 | 아직 도래하지 않은 슬롯에 대한 질의·저장 요청(F-QUICK-01·06) |
 | quick.notification_denied | 403 | 브라우저 알림 권한이 거부된 상태의 알림 발송 요청 — 앱 내 모달로 폴백한다(F-QUICK-03) |
 
-빠른 기록의 슬롯 형식 위반·항목 수 초과는 log.invalid_slot·log.entry_limit_exceeded를 재사용한다 — 같은 위반에 코드를 새로 파면 클라이언트 분기가 둘로 갈린다.
+빠른 기록의 슬롯 형식 위반은 log.invalid_slot을 재사용한다 — 같은 위반에 코드를 새로 파면 클라이언트 분기가 둘로 갈린다. 항목 수 초과에 쓰던 log.entry_limit_exceeded는 v5 상한 폐지로 발화 지점이 없어졌으나 코드 자체는 사전에 남긴다.
 
 ### board — 보드 (6종)
 

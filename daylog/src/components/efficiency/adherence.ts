@@ -12,10 +12,15 @@
 // **모집단 정의는 DB(private.calc_efficiency_core)를 그대로 따른다**
 // (docs/02_features/08_efficiency.md "공수 정확도" 블록):
 //   기간 내 완료(completed_at ∈ [from, to] 사용자 시간대) · estimated_minutes NOT NULL · 실투입 > 0.
-//   실투입은 **태스크 전 기간** 연결 기록 × 30분이다 — 기간으로 자르면 조회 구간을 걸쳐 진행된
+//   실투입은 **태스크 전 기간** 연결 기록이다 — 기간으로 자르면 조회 구간을 걸쳐 진행된
 //   태스크의 투입이 잘려 r = 제한/실투입이 부풀고 공수 정확도가 과대평가된다.
 //   그래서 호출부는 stats_task_minutes를 **기간 인자 없이** 부른 결과를 넘긴다.
 //   (기간 내 투입을 쓰는 축은 공수 소화율(throughput_rate)이며 그쪽은 서버 성분값만 표시한다.)
+//
+// **산식 v5 — 실투입은 배분 투입 분이다**: 코어가 r의 분모로 쓰는 값이 "연결 슬롯 수 × 30"에서
+//   "Σ(30 × 그 항목의 생산성 가중치 ÷ 슬롯 내 가중치 합)"으로 바뀌었다. 표가 원시 투입으로 r을
+//   만들면 서버 성분과 재구성되지 않아 근거 구실을 못 하므로 여기서도 배분 축(allocatedMinutes)을
+//   쓴다. 원시 투입(rawMinutes)은 오독 방지를 위해 행에 함께 실어 표에서 나란히 보인다.
 
 import { utcToLocalSlot } from "@/lib/data/mappers";
 import type { Task, TaskDifficulty, TaskMinutes } from "@/lib/types";
@@ -25,10 +30,12 @@ export interface AdherenceRow {
   title: string;
   /** 제한 시간(분) — estimated_minutes. 모집단 조건상 항상 non-null */
   estimatedMinutes: number;
-  /** 실투입(분) — 연결 work_logs 슬롯 × 30(전 기간) */
+  /** 실투입(분) — **배분 투입 분**(전 기간). 코어가 r의 분모로 쓰는 값과 같은 축이다 */
   actualMinutes: number;
+  /** 원시 투입(분) — 연결 슬롯 수 × 30. 표시·대조용이며 점수 산출에 쓰지 않는다 */
+  rawMinutes: number;
   difficulty: TaskDifficulty;
-  /** 준수율 r = 제한 시간 ÷ 실투입 */
+  /** 준수율 r = 제한 시간 ÷ 배분 실투입 */
   ratio: number;
   /** 난이도 상한 cap = 1 + 0.1 × 난이도 */
   cap: number;
@@ -45,7 +52,12 @@ export function buildAdherenceRows(
   to: string,
   timezone: string,
 ): AdherenceRow[] {
-  const minutesById = new Map(taskMinutes.map((m) => [m.taskId, m.minutes]));
+  const minutesById = new Map(
+    taskMinutes.map((m) => [
+      m.taskId,
+      { allocated: m.allocatedMinutes, raw: m.minutes },
+    ]),
+  );
 
   const rows: AdherenceRow[] = [];
   for (const task of tasks) {
@@ -62,7 +74,9 @@ export function buildAdherenceRows(
     const completedOn = utcToLocalSlot(task.completedAt, timezone).slice(0, 10);
     if (completedOn < from || completedOn > to) continue;
 
-    const actualMinutes = minutesById.get(task.id) ?? 0;
+    const found = minutesById.get(task.id);
+    const actualMinutes = found?.allocated ?? 0;
+    const rawMinutes = found?.raw ?? 0;
     // 실투입 0은 r의 분모가 0이라 모집단에서 빠진다(DB 모집단 조건 actual_min > 0과 동일)
     if (actualMinutes <= 0) continue;
 
@@ -73,6 +87,7 @@ export function buildAdherenceRows(
       title: task.title,
       estimatedMinutes: task.estimatedMinutes,
       actualMinutes,
+      rawMinutes,
       difficulty: task.difficulty,
       ratio,
       cap,

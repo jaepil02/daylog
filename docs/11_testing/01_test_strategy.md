@@ -5,6 +5,7 @@
 > **개정일**: 2026-07-26 — 배분 분 폐기(동시 진행 전환). 공통 불변식을 **항목당 투입 분 30 고정**으로, 효율 산식을 6축으로 고치고 기준 픽스처의 항목 상한을 6으로, REQ 총수를 242로 갱신했다(D-17)
 > **개정일**: 2026-07-26 — 스크롤 격리 예외(폼 화면 4본) 폐지와 콘텐츠 전면 사용을 뷰포트 기준에 반영
 > **원천**: [../03_requirements/14_acceptance_criteria.md](../03_requirements/14_acceptance_criteria.md)(AC-01~11) · [../05_database/08_rls_policies.md](../05_database/08_rls_policies.md) · [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md) · [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md) · [../07_screen/01_standards.md](../07_screen/01_standards.md) · .omc/handoffs/design_contract.md D-04·D-12
+> **개정일**: 2026-07-27 — 효율 산식 v5로 슬롯 항목 수 상한을 폐지한다. 경계 유형 목록에서 슬롯 항목 상한을 빼고 회사 정책 시드의 max_entries_per_slot을 미강제 값으로 표기한다
 
 테스트는 요구사항(AC-01~11 · REQ 243 · 기능 150)의 실행 가능한 사양이다. 각 레이어는 그 레이어에서만 싸게·정확히 검증되는 것만 책임지고, **보안·RLS·소유자 격리·감사의 최종 판정은 항상 DB 레이어**다. 구현 착수 전이므로 현시점 실행 경로는 **수동 E2E(실브라우저 조작) + DB 상태 직접 대조** 하나이며, 자동화 3레이어(§3)는 도입 예정 설계다. 이 구분을 흐리면 존재하지 않는 자동 테스트를 통과 근거로 인용하게 된다.
 
@@ -76,7 +77,7 @@
 | 코드 | 유형 | 검증 대상 | 필수 조건 |
 |:---:|------|-----------|-----------|
 | N | 정상 | 해피패스·정상 저장·정상 표시 | 기능마다 ≥1 |
-| B | 경계 | 값 경계 양끝(유효 최대 + 초과 차단) | 경계값 보유 REQ마다 — 표시명 1~30 · 메모 ≤500 · 제목 1~100 · 카테고리명 1~20 · 이슈 본문 1~1000 · 스누즈 1~30 · 알림 주기 30·60 · estimated_minutes > 0 · 슬롯 항목 ≤ max_entries_per_slot · 휴가 전개 ≤366일 |
+| B | 경계 | 값 경계 양끝(유효 최대 + 초과 차단) | 경계값 보유 REQ마다 — 표시명 1~30 · 메모 ≤500 · 제목 1~100 · 카테고리명 1~20 · 이슈 본문 1~1000 · 스누즈 1~30 · 알림 주기 30·60 · estimated_minutes > 0 · 휴가 전개 ≤366일 |
 | E | 오류 | 검증 실패·에러 코드 반환·차단 | 도메인 에러 코드 전수 → ≥1(HTTP 상태 포함) |
 | S | 보안·격리 | RLS 소유자 격리·팀 확장 경계·존재 비노출·메모 미유출·시크릿 비노출 | 소유 자원·교차 계정·교차 팀·definer 함수·번들 시크릿 |
 | C | 동시성·정합 | 동시 요청·upsert 멱등·1행 갱신·상한 원자 선점 | UNIQUE·upsert·sort_key·상한 불변식 |
@@ -134,7 +135,7 @@
 | 시간대 | profiles.timezone = Asia/Seoul |
 | 개인 기본 근무시간 | profiles.work_start = 09:00 · work_end = 18:00(30분 격자 · 하루 18슬롯) |
 | 제외 시간대 | notification_settings.exclusions = 점심 12:30~13:30 1구간(기본값 · 2슬롯) · exclude_weekends = true |
-| 회사 정책 | app_settings — checkin_window 08:30~10:30 · base_work_minutes 450 · break_minutes 60 · grade_a/b/c_min 85·70·55 · **max_entries_per_slot 6** |
+| 회사 정책 | app_settings — checkin_window 08:30~10:30 · base_work_minutes 450 · break_minutes 60 · grade_a/b/c_min 85·70·55 · max_entries_per_slot 6(**미강제 — 하위 호환 값**) |
 | 기준 평일 분모 | 18 − 2(점심) = **16슬롯**. 이 값이 전 소비처 대조의 기준선이다 |
 | 카테고리 | 전사 공용 활성 4종(productivity_weight 1.00·1.00·0.50·0.00 각 1종 포함) + 보관 1종 |
 | 태스크 | M1 담당 개인 태스크 1건 · T1 팀 태스크 2건(estimated_minutes·difficulty·due_date 보유) |

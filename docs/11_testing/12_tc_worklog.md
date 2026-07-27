@@ -4,6 +4,7 @@
 > **작성일**: 2026-07-25
 > **개정일**: 2026-07-26 — 배분 분 폐기(동시 진행 전환). F-LOG-05 절을 **투입 분·점유 분·동시 진행 밀도 검증**으로 재작성하고 슬롯 항목 상한 기본값을 6으로 갱신했다(D-17)
 > **원천**: [../02_features/03_worklog.md](../02_features/03_worklog.md) · [../03_requirements/04_worklog.md](../03_requirements/04_worklog.md) · [../05_database/03_work_logs.md](../05_database/03_work_logs.md) · [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md) · [../05_database/11_calendar.md](../05_database/11_calendar.md) · [../05_database/14_work_schedules_policy.md](../05_database/14_work_schedules_policy.md) · [../06_api/04_worklog.md](../06_api/04_worklog.md) · [../07_screen/05_worklog.md](../07_screen/05_worklog.md) · [01_test_strategy.md](./01_test_strategy.md)
+> **개정일**: 2026-07-27 — 효율 산식 v5(상한 폐지) 반영. F-LOG-04를 슬롯 항목 가드로 바꾸고 TC-LOG-04-B2·S1의 기대값을 거부 → **허용**으로 뒤집는다. **TC 수 8은 그대로**이며 도메인 에러 코드 커버는 8종 중 7종이 된다(log.entry_limit_exceeded는 발화 지점이 없다)
 
 DayLog의 핵심 도메인이다. 저장 구조가 **work_logs(슬롯당 1행) 1:N work_log_entries N:1 tasks**로 갈리면서 검증해야 할 불변식이 셋 늘었다 — 슬롯 원장이 1행을 유지하는가, 두 시간 축(투입 분·점유 분)이 각자의 정의대로 산출되는가, 항목 상한·건너뜀 가드가 화면이 아니라 트리거에서 발화하는가. 이 셋은 전부 화면에서 정상으로 보이는 채로 깨질 수 있다. 슬롯이 하나 더 생겨도 화면은 항목을 나열할 뿐이고, 투입 분을 항목 수로 나눠 계상해도 합계가 그럴듯해 보이며, 상한 검증이 화면에만 있으면 직접 INSERT로 상한 초과 슬롯이 만들어진다. 따라서 전 변이 케이스가 **행 수·컬럼 값·제약 발화**를 판정 기준으로 둔다.
 
@@ -18,7 +19,7 @@ DayLog의 핵심 도메인이다. 저장 구조가 **work_logs(슬롯당 1행) 1
 | 팀 축 | L1(T1 팀장) · A1(관리자) — 기록 비확장(T-1~T-4) 확인용 |
 | 카테고리 | 전사 공용 활성 4종 + **보관 1종**(archived_at 설정) |
 | 태스크 | M1 담당 태스크 2건(하나는 estimated_minutes·difficulty 보유) · **M2 담당 태스크 1건**(복합 FK 위반 시도 대상) |
-| 항목 상한 | app_settings.max_entries_per_slot = 6(기본) · 2로 낮춘 비소급 검증용 상태 1회 |
+| 항목 상한 | 없음(v5) — app_settings.max_entries_per_slot = 6은 하위 호환 값이며 강제되지 않는다. 상한 미강제 검증용으로 값을 2로 낮춘 상태 1회를 둔다 |
 | 휴가 | FULL 1일 · HALF_AM 1일 · HALF_PM 1일 · 기존 기록이 있는 휴가일 1일(공존 경고용) |
 | 공휴일 | holidays에 당월 공휴일 1일 이상(시드 또는 동기화 크론 1회 실행 — **비면 분모 검증이 성립하지 않는다**) |
 | 일별 근무시간 | daily_work_schedules 설정일 1일(예 10:00~19:00) · 분 단위 경계일 1일(예 09:20~18:20) · 미설정일 1일 |
@@ -84,17 +85,17 @@ DayLog의 핵심 도메인이다. 저장 구조가 **work_logs(슬롯당 1행) 1
 
 ---
 
-## F-LOG-04 슬롯 항목 수 상한  P1
+## F-LOG-04 슬롯 항목 가드  P1
 
-**근거 REQ**: REQ-LOG-07(app_settings.max_entries_per_slot **기본 6** · **BEFORE INSERT 트리거 강제** · 화면 검증은 UX 보조 · 상한 하향 시 비소급) · REQ-LOG-08(건너뜀 슬롯 항목 거부 · 같은 슬롯 같은 태스크 중복 차단)
+**근거 REQ**: REQ-LOG-07(**항목 수 상한 폐지** · 트리거가 개수를 세지 않는다 · app_settings.max_entries_per_slot은 하위 호환 컬럼) · REQ-LOG-08(건너뜀 슬롯 항목 거부 · 같은 슬롯 같은 태스크 중복 차단)
 
-> **기본값 6의 근거는 화면 한 칸의 렌더 밀도와 현실적인 동시 진행 세션 수**다 — 항목이 늘수록 한 항목의 시간이 잘게 쪼개지던 종전 근거는 동시 진행 전환으로 사라졌다(D-17). CHECK 범위 1~10은 그대로다.
+> **상한을 폐지한 근거는 효율 산식 v5의 배분 규약**이다 — 슬롯 30분을 생산성 가중치에 비례해 나누므로 항목을 늘려도 공수 성분이 팽창하지 않고, 개수를 막을 근거가 사라졌다. app_settings의 CHECK 범위 1~10과 컬럼은 하위 호환으로 남되 강제 지점이 없다.
 
 | TC ID | 유형 | 우선순위 | 선행조건 | 절차 | 기대 UI | 기대 DB / 검증 | 근거 |
 |-------|------|:---:|----------|------|---------|----------------|------|
-| TC-LOG-04-B1 | 경계 | P1 | max_entries_per_slot = 6 | 한 슬롯에 항목 6개 저장 | 저장 성공 | work_log_entries 6행 — 상한 정확히 도달은 통과한다 | REQ-LOG-07 |
-| TC-LOG-04-B2 | 경계 | P1 | 위와 동일 | 항목 7개 저장 시도 | 오류 통지 | log.entry_limit_exceeded(422) — **work_log_entries_limit_guard**(BEFORE INSERT)가 발화한다 | REQ-LOG-07 |
-| TC-LOG-04-S1 | 보안 | P0 | 위와 동일 | **화면을 거치지 않고 직접 INSERT로 7번째 항목 추가** | 해당 경로가 화면에 없다 | 거부 — 강제 지점이 화면이 아니라 트리거임을 실증한다. 화면 검증만 있으면 이 케이스가 통과해 버린다 | REQ-LOG-07·REQ-GLB-19 |
+| TC-LOG-04-B1 | 경계 | P1 | max_entries_per_slot = 6 | 한 슬롯에 항목 6개 저장 | 저장 성공 | work_log_entries 6행 | REQ-LOG-07 |
+| TC-LOG-04-B2 | 경계 | P1 | 위와 동일 | 항목 7개 이상 저장 | 저장 성공 | work_log_entries 7행 이상 — **상한이 폐지됐으므로 정책값 6을 넘어도 통과한다**. log.entry_limit_exceeded는 발화하지 않는다 | REQ-LOG-07 |
+| TC-LOG-04-S1 | 보안 | P0 | max_entries_per_slot = 2로 낮춘 상태 | **화면을 거치지 않고 직접 INSERT로 3번째 항목 추가** | 화면에 해당 경로가 없다 | 성공 — 정책값을 낮춰도 강제 지점이 없음을 실증한다. 상한을 되살리면 이 케이스가 먼저 깨진다 | REQ-LOG-07·REQ-GLB-19 |
 | TC-LOG-04-E1 | 오류 | P1 | skipped = true 슬롯 | 그 슬롯에 항목 추가 시도 | 오류 통지 | log.entry_on_skipped_slot(409) — 건너뜀은 분모에서 빠지므로 항목이 붙으면 **분모 없는 투입 시간**이 생긴다 | REQ-LOG-08 |
 | TC-LOG-04-E2 | 오류 | P1 | 태스크 A 연결 항목 존재 | 같은 슬롯에 태스크 A를 다시 연결 | 오류 통지 | log.duplicate_task_entry(409) — 부분 UNIQUE (work_log_id, task_id) WHERE task_id IS NOT NULL | REQ-LOG-08 |
 | TC-LOG-04-X1 | 엣지 | P1 | 태스크 미연결 항목 2개 | 같은 슬롯에 task_id NULL 항목을 하나 더 추가 | 저장 성공 | 부분 UNIQUE는 task_id IS NOT NULL에만 걸리므로 **NULL 항목 다수는 허용**된다 | REQ-LOG-08 |
@@ -320,7 +321,7 @@ DayLog의 핵심 도메인이다. 저장 구조가 **work_logs(슬롯당 1행) 1
 | F-LOG-01 | 30분 슬롯 타임테이블 | P0 | REQ-LOG-01·02 | TC-LOG-01-N1~S3(8) | N·C·Z·X·S |
 | F-LOG-02 | 슬롯 기록 작성 · 편집 · 삭제 | P0 | REQ-LOG-03·04 | TC-LOG-02-N1~X1(12) | N·B·E·S·X |
 | F-LOG-03 | 슬롯 다중 업무 기록 | P0 | REQ-LOG-05·06 | TC-LOG-03-N1~X1(9) | N·C·S·E·X |
-| F-LOG-04 | 슬롯 항목 수 상한 | P1 | REQ-LOG-07·08 | TC-LOG-04-B1~X3(8) | B·S·E·X |
+| F-LOG-04 | 슬롯 항목 가드 | P1 | REQ-LOG-07·08 | TC-LOG-04-B1~X3(8) | B·S·E·X |
 | F-LOG-05 | 슬롯 시간 축 규약 | P0 | REQ-LOG-09 | TC-LOG-05-N1~X2(8) | N·B·C·X |
 | F-LOG-06 | 동일 시점 중복 기록 방지 | P0 | REQ-LOG-10·11 | TC-LOG-06-N1~S1(6) | N·C·X·S |
 | F-LOG-07 | 연속 구간 일괄 입력 | P1 | REQ-LOG-12 | TC-LOG-07-N1~X3(6) | N·C·X |
@@ -338,7 +339,7 @@ DayLog의 핵심 도메인이다. 저장 구조가 **work_logs(슬롯당 1행) 1
 - **기능 17/17 매핑 · 누락 0** — F-LOG-01~17 전수가 ≥1 TC를 갖는다.
 - **REQ 26/26 매핑 · 누락 0** — REQ-LOG-01~26 전수가 근거 REQ 줄에 등장한다.
 - 도메인 TC 정의 수 **130**.
-- **도메인 에러 코드 8종 전수 커버**: log.invalid_slot(422 — TC-LOG-02-E2) · log.entry_limit_exceeded(422 — TC-LOG-04-B2) · log.entry_on_skipped_slot(409 — TC-LOG-04-E1) · log.duplicate_task_entry(409 — TC-LOG-04-E2) · log.category_archived(422 — TC-LOG-02-E1) · log.leave_invalid_range(422 — TC-LOG-14-E1) · log.leave_range_too_long(422 — TC-LOG-14-B2) · log.invalid_work_schedule(422 — TC-LOG-16-E1). 여기에 common.validation_failed(400 — TC-LOG-02-B2) · common.not_found(404 — TC-LOG-11-E1)을 더한다.
+- **도메인 에러 코드 8종 중 7종을 커버한다**: log.invalid_slot(422 — TC-LOG-02-E2) · log.entry_on_skipped_slot(409 — TC-LOG-04-E1) · log.duplicate_task_entry(409 — TC-LOG-04-E2) · log.category_archived(422 — TC-LOG-02-E1) · log.leave_invalid_range(422 — TC-LOG-14-E1) · log.leave_range_too_long(422 — TC-LOG-14-B2) · log.invalid_work_schedule(422 — TC-LOG-16-E1). 여기에 common.validation_failed(400 — TC-LOG-02-B2) · common.not_found(404 — TC-LOG-11-E1)을 더한다. 남는 하나는 log.entry_limit_exceeded이며 v5 상한 폐지로 **발화 지점이 없어 커버할 케이스를 만들 수 없다** — 대신 TC-LOG-04-B2·S1이 그 코드가 나오지 않음을 검증한다.
 - **상위 게이트 연결**: T-1(TC-LOG-01-S2) · T-3(TC-LOG-01-S3) · T-10(TC-LOG-17-S1) · T-11(TC-LOG-16-S1) · T-12(TC-LOG-14-S1) · 교차 계정 3항(TC-LOG-02-S1) · 4항(TC-LOG-03-S1) · G-7 컬럼 가드 중 work_log_entries 상한·건너뜀(TC-LOG-04-S1·E1).
 - **AC 연결**: AC-03(TC-LOG-06-C1·C2) · AC-04(TC-LOG-10-Z1·Z3).
 - **잔여 위험 연결**: R-10 보관 카테고리 직접 INSERT(TC-LOG-02-S2 — 한계 등재).

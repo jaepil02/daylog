@@ -1,0 +1,8 @@
+/* 등급 색 토큰 — 클래스명은 grade.ts가 정하고 색은 여기 한 곳에서만 준다.
+   점수 카드·팀 효율 개요가 이 파일을 함께 import해 같은 등급이 같은 색으로 보이게 한다.
+   색은 보조 축이며 어느 표면이든 등급 문자를 함께 적는다(§5-2). */
+.eff-grade--a { color: var(--color-success); }
+.eff-grade--b { color: var(--color-primary); }
+.eff-grade--c { color: var(--color-warning); }
+/* D는 오류색을 쓰지 않는다 — 낙인 문안 금지와 같은 취지로 중립색까지만 간다 */
+.eff-grade--d { color: var(--color-on-surface-variant); }

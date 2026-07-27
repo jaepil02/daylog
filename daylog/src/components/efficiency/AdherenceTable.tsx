@@ -1,5 +1,9 @@
 // 태스크별 **공수 정확도**(estimate_rate) 드릴다운 표 (F-EFF-09)
-// 4열 계약: 제한 시간 · 실투입 · 난이도 · task_score
+// 5열 계약: 제한 시간 · 배분 실투입 · 원시 투입 · 난이도 · task_score
+//
+// **두 시간 축을 나란히 둔다**(산식 v5): 점수를 만드는 값은 배분 실투입이고, 타임테이블·
+// 카테고리별 통계가 보여 주는 값은 원시 투입이다. 한쪽만 실으면 "표의 실투입과 태스크별
+// 투입 시간 표의 값이 다르다"는 오독이 생긴다 — 두 축을 함께 적고 어느 쪽이 점수 축인지 밝힌다.
 //
 // 표 머리의 공수 정확도 수치는 **서버 반환값**(합계 행 estimate_rate)이다 — 아래 행들을
 // 가중 평균해 다시 만들지 않는다. 표는 그 값의 내역을 보여 근거를 대는 역할만 한다.
@@ -58,7 +62,8 @@ export function AdherenceTable({ rows, estimateRate }: AdherenceTableProps) {
             <tr>
               <th>태스크</th>
               <th className="adherence__num">제한 시간</th>
-              <th className="adherence__num">실투입</th>
+              <th className="adherence__num">배분 실투입</th>
+              <th className="adherence__num">원시 투입</th>
               <th>난이도</th>
               <th className="adherence__num">task_score</th>
             </tr>
@@ -86,6 +91,11 @@ export function AdherenceTable({ rows, estimateRate }: AdherenceTableProps) {
                     {formatMinutes(row.actualMinutes)}
                   </span>
                 </td>
+                <td className="adherence__num">
+                  <span className="adherence__raw">
+                    {formatMinutes(row.rawMinutes)}
+                  </span>
+                </td>
                 <td>
                   <span className="adherence__difficulty">
                     <StarRating value={row.difficulty} size={14} />
@@ -107,10 +117,14 @@ export function AdherenceTable({ rows, estimateRate }: AdherenceTableProps) {
       </div>
 
       <p className="adherence__caption">
-        준수율 r = 제한 시간 ÷ 실투입 · 난이도 상한 cap = 1 + 0.1 × 난이도 ·
-        task_score = min(r, cap). 실투입은 조회 기간이 아니라 그 태스크에 연결된 전
-        기간 기록(슬롯 × 30분)입니다 — 기간을 걸쳐 진행된 태스크의 투입이 잘리면
-        준수율이 부풀기 때문입니다. 기간 내 투입을 보는 축은 공수 소화율입니다.
+        준수율 r = 제한 시간 ÷ 배분 실투입 · 난이도 상한 cap = 1 + 0.1 × 난이도 ·
+        task_score = min(r, cap). <strong>배분 실투입</strong>은 슬롯 30분을 그 슬롯 항목들의
+        생산성 가중치에 비례해 나눈 값의 합입니다 — 한 슬롯의 배분 합은 언제나 30분이라 같은
+        30분을 여러 업무에 중복 계상할 수 없습니다. <strong>원시 투입</strong>은 그 업무가 놓인
+        슬롯 수 × 30분이며 타임테이블·카테고리별 통계가 쓰는 표시 축입니다(점수 산출에는 쓰지
+        않습니다). 두 값 모두 조회 기간이 아니라 그 업무에 연결된 전 기간 기록입니다 — 기간을
+        걸쳐 진행된 업무의 투입이 잘리면 준수율이 부풀기 때문입니다. 기간 내 투입을 보는 축은
+        공수 소화율입니다.
       </p>
     </>
   );

@@ -6,6 +6,7 @@
 > **개정일**: 2026-07-26 — member_task_entries 반환 컬럼을 engaged_minutes(투입 분 · integer)로 교체(D-17)
 > **개정일**: 2026-07-26 — 컬럼 가드 잠금 컬럼 6종 반영 · 자기 신고 축을 잔여 위험이 아닌 **의식적 설계 선택**으로 명문화(D-18 · ADR-29)
 > **원천**: .omc/handoffs/design_contract.md(D-02 · D-04 · D-12 · 7절 접근 모델 · 8절 효율 산식) · .omc/handoffs/rbac_task_creation_change.md(11절 보안 문서 반영) · [../04_architecture/09_decision_records.md](../04_architecture/09_decision_records.md)(ADR-11~15·27) · [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md) · [../05_database/12_teams.md](../05_database/12_teams.md) · [../../reference/docs/10_security/07_team_rbac.md](../../reference/docs/10_security/07_team_rbac.md)(형식 정본·**열람 결정은 정반대**)
+> **개정일**: 2026-07-27 — 효율 산식 v5로 슬롯 항목 수 상한을 폐지한다. work_log_entries의 INSERT 가드가 건너뜀 슬롯 하나로 줄어든다
 
 3단계 RBAC(**관리자 ⊃ 팀장 ⊃ 팀원**)의 보안 논증을 담는다. 역할 판정은 private security definer 헬퍼 5종이 전담하고, RLS가 표현하지 못하는 컬럼 권한은 BEFORE UPDATE 가드가 강제한다.
 
@@ -162,7 +163,7 @@ RLS는 행 단위라 컬럼 권한을 표현하지 못한다. 판정식 정본�
 | task_issues | content | 해결 처리 UPDATE에서 본문 불변. 처리자는 트리거가 강제 | task.issue_content_immutable 403 |
 | task_issues | **resolution** | **NULL → 값 1회만 허용.** 값이 있는 행의 다른 값으로의 변경과 값 → NULL을 모두 거부한다. content와 같은 불변 규칙에 두는 이유는 처리 내용이 **책임 추적 대상**이기 때문이다 — 나중에 고쳐 쓸 수 있으면 "무엇을 했다고 적었는가"의 기록 가치가 사라진다. 정정은 새 이슈 또는 댓글이 받는다 | task.issue_resolution_immutable 403 |
 | timesheets | superseded_at 외 전 컬럼 | 관리자 UPDATE도 마킹만 허용(timesheets_supersede_guard). **created_by는 확정자 계정 삭제 시 SET NULL 대상이면서 동시에 잠긴 컬럼**이라 참조 무결성 액션에만 예외를 둔다 — 중첩 실행 깊이로 구분하며 수동 NULL화·확정자 위조는 계속 거부한다 | team.timesheet_immutable 403 |
-| work_log_entries | (INSERT 시) 슬롯 항목 수 · 건너뜀 슬롯 | 상한 초과·건너뜀 슬롯 항목 거부 | log.entry_limit_exceeded 422 · log.entry_on_skipped_slot 409 |
+| work_log_entries | (INSERT 시) 건너뜀 슬롯 | 건너뜀 슬롯 항목 거부. 항목 수 상한은 두지 않는다(v5) | log.entry_on_skipped_slot 409 |
 
 - **판정 기준이 변경 전 팀(OLD.team_id)인 이유**: NEW 기준이면 팀을 옮기며 권한을 만들어내는 우회가 생긴다.
 - **생성자 컬럼은 nullable이어도 위조가 막힌다**: created_by 계열은 감사 FK라 계정 삭제 시 SET NULL 대상이므로 nullable이다. 그런데 **INSERT 경로로는 NULL이 들어가지 않는다** — INSERT 정책의 WITH CHECK가 created_by = auth.uid()이고 NULL 비교는 TRUE가 아니라 RLS가 거부한다. **NULL을 만들 수 있는 유일한 경로가 참조 무결성 액션**이며, 이것이 컬럼이 nullable인데도 생성자 위조·누락이 계속 막히는 근거다(ADR-26).

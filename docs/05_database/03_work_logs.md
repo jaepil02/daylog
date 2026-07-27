@@ -4,6 +4,7 @@
 > **작성일**: 2026-07-25
 > **원천**: .omc/handoffs/design_contract.md(5.5·5.6 · D-04·D-07·D-11) · [../../0724_meet.md](../../0724_meet.md)(미팅 1 — 한 타임에 태스크 2개 이상) · [../../reference/db_migration/0030_work_logs.sql](../../reference/db_migration/0030_work_logs.sql)
 > **개정일**: 2026-07-26 — 배분 분 폐기. 슬롯 다중 기록을 **동시 진행**으로 재정의해 점유 분·투입 분 2축 + 동시 진행 밀도로 전환하고 항목 상한 기본값을 6으로 올렸다(D-17)
+> **개정일**: 2026-07-27 — 효율 산식 v5(가중 배분 전환)로 **슬롯 항목 수 상한을 폐지**한다. 표시 축(점유 분·투입 분·동시 진행 밀도)은 그대로이며, 효율 공수 2성분만 쓰는 내부 축으로 배분 투입 분이 생겼다
 
 DayLog의 핵심 도메인이다. **30분 슬롯 하나가 work_logs 1행**이고, 그 슬롯 안에서 실제로 한 일들이 **work_log_entries N행**으로 매달린다. 슬롯 원장과 기록 항목을 두 테이블로 나눈 것이 이 설계의 중심 결정이며(미팅 1), 동일 시점 중복 저장 방지·UTC 저장 후 시간대 불변 표시·주간 단일 범위 조회라는 세 난제를 각각 유니크 제약 + upsert, timestamptz, 복합 인덱스로 해결한다.
 
@@ -62,7 +63,7 @@ DayLog의 핵심 도메인이다. **30분 슬롯 하나가 work_logs 1행**이�
 | updated_at | timestamptz | N | | DEFAULT now() + set_updated_at 트리거 |
 
 - **부분 UQ: UNIQUE(work_log_id, task_id) WHERE task_id IS NOT NULL.** 같은 슬롯에 같은 태스크를 두 번 연결하는 것을 막는다. 부분 인덱스인 이유는 task_id가 NULL인 항목(태스크 미연결 기록)이 한 슬롯에 여럿 있을 수 있기 때문이다 — 전체 UQ면 NULL 여럿이 허용되긴 하나 인덱스가 무의미한 NULL 엔트리로 커진다.
-- **슬롯당 항목 수 상한은 app_settings.max_entries_per_slot(기본 6)** 이며 work_log_entries_limit_guard가 BEFORE INSERT에서 강제한다(log.entry_limit_exceeded 422). 상한의 근거는 **화면 한 칸에 렌더할 수 있는 밀도와 현실적인 동시 진행 세션 수**다 — 항목이 늘수록 한 항목의 시간이 잘게 쪼개지던 문제는 동시 진행 전환(D-17)으로 사라졌으므로 더 이상 근거가 아니다. 정책값이라 CHECK가 아니라 트리거로 둔다 — CHECK는 상수만 담을 수 있고 admin이 값을 바꿀 수 있어야 한다.
+- **슬롯당 항목 수에 상한을 두지 않는다**(효율 산식 v5). 상한의 실질 효용은 한 슬롯의 30분이 항목 수만큼 팽창해 효율 공수 성분을 부풀리는 것을 막는 데 있었는데, 공수 2성분이 **배분 투입 분**(슬롯 30분 × 생산성 가중치 ÷ 슬롯 내 가중치 합)으로 옮겨 가면서 그 팽창이 사라졌다 — 개수를 막을 근거가 남지 않는다. work_log_entries_limit_guard는 건너뜀 슬롯 가드만 남기고(log.entry_on_skipped_slot 409) 개수를 세지 않으며, app_settings.max_entries_per_slot 컬럼과 log.entry_limit_exceeded 코드는 하위 호환으로 남되 발화하지 않는다. 화면은 항목 수를 세어 보여 주되 추가를 막지 않는다.
 - **user_id는 auth.users를 직접 참조하지 않는다.** 복합 FK (user_id, work_log_id) → work_logs(user_id, id)가 이미 소유자 일치를 강제하고, 계정 삭제는 work_logs CASCADE를 거쳐 전파된다. 직접 FK를 하나 더 두면 같은 행에 두 개의 CASCADE 경로가 생겨 무결성이 늘지 않는데 삭제 계획만 복잡해진다.
 - memo는 **팀장·admin에게 열리지 않는다**. RLS는 행 단위라 컬럼을 가리지 못하므로 이 테이블 자체를 팀 읽기 확장에서 제외하고, 팀 집계는 반환 타입에 memo가 없는 definer 함수만 쓴다(아래 특이사항 · D-04).
 

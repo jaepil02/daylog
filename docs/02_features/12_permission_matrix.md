@@ -8,6 +8,7 @@
 > **원천**: 설계 문서군 작업 계약(.omc/handoffs/design_contract.md) 4·5·6·7절 · 태스크 권한·협업 표면 작업 계약(.omc/handoffs/rbac_task_creation_change.md) 6·10절 · reference/features.md(역할별 권한 참고) · **정책 정본** [../05_database/08_rls_policies.md](../05_database/08_rls_policies.md)
 
 > **이 문서의 지위**: 본 매트릭스는 RLS 정책 정본([../05_database/08_rls_policies.md](../05_database/08_rls_policies.md))에서 파생한 **요약 뷰**다. 두 문서가 어긋나면 **05_database가 우선**하며 본 문서를 근거로 정책을 구현하지 않는다. 정책 SQL·헬퍼 정의·마이그레이션 순서는 05_database가 정본이다.
+> **개정일**: 2026-07-27 — 효율 산식 v5로 슬롯 항목 수 상한을 폐지한다. work_log_entries의 INSERT 가드가 건너뜀 슬롯 하나로 줄어든다
 
 역할 계층은 **관리자 ⊃ 팀장 ⊃ 팀원**이며 판정은 하이브리드다 — 관리자 여부는 profiles.is_admin 전역 판정, 팀장·팀원은 team_members.role 팀별 부여다. 기본 접근은 소유자 본인(user_id = auth.uid())이고 확장은 명시 정책으로만 연다. 확장 축은 세 가지다. ① 팀장은 리딩 팀 구성원의, 관리자는 전사의 **tasks · leaves · notification_settings · daily_work_schedules 4종**을 읽기 확장한다. ② **work_logs·work_log_entries는 읽기 확장하지 않는다** — 팀 열람은 반환 타입에 메모를 담지 않는 security definer 집계 함수만 통하며 호출은 감사 로그를 남긴다. ③ 쓰기는 원칙적으로 본인만이고 예외(팀장·관리자의 태스크 생성·할당·기간 조정·삭제·첨부 등록, 관리자 관리, 확정 스냅샷 생성)만 명시한다. 모든 판정은 애플리케이션 코드가 아니라 DB 계층에서 강제한다 — RLS + private security definer 헬퍼 + BEFORE UPDATE 컬럼 가드다. 계정 발급·비활성화·인수인계만 service role Route Handler 예외이며 서버가 관리자 가드를 재확인한다.
 
@@ -114,7 +115,7 @@ RLS는 행 단위만 표현하므로 컬럼 권한은 BEFORE UPDATE 트리거로
 | task_issues | content | 해결 처리 UPDATE에서 본문 변경 거부. 처리자는 트리거가 요청자로 강제한다 | task.issue_content_immutable(403) |
 | task_issues | resolution | NULL → 값 1회 기록만 허용. 값이 있는 행의 다른 값으로의 변경과 값 → NULL 되돌림을 거부한다 | task.issue_resolution_immutable(403) |
 | timesheets | 대체 시각 외 전 컬럼 | 관리자 UPDATE도 대체 표시만 허용 — 확정 스냅샷은 불변이다 | team.timesheet_immutable(403) |
-| work_log_entries | (INSERT 시) 슬롯 항목 수 · 건너뜀 슬롯 | 회사 정책의 항목 상한 초과 거부, 건너뜀 슬롯의 항목 추가 거부 | log.entry_limit_exceeded(422) · log.entry_on_skipped_slot(409) |
+| work_log_entries | (INSERT 시) 건너뜀 슬롯 | 건너뜀 슬롯의 항목 추가 거부. 항목 수는 세지 않는다(v5 상한 폐지) | log.entry_on_skipped_slot(409) |
 
 **tasks의 잠금 컬럼이 6개인 근거**: 가드의 목적은 담당자가 자기 효율 점수의 입력값을 스스로 조작하지 못하게 두는 것이다. **due_date는 계획 이행률(가중 22)의 "마감 도래" 판정과 납기 준수율(가중 18)의 기준일 두 곳의 입력**이라, 담당자가 마감을 미루면 그 태스크가 계획 이행률 분모의 마감 도래 미완료에서 빠지고 납기 준수율이 항상 참이 되어 **가중 40/100을 자기 채점**하게 된다. 난이도를 잠근 근거(난이도를 올리면 상한이 넓어져 초과 근무가 준수로 잡힌다)와 같은 논리다. **start_date는 산식의 직접 입력이 아니지만 간트 기간이 한 쌍으로 조정되므로 같은 축에 둔다** — 한쪽만 잠그면 리사이즈 핸들이 한 방향으로만 동작하는 UI가 되고 화면 명세를 다시 갈라야 한다.
 

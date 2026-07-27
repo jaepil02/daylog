@@ -977,6 +977,7 @@ export type Database = {
       stats_task_minutes: {
         Args: { p_from?: string; p_task_id?: string; p_to?: string }
         Returns: {
+          allocated_minutes: number
           task_id: string
           title: string
           total_minutes: number
