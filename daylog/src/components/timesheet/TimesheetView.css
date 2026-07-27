@@ -1,7 +1,13 @@
-/* TEAM-TIMESHEET 화면 레이아웃 — 툴바·패널·확정 이력
-   레이아웃 계약(UI/UX 원칙 2): 페이지는 스크롤하지 않는다. 헤더·툴바·고지·확정 이력은 고정이고
-   집계 그리드(.ts-grid)만 스크롤을 소유한다. AppShell content가 overflow를 갖지 않으므로
-   루트가 flex-1/min-height:0을 지켜야 잘리지 않는다. */
+/* TEAM-TIMESHEET 화면 레이아웃 — 툴바·선택 요약 스트립·본문 2단·확정 이력
+   (docs/07_screen/12_team.md:154 · 01_standards.md §5-4·§5-5)
+
+   레이아웃 계약(PC): 페이지는 스크롤하지 않는다. 페이지 헤더·툴바·선택 요약 스트립·확정
+   이력은 고정이고 **달력과 집계 미리보기만** 자기 영역에서 스크롤한다. 달력은 월 그리드라
+   스크롤하지 않고 셀 내부에서 표식을 접는다. AppShell content가 overflow를 갖지 않으므로
+   루트가 flex-1/min-height:0을 지켜야 잘리지 않는다.
+
+   모바일(<1024px): 셸이 콘텐츠 영역을 페이지 스크롤 소유자로 되돌린다. 여기서 데스크톱
+   수납 잠금(flex/min-height/overflow)을 함께 풀지 않으면 내부 구획이 0 높이로 접힌다. */
 
 .ts-page {
   display: flex;
@@ -9,87 +15,217 @@
   flex: 1;
   min-height: 0;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
 .ts-page__top {
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
+
+/* PageHeader의 기본 하단 여백은 이 화면의 gap과 겹쳐 세로를 두 번 먹는다 */
+.ts-page__top .page-header {
+  margin-bottom: 0;
+}
+
+.ts-page__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ── 툴바 ─────────────────────────────────────────────────────────────────── */
 
 .ts-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 16px;
+  padding: 12px 16px;
 }
 
 .ts-toolbar__field {
-  min-width: 200px;
-  flex: 1 1 200px;
+  min-width: 180px;
+  flex: 1 1 180px;
 }
 
-.ts-toolbar__period {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  flex: 1 1 320px;
+.ts-toolbar__label {
+  display: block;
+  margin-bottom: 2px;
+  font-size: var(--text-label-md);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
 }
 
-.ts-toolbar__period-head {
+.ts-toolbar__month {
+  flex: 0 1 auto;
+}
+
+.ts-toolbar__month-nav {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
 }
 
-.ts-toolbar__period-label {
-  min-width: 120px;
+.ts-toolbar__month-label {
+  min-width: 104px;
   text-align: center;
   font-size: var(--text-label-lg);
   font-weight: 600;
   color: var(--color-on-surface);
+  font-variant-numeric: tabular-nums;
 }
 
-.ts-toolbar__period-fields {
-  display: flex;
-  gap: 8px;
-}
-
-.ts-toolbar__period-fields > * {
-  flex: 1 1 0;
+.ts-toolbar__range {
+  flex: 1 1 240px;
   min-width: 0;
 }
 
-.ts-notice {
+.ts-toolbar__range-body {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ts-toolbar__range-value {
+  font-size: var(--text-label-lg);
+  font-weight: 700;
+  color: var(--color-primary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ── 선택 요약 스트립(12_team.md:152) ────────────────────────────────────── */
+
+.ts-strip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.ts-strip__cell {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-m3-md);
+  background: var(--color-surface-container-low);
+}
+
+.ts-strip__label {
+  font-size: var(--text-label-md);
+  color: var(--color-on-surface-variant);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ts-strip__value {
+  font-size: var(--text-title-md);
+  font-weight: 700;
+  color: var(--color-on-surface);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ts-strip__sub {
+  font-size: var(--text-label-sm);
+  font-weight: 400;
+  color: var(--color-on-surface-variant);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── 본문 2단 — 달력 | 집계 미리보기 ────────────────────────────────────── */
+
+.ts-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+}
+
+/* 광폭에서는 남는 폭을 여백이 아니라 컬럼 수로 쓴다(§5-5 콘텐츠 전면 사용) */
+@media (width >= 1280px) {
+  .ts-body {
+    grid-template-columns: minmax(420px, 1.15fr) minmax(340px, 1fr);
+  }
+}
+
+.ts-body__cal,
+.ts-body__agg {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  min-width: 0;
+  /* 안전망 — 내부 구획이 잔여 높이를 넘겨도 페이지로 새지 않는다(§5-4 스크롤 소유자 단일) */
+  overflow: hidden;
+  padding: 14px 16px;
+}
+
+/* 1단 구간(PC 1024~1279px) — 달력과 미리보기가 세로로 쌓여 잔여 높이를 넘으므로
+   본문(.ts-body)이 스크롤을 소유한다(12_team.md "달력 그리드와 집계 미리보기 그리드만
+   스크롤"). 두 구획과 달력은 잔여 높이 분배가 아니라 자연 높이(행 최소 높이 합)로 서고,
+   페이지 스크롤은 계속 생기지 않는다(§5-4). 베이스 규칙보다 뒤에 두어야 이긴다. */
+@media (width >= 1024px) and (width < 1280px) {
+  .ts-body {
+    overflow-y: auto;
+  }
+
+  .ts-body__cal,
+  .ts-body__agg {
+    overflow: visible;
+    /* min-height:0이면 auto 트랙의 최소 기여가 0이 되어 그리드가 구획을 내용
+       밑으로 눌러 자른다 — 자연 높이로 되돌려 본문 스크롤이 잘림을 대신한다 */
+    min-height: auto;
+  }
+
+  .ts-body__cal .tc,
+  .ts-body__cal .tc__grid {
+    flex: 0 0 auto;
+  }
+}
+
+.ts-body__head {
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.ts-body__agg-title {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
   gap: 6px;
-  font-size: var(--text-body-sm);
+  font-size: var(--text-title-md);
+  font-weight: 600;
+  color: var(--color-on-surface);
+}
+
+.ts-body__agg-sub {
+  font-size: var(--text-label-md);
+  font-weight: 400;
   color: var(--color-on-surface-variant);
 }
 
-/* 패널이 남은 높이를 전부 먹고, 그 안에서 그리드가 스크롤한다 */
-.ts-panel {
+.ts-body__notice {
   display: flex;
-  flex: 1;
-  min-height: 0;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.ts-panel__head {
-  display: flex;
-  flex-shrink: 0;
-  flex-wrap: wrap;
   align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.ts-panel__title {
-  min-width: 0;
+  flex-shrink: 0;
+  gap: 6px;
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
 }
 
 .ts-panel__status {
@@ -98,6 +234,7 @@
   color: var(--color-on-surface-variant);
 }
 
+/* 설정 '내 타임시트'가 공유하는 액션 바 — /timesheet는 페이지 헤더가 같은 역할을 한다 */
 .ts-panel__actions {
   display: flex;
   flex-wrap: wrap;
@@ -111,8 +248,8 @@
   display: flex;
   flex-shrink: 0;
   flex-direction: column;
-  gap: 8px;
-  max-height: 26vh;
+  gap: 6px;
+  max-height: 20vh;
 }
 
 .ts-history__title {
@@ -142,7 +279,7 @@
   align-items: center;
   gap: 12px;
   width: 100%;
-  padding: 10px 14px;
+  padding: 8px 14px;
   border: 1px solid var(--color-outline-variant);
   border-radius: var(--radius-m3-md);
   background: var(--color-surface);
@@ -178,10 +315,77 @@
   white-space: nowrap;
 }
 
+/* ── 하단 고정 액션 바 — 768px 미만(12_team.md:154) ─────────────────────── */
+
+.ts-actionbar {
+  display: none;
+}
+
+/* ── 반응형 ──────────────────────────────────────────────────────────────── */
+
+@media (width < 1400px) {
+  .ts-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* 세로가 짧은 PC — 고정 영역이 잔여 높이를 먹어 본문(달력)이 잘리지 않게 이력을 더 접는다 */
+@media (width >= 1024px) and (height < 900px) {
+  .ts-history {
+    max-height: 15vh;
+  }
+}
+
+@media (width < 1024px) {
+  /* 모바일 정본 — 콘텐츠 영역이 페이지 스크롤 소유자다. 데스크톱 수납 잠금을 푼다 */
+  .ts-body,
+  .ts-body__cal,
+  .ts-body__agg {
+    min-height: auto;
+  }
+
+  .ts-history {
+    max-height: none;
+  }
+
+  .ts-history__list {
+    overflow: visible;
+  }
+
+  /* 확정 버튼은 하단 고정 액션 바로 옮긴다 — 스크롤로 화면 밖에 밀리지 않게 한다 */
+  .ts-page__confirm-desktop {
+    display: none;
+  }
+
+  .ts-actionbar {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    display: flex;
+    gap: 8px;
+    padding: 10px 0 max(10px, env(safe-area-inset-bottom));
+    background: var(--color-surface);
+    border-top: 1px solid var(--color-outline-variant);
+  }
+
+  .ts-actionbar > * {
+    flex: 1;
+  }
+}
+
 @media (width < 640px) {
   .ts-toolbar__field,
-  .ts-toolbar__period {
+  .ts-toolbar__month,
+  .ts-toolbar__range {
     flex-basis: 100%;
+  }
+
+  .ts-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ts-page__actions {
+    width: 100%;
   }
 
   .ts-panel__actions {
@@ -193,5 +397,18 @@
 @media print {
   .ts-no-print {
     display: none !important;
+  }
+
+  /* 인쇄 대상의 조상은 살아남는다 — 화면용 수납 제약이 남으면 종이에서 내용이 잘린다 */
+  .ts-page,
+  .ts-body,
+  .ts-body__agg {
+    display: block;
+    flex: none;
+    min-height: 0;
+    max-height: none;
+    overflow: visible;
+    padding: 0;
+    gap: 0;
   }
 }

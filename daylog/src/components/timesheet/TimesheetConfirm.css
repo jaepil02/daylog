@@ -1,0 +1,115 @@
+/* 타임시트 확정 확인 다이얼로그 — 단일 레이어·무스크롤(§3-1) */
+
+.tsc {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tsc__scope {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tsc__scope-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.tsc__scope-row dt {
+  flex-shrink: 0;
+  width: 68px;
+  font-size: var(--text-label-md);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+}
+
+.tsc__scope-row dd {
+  font-size: var(--text-body-md);
+  color: var(--color-on-surface);
+  font-variant-numeric: tabular-nums;
+}
+
+.tsc__muted {
+  color: var(--color-on-surface-variant);
+}
+
+.tsc__totals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tsc__total {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-m3-md);
+  background: var(--color-surface-container-low);
+}
+
+.tsc__total-label {
+  font-size: var(--text-label-md);
+  color: var(--color-on-surface-variant);
+}
+
+.tsc__total-value {
+  font-size: var(--text-title-md);
+  font-weight: 600;
+  color: var(--color-on-surface);
+  font-variant-numeric: tabular-nums;
+}
+
+.tsc__supersede {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-warning);
+  border-radius: var(--radius-m3-md);
+  background: var(--color-warning-container);
+}
+
+.tsc__supersede-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-label-lg);
+  font-weight: 600;
+  color: var(--color-on-warning-container);
+}
+
+.tsc__supersede-body {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: var(--text-body-md);
+  color: var(--color-on-warning-container);
+  font-variant-numeric: tabular-nums;
+}
+
+.tsc__supersede .tsc__note {
+  color: var(--color-on-warning-container);
+}
+
+.tsc__note {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+  line-height: 1.5;
+}
+
+.tsc__note--fine {
+  font-size: var(--text-label-md);
+  font-weight: 400;
+}
+
+@media (width < 640px) {
+  .tsc__totals {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

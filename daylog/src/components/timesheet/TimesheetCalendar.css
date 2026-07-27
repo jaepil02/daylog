@@ -1,0 +1,368 @@
+/* 타임시트 월 달력 — 기간 선택 + 일자별 요약 표식
+   (docs/07_screen/12_team.md:152·154)
+
+   스크롤 계약: 달력은 스크롤하지 않는다. 주 행이 남은 높이를 1fr로 나눠 갖고,
+   셀이 짧아지면 보조 표식(투입·기록률 바)부터 접는다 — 셀 자체가 overflow:hidden이라
+   높이가 모자라도 격자가 늘어나 페이지 스크롤을 만들지 않는다(§5-4). */
+
+.tc {
+  --tc-cell-min: 74px;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tc__caption {
+  font-size: var(--text-label-lg);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+}
+
+.tc__grid {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 4px;
+  /* 드래그 선택 중 셀 텍스트가 블록 선택되지 않게 한다 */
+  user-select: none;
+}
+
+.tc__row {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  flex: 1 1 0;
+  min-height: var(--tc-cell-min);
+}
+
+.tc__row--head {
+  flex: 0 0 auto;
+  min-height: 0;
+}
+
+.tc__head {
+  padding: 2px 0 4px;
+  text-align: center;
+  font-size: var(--text-label-md);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+}
+
+.tc__head--weekend {
+  color: var(--color-outline);
+}
+
+/* ── 셀 ──────────────────────────────────────────────────────────────────── */
+
+.tc-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 6px 8px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-m3-sm);
+  background: var(--color-surface);
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.tc-cell--interactive {
+  cursor: pointer;
+}
+
+.tc-cell--interactive:hover {
+  background: var(--color-surface-container);
+}
+
+.tc-cell:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+/* 주말·타월 일자는 비활성 톤 — 선택은 표시 월 안에서만 성립한다 */
+.tc-cell--weekend {
+  background: var(--color-surface-container-low);
+}
+
+.tc-cell--outside {
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-outline);
+}
+
+.tc--disabled .tc-cell {
+  opacity: 0.55;
+}
+
+.tc-cell__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tc-cell__num {
+  font-size: var(--text-label-lg);
+  font-weight: 600;
+  color: var(--color-on-surface);
+  font-variant-numeric: tabular-nums;
+}
+
+.tc-cell--outside .tc-cell__num {
+  color: var(--color-outline);
+  font-weight: 500;
+}
+
+.tc-cell--weekend .tc-cell__num {
+  color: var(--color-on-surface-variant);
+}
+
+/* 오늘 — 색이 아니라 채운 원(형태)으로 구분한다(§5-2 색상 단독 의존 금지) */
+.tc-cell--today .tc-cell__num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: var(--radius-m3-full);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+/* 휴무 톤 — 점유 0분의 사유(휴가·공휴일)를 배경으로도 갈라 둔다. 뱃지 텍스트가 1차 단서고
+   이 배경은 2차 단서다(§5-2 색상 단독 의존 금지). 선택 하이라이트가 뒤에서 덮는다 */
+.tc-cell--holiday,
+.tc-cell--leave {
+  background: var(--color-surface-container-high);
+}
+
+.tc-cell__flags {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.tc-flag {
+  flex-shrink: 0;
+  padding: 1px 5px;
+  border-radius: var(--radius-m3-full);
+  font-size: var(--text-label-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tc-flag--holiday {
+  background: var(--color-secondary-container);
+  color: var(--color-on-secondary-container);
+}
+
+.tc-flag--leave {
+  background: var(--color-tertiary-container);
+  color: var(--color-on-tertiary-container);
+}
+
+.tc-flag--confirmed {
+  background: var(--color-success-container);
+  color: var(--color-on-success-container);
+}
+
+.tc-cell__body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-height: 0;
+  margin-top: auto;
+}
+
+.tc-cell__occupied {
+  font-size: var(--text-body-md);
+  font-weight: 600;
+  color: var(--color-on-surface);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tc-cell__worked {
+  font-size: var(--text-label-sm);
+  color: var(--color-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 셀 표식 스켈레톤 — 달력 골격은 먼저 그리고 표식만 로딩으로 둔다(12_team.md:160) */
+.tc-cell__loading {
+  display: block;
+  width: 60%;
+  height: 12px;
+  border-radius: var(--radius-m3-xs);
+  background: var(--color-surface-container-highest);
+  animation: tc-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes tc-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* 기록률 마이크로 인디케이터 — 폭이 값이고, 정확한 수치는 aria-label·title이 담는다 */
+.tc-cell__rate {
+  display: block;
+  height: 3px;
+  margin-top: 3px;
+  border-radius: var(--radius-m3-full);
+  background: var(--color-surface-container-highest);
+  overflow: hidden;
+}
+
+.tc-cell__rate-bar {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-m3-full);
+  background: var(--color-primary);
+}
+
+/* ── 선택 범위 ───────────────────────────────────────────────────────────── */
+
+.tc-cell--selected {
+  border-color: var(--color-primary);
+  background: var(--color-primary-container);
+}
+
+.tc-cell--selected .tc-cell__num,
+.tc-cell--selected .tc-cell__occupied {
+  color: var(--color-on-primary-container);
+}
+
+.tc-cell--selected .tc-cell__worked {
+  color: var(--color-on-primary-container);
+  opacity: 0.8;
+}
+
+.tc-cell--selected.tc-cell--today .tc-cell__num {
+  color: var(--color-on-primary);
+}
+
+/* 범위의 양 끝을 굵게 — 색만으로 시작·끝을 구분하지 않는다 */
+.tc-cell--sel-start,
+.tc-cell--sel-end {
+  border-width: 2px;
+}
+
+/* 클릭 1회로 정해진 시작일 — 종료일 클릭을 기다리는 중임을 형태로 알린다 */
+.tc-cell--anchor {
+  border-style: dashed;
+  border-width: 2px;
+  border-color: var(--color-primary);
+}
+
+/* 확정본 기간 — 값이 불변임을 왼쪽 굵은 선 + '확정' 뱃지 2단서로 표시한다 */
+.tc-cell--confirmed {
+  box-shadow: inset 3px 0 0 0 var(--color-success);
+}
+
+/* 호버 피드백은 휴무 톤·선택 하이라이트보다 뒤에 둔다 — 앞에 두면 두 상태 위에서 사라진다 */
+.tc-cell--interactive:hover:not(.tc-cell--selected) {
+  background: var(--color-surface-container-highest);
+}
+
+.tc__hint {
+  flex-shrink: 0;
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+/* ── 반응형 — 폭이 줄면 보조 표식부터 접는다(12_team.md:154) ───────────── */
+
+@media (width < 1400px) {
+  .tc {
+    --tc-cell-min: 66px;
+  }
+}
+
+/* 세로가 짧은 PC(노트북 1024×768 등)에서는 셀 바닥값을 낮춘다 — 6주 격자가 잔여 높이를
+   넘으면 콘텐츠 영역(overflow:hidden)에서 잘리고, 그 잘림이 무스크롤 계약 위반이다.
+   가로를 넓혀 푸는 수단(2단 배치)은 이미 썼으므로 여기서는 셀 높이를 줄여 수납한다(§5-4). */
+@media (width >= 1024px) and (height < 900px) {
+  .tc {
+    --tc-cell-min: 54px;
+  }
+
+  .tc-cell__worked {
+    display: none;
+  }
+}
+
+@media (width >= 1024px) and (height < 780px) {
+  .tc {
+    --tc-cell-min: 44px;
+  }
+
+  .tc-cell {
+    padding: 4px 6px;
+  }
+
+  /* 안내는 지우지 않는다 — 시작일만 잡힌 중간 상태를 알리는 유일한 문안이다 */
+  .tc__hint {
+    font-size: var(--text-label-sm);
+    font-weight: 400;
+  }
+}
+
+@media (width < 1024px) {
+  .tc {
+    --tc-cell-min: 62px;
+  }
+
+  .tc-cell__worked {
+    display: none;
+  }
+}
+
+@media (width < 640px) {
+  .tc {
+    --tc-cell-min: 52px;
+  }
+
+  .tc-cell {
+    padding: 4px 5px;
+  }
+
+  .tc-cell__rate {
+    display: none;
+  }
+
+  .tc-cell__flags .tc-flag {
+    /* 375px 폭에서는 뱃지 글자가 셀을 밀어낸다 — 점 표식으로 접고 사유는 aria-label이 담는다 */
+    width: 6px;
+    height: 6px;
+    padding: 0;
+    overflow: hidden;
+    text-indent: -99px;
+  }
+
+  .tc-cell__occupied {
+    font-size: var(--text-label-md);
+  }
+}
+
+/* 인쇄에서는 달력을 내지 않는다 — 정산 근거는 전량 일자별 표로 출력한다(12_team.md:154) */
+@media print {
+  .tc {
+    display: none !important;
+  }
+}

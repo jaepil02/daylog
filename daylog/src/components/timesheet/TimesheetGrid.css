@@ -10,9 +10,44 @@
   overflow-y: auto;
 }
 
+/* /timesheet 변형 — 화면에는 카테고리·태스크 두 표만 남고 각 표가 자기 스크롤을 소유한다
+   (12_team.md:154 "집계 미리보기의 세 표는 각각 자체 스크롤 컨테이너를 갖고 … sticky").
+   그래서 조상(.ts-grid)의 스크롤 축을 지운다 — 스크롤 소유자를 겹치지 않는다(§5-4). */
+.ts-grid--aggregates {
+  overflow: hidden;
+  gap: 16px;
+}
+
+.ts-grid--aggregates > .ts-section {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.ts-grid--aggregates .ts-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
 /* 인쇄 머리글은 화면에서 숨긴다 — 툴바가 같은 정보를 이미 담고 있다 */
 .ts-grid__print-head {
   display: none;
+}
+
+/* 화면/인쇄 전용 구획 — display 값이 요소마다 달라 한 클래스로 되돌리지 않고 짝을 명시한다.
+   기본 규칙(.ts-summary·.ts-section)이 파일 뒤쪽에 있어 같은 특이도로 덮이므로
+   베이스 클래스를 겹쳐 특이도를 올린다(선언 순서에 기대지 않는다). */
+.ts-summary.ts-summary--print-only,
+.ts-section.ts-section--print-only {
+  display: none;
+}
+
+/* 여러 달에 걸친 확정본 — 달을 나눠 세로로 쌓는다 */
+.ts-cal-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
 }
 
 /* 요약 6칸 — 점유·투입·밀도·기록일수·휴가·공휴일 */
@@ -88,11 +123,16 @@
   border-collapse: collapse;
 }
 
+/* 헤더 행은 sticky — 표가 자기 컨테이너 안에서 스크롤해도 열 이름이 남는다(§5-4 고정 요소) */
 .ts-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   text-align: left;
   font-size: var(--text-label-md);
   font-weight: 600;
   color: var(--color-on-surface-variant);
+  background: var(--color-surface);
   padding: 8px 12px;
   border-bottom: 1px solid var(--color-outline-variant);
   white-space: nowrap;
@@ -146,6 +186,29 @@
   padding: 8px 0;
 }
 
+/* 모바일 정본 — 콘텐츠 영역이 페이지 스크롤 소유자다(§5-4). 데스크톱 수납 잠금을 풀지
+   않으면 flex:1 1 0 구획이 자연 높이 흐름 안에서 0으로 접힌다. 표는 가로 스크롤만 남긴다. */
+@media (width < 1024px) {
+  .ts-grid,
+  .ts-grid--aggregates {
+    flex: 0 0 auto;
+    min-height: auto;
+    overflow: visible;
+  }
+
+  .ts-grid--aggregates > .ts-section {
+    flex: 0 0 auto;
+    min-height: auto;
+  }
+
+  .ts-grid--aggregates .ts-scroll {
+    flex: none;
+    min-height: auto;
+    overflow-x: auto;
+    overflow-y: visible;
+  }
+}
+
 /* ── 인쇄(PDF) — F-TEAM-16 ────────────────────────────────────────────────
    인쇄 전용 라우트를 두지 않고 현재 페이지에서 그리드만 남긴다.
 
@@ -160,6 +223,37 @@
   body
     *:not(:has(.ts-print-area)):not(.ts-print-area):not(.ts-print-area *) {
     display: none !important;
+  }
+
+  /* 인쇄에는 요약·일자별 표가 전량 나간다 — 화면 변형과 무관하게 정산 근거를 종이에 남긴다.
+     화면 숨김 규칙이 베이스 클래스를 겹친 이중 특이도라 여기서도 같은 형태로 맞춘다. */
+  .ts-summary.ts-summary--print-only {
+    display: grid;
+  }
+
+  .ts-section.ts-section--print-only {
+    display: flex;
+  }
+
+  /* 화면 전용 달력은 종이에 내지 않는다(TimesheetCalendar.css가 .tc를 숨긴다) */
+  .ts-section--screen-only {
+    display: none !important;
+  }
+
+  /* sticky 헤더는 종이에서 의미가 없고 페이지 경계에서 겹쳐 찍힌다 */
+  .ts-table th {
+    position: static;
+  }
+
+  .ts-grid--aggregates {
+    overflow: visible;
+  }
+
+  .ts-grid--aggregates > .ts-section,
+  .ts-grid--aggregates .ts-scroll {
+    flex: none;
+    min-height: 0;
+    overflow: visible;
   }
 
   /* 인쇄에서는 화면용 스크롤 컨테이너를 푼다 — 잘린 그리드가 아니라 전량이 페이지 분할로 나가야 한다 */

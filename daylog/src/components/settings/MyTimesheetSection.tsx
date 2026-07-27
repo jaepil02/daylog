@@ -11,7 +11,9 @@
 // 대상 본인"이라 본인 행이 열리는 것이 근거이며, 앱이 권한 인자를 따로 넘기지 않는다.
 //
 // 렌더러·CSV·인쇄는 /timesheet와 동일 모듈을 재사용한다(11_settings.md:81) — 같은 확정본이
-// 화면마다 다르게 보이면 확정의 의미가 깎인다.
+// 화면마다 다르게 보이면 확정의 의미가 깎인다. /timesheet가 달력 UI로 바뀐 뒤에도 이 원칙은
+// 그대로다 — TimesheetGrid의 기본 변형(full)이 **읽기 전용 달력**을 그리므로 확정본의 일자
+// 축 표현이 두 화면에서 같다. 여기서는 기간 선택이 없어 선택 UI만 빠진다.
 
 import { useState } from "react";
 import { Badge } from "@/components/ui/Badge";

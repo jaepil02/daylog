@@ -15,11 +15,22 @@
 //
 // 인쇄는 브라우저 인쇄다(F-TEAM-16 "인쇄(PDF) export"). .ts-print-area 바깥을 숨기는
 // @media print 규칙이 TimesheetGrid.css에 있어 별도 인쇄 전용 라우트를 두지 않는다.
+//
+// ── 화면은 달력, 인쇄는 일자별 표다(12_team.md:143·154) ────────────────────
+// 화면의 일자 축 표현은 **월 달력**이 맡는다(TimesheetCalendar) — 문서가 "달력 셀에 일자별
+// 점유 시간·기록률·휴가·공휴일 표식을 얹는다"고 정본으로 규정한다. 반면 인쇄는
+// "스크롤 컨테이너를 해제하고 전량을 페이지 분할로 출력"이라 **일자별 표를 그대로 유지**한다 —
+// 정산 근거를 종이에 남기는 자리라 달력 셀보다 행 단위 표가 맞다. CSV(timesheet-export)는
+// 애초에 스냅샷 기준이라 이 변경의 영향을 받지 않는다.
 
+import { useMemo } from "react";
 import { formatMinutes } from "@/lib/time";
 import { Badge } from "@/components/ui/Badge";
 import { Icon } from "@/components/ui/Icon";
+import { monthStart, shiftMonthRange } from "@/components/team/period";
+import { cn } from "@/lib/utils";
 import type { TimesheetSnapshot } from "@/lib/types";
+import { TimesheetCalendar } from "./TimesheetCalendar";
 import {
   buildDayRows,
   categoryLabel,
@@ -30,6 +41,9 @@ import {
   totalWorkedMinutes,
 } from "./timesheet-export";
 import "./TimesheetGrid.css";
+
+/** 읽기 전용 달력을 펼칠 월 수 상한 — 기간이 비정상적으로 넓어도 화면이 멈추지 않게 한다 */
+const MAX_CALENDAR_MONTHS = 12;
 
 interface TimesheetGridProps {
   snapshot: TimesheetSnapshot;
@@ -42,6 +56,13 @@ interface TimesheetGridProps {
   confirmedAt: string | null;
   /** 확정자 표시명 — timesheets.created_by 기준(구 generated_by) */
   createdByName: string | null;
+  /**
+   * 화면 구성 — 인쇄 출력물은 두 값 모두 동일하다(전량 출력).
+   *   full       : 요약 6칸 + 읽기 전용 달력 + 카테고리·태스크 표 (설정 '내 타임시트')
+   *   aggregates : 카테고리·태스크 표만 (/timesheet — 달력·요약을 화면이 이미 갖고 있어
+   *                여기서 다시 그리면 같은 값이 두 번 보인다)
+   */
+  variant?: "full" | "aggregates";
 }
 
 function formatDays(days: number): string {
@@ -56,9 +77,21 @@ export function TimesheetGrid({
   statusLabel,
   confirmedAt,
   createdByName,
+  variant = "full",
 }: TimesheetGridProps) {
   const rows = buildDayRows(snapshot, from, to);
   const totals = snapshot.totals;
+  // 기간이 여러 달에 걸치면 달을 나눠 펼친다 — 확정본 기간은 임의 범위라 한 달로 가정할 수 없다
+  const months = useMemo(() => {
+    const out: string[] = [];
+    const lastMonth = monthStart(to);
+    let m = monthStart(from);
+    while (m <= lastMonth && out.length < MAX_CALENDAR_MONTHS) {
+      out.push(m);
+      m = shiftMonthRange({ from: m, to: m }, 1).from;
+    }
+    return out;
+  }, [from, to]);
   const occupied = totalOccupiedMinutes(snapshot);
   const worked = totalWorkedMinutes(snapshot);
   // 기록 일수는 **점유** 기준이다 — 항목 수로 세면 한 슬롯 다중 항목이 여러 날처럼 읽힌다
@@ -68,7 +101,12 @@ export function TimesheetGrid({
   const taskShare = (m: number) => (worked > 0 ? m / worked : null);
 
   return (
-    <div className="ts-print-area ts-grid">
+    <div
+      className={cn(
+        "ts-print-area ts-grid",
+        variant === "aggregates" && "ts-grid--aggregates",
+      )}
+    >
       {/* 인쇄 전용 머리글 — 화면에서는 툴바가 같은 정보를 담고 있어 중복 노출하지 않는다 */}
       <div className="ts-grid__print-head">
         <h2>타임시트 — {targetName}</h2>
@@ -79,7 +117,14 @@ export function TimesheetGrid({
         </p>
       </div>
 
-      <div className="ts-summary">
+      {/* /timesheet에서는 선택 요약 스트립이 같은 값을 이미 담고 있어 화면에서 감추고
+          인쇄에만 낸다 — 종이에는 요약이 함께 나가야 그 표가 무엇의 합계인지 남는다 */}
+      <div
+        className={cn(
+          "ts-summary",
+          variant === "aggregates" && "ts-summary--print-only",
+        )}
+      >
         <div className="ts-summary__cell">
           <span className="ts-summary__label">총 점유 시간</span>
           <strong className="ts-summary__value">
@@ -128,7 +173,35 @@ export function TimesheetGrid({
         </div>
       </div>
 
-      <section className="ts-section">
+      {/* 화면의 일자 축 — 읽기 전용 달력(12_team.md:143). /timesheet는 선택용 달력을
+          화면이 이미 갖고 있어 여기서 그리지 않는다 */}
+      {variant === "full" && (
+        <section className="ts-section ts-section--screen-only">
+          <h3 className="ts-section__title">
+            <Icon name="calendar_month" size={16} />
+            일자별 점유·투입 시간
+          </h3>
+          <div className="ts-cal-stack">
+            {months.map((m) => (
+              <TimesheetCalendar
+                key={m}
+                month={m}
+                snapshot={snapshot}
+                bounds={{ from, to }}
+                caption={
+                  months.length > 1
+                    ? `${m.slice(0, 4)}년 ${Number(m.slice(5, 7))}월`
+                    : undefined
+                }
+              />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* 인쇄 전용 일자별 표 — "인쇄 레이아웃은 스크롤 컨테이너를 해제하고 전량을
+          페이지 분할로 출력한다"(12_team.md:154). 정산 근거는 행 단위 표로 남긴다 */}
+      <section className="ts-section ts-section--print-only">
         <h3 className="ts-section__title">
           <Icon name="calendar_month" size={16} />
           일자별 점유·투입 시간

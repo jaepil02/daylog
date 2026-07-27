@@ -80,6 +80,14 @@ export interface TimesheetDayRow {
   entryCount: number;
   /** 동시 진행 밀도 = 항목 수 ÷ 기록 슬롯 수. 기록 슬롯 0이면 null */
   concurrency: number | null;
+  /**
+   * 그날 기록률(0~1) — 서버 산출값(by_day.log_rate)을 그대로 쓴다. 집계가 없는 날(byDay에
+   * 행이 없는 날)은 null이다. 0으로 채우면 "근무일이 아니라 기록률이 0"이 되어 달력 셀의
+   * 기록률 표식이 휴일과 미기록을 같은 모양으로 그린다.
+   */
+  logRate: number | null;
+  /** 그날 근무 슬롯 수(분모) — 셀 표식의 근거 표기용 */
+  totalSlots: number;
   leaveType: LeaveType | null;
   holidayName: string | null;
   /** 점유 0분이고 휴가·공휴일도 아닌 날 — "미기록"과 "휴무"를 구분하는 축 */
@@ -123,6 +131,8 @@ export function buildDayRows(
       entryCount,
       concurrency:
         agg && agg.loggedSlots > 0 ? entryCount / agg.loggedSlots : null,
+      logRate: agg ? agg.logRate : null,
+      totalSlots: agg?.totalSlots ?? 0,
       leaveType: leave?.leaveType ?? null,
       holidayName: holiday?.name ?? null,
       unlogged: occupiedMinutes === 0 && !leave && !holiday,

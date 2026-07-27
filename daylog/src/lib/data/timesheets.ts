@@ -111,6 +111,22 @@ export function useTimesheetPreview(
 }
 
 /**
+ * 달력 셀 페인트용 **표시 월 범위** 집계(12_team.md:167 — "달력 셀 요약 → 대상자·월 범위
+ * 집계 … 일자별 개별 조회를 하지 않는다").
+ *
+ * preview와 **같은 정의·같은 캐시 키 계열**을 공유하는 얇은 별칭이다 — 달력 셀과 집계
+ * 미리보기가 다른 함수로 산출되면 "달력에서 본 일자 값"과 "표에서 본 일자 값"이 갈린다.
+ * 선택이 그 달 전체(기본값)면 키가 완전히 일치해 조회도 1건으로 합쳐진다.
+ */
+export function useTimesheetMonthSnapshot(
+  userId: string | null | undefined,
+  monthFrom: string,
+  monthTo: string,
+): TimesheetSnapshot | null {
+  return useTimesheetPreview(userId, monthFrom, monthTo);
+}
+
+/**
  * 대상자의 **현행 확정본** 목록. superseded_at IS NULL로 걸러 재확정으로 대체된 과거 세대는
  * 제외한다 — 그쪽은 useTimesheetHistory가 담당한다.
  *
