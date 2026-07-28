@@ -1,90 +1,83 @@
 # 05 툴링·DevOps
 
-> **대상**: DayLog(데이로그) — 패키지 관리 · 코드 품질 · 테스트 · Vercel 배포 · 크론
-> **작성일**: 2026-07-25
-> **원천**: 확정 의사결정 18건([../01_overview/06_design_decisions.md](../01_overview/06_design_decisions.md)) · [../../feature-list.md](../../feature-list.md) 13장(공통 요건) · [../02_features/13_scheduled_jobs.md](../02_features/13_scheduled_jobs.md)
-> **개정일**: 2026-07-26 — 단위 테스트 대상의 배분 분 산출을 투입 분·점유 분·밀도 산출로 교체(D-17)
+> **대상**: DayLog(데이로그) — 패키지 관리 · 코드 품질 · Vercel 배포 · 크론 3종 · 마이그레이션 수동 적용
+> **작성일**: 2026-07-29
+> **원천**: daylog/package.json · daylog/package-lock.json · vercel.json · db_migration/ · .omc/handoffs/asbuilt/{app_facts,db_facts}.md
 
-개발·검증·배포 도구 구성과 정기 작업 등록 방식을 정한다. 테스트 케이스·전략의 정본은 [../11_testing](../11_testing/README.md)이다.
+개발·검증·배포 도구 구성과 정기 작업 등록 방식을 정한다. 검증 방법의 정본은 [../README.md](../README.md)와 [../03_requirements/14_acceptance_criteria.md](../03_requirements/14_acceptance_criteria.md)다.
 
 ## 패키지 관리
 
 | 항목 | 내용 |
 |------|------|
-| 패키지 매니저 | **pnpm** — 디스크 효율과 엄격한 의존성 격리. 유령 의존성(선언하지 않은 패키지가 우연히 import되는 상태)을 구조적으로 막는다 |
-| 버전 고정 | 프레임워크 축(Next.js · React · eslint-config-next)은 정확한 버전으로 고정한다. 이 축이 흔들리면 서버 컴포넌트 경계·동시성 렌더 동작이 조용히 달라진다 |
+| 패키지 매니저 | **npm**(package-lock.json 기준) |
+| 버전 고정 | next(16.2.10)·eslint-config-next(16.2.10)는 정확한 버전, react·react-dom(19.2.4)도 정확한 버전으로 고정한다. 그 외 dependencies는 캐럿(^) 범위다 |
 
 ## 코드 품질
 
-| 도구 | 역할 |
-|------|------|
-| **TypeScript** | strict 모드. 전 계층 정적 타입 |
-| **ESLint** | 정적 분석 — Next.js 권장 규칙 + TypeScript 규칙 |
-| **Prettier** | 코드 포맷 통일 |
-
-DB 스키마에서 생성한 타입을 데이터 계층의 기준 타입으로 쓴다 — 손으로 적은 인터페이스와 실제 스키마가 갈라지는 것을 막는다.
-
-## 테스트
-
-| 계층 | 도구 | 대상 |
+| 도구 | 버전 | 역할 |
 |------|------|------|
-| 단위·통합 | **Vitest** | 시간 유틸(슬롯 경계·시간대 변환)·투입 분/점유 분/동시 진행 밀도 산출·변이 함수 로직·컴포넌트 |
-| DB 계층 | **Vitest + 로컬 Supabase** 또는 pgTAP | RLS 정책·컬럼 가드·집계 함수·upsert 중복 방지 |
-| E2E | **Playwright** | 주요 플로우 회귀 — 계정 발급 → 초대 수락 → 최초 확인 → 기록 1건, 권한 차단, 반응형 |
+| **TypeScript** | ^5 | strict 모드. 전 계층 정적 타입 |
+| **ESLint** | ^9 | eslint-config-next(16.2.10) 기반 정적 분석. lint 스크립트로 실행한다 |
+| **React Compiler** | babel-plugin-react-compiler 1.0.0 | next.config.ts의 reactCompiler: true로 활성화 |
 
-- **RLS·컬럼 가드는 DB 계층 테스트가 없으면 검증되지 않는다.** 화면에서 안 보이는 것과 정책이 막는 것은 다른 사실이며, 전자는 후자를 증명하지 못한다.
-- 권한 테스트는 **교차 계정·교차 팀**을 반드시 포함한다(완료 기준 AC-09). 특히 팀장·관리자가 팀원 work_logs 행에 직접 접근할 수 없다는 것과, 집계 함수 반환에 메모가 없다는 것을 각각 확인한다.
-- 화면 조작만으로 통과 판정하지 않는다 — 조작 후 DB 상태를 함께 대조한다.
+Prettier는 devDependencies에 없다 — 별도 포맷터를 채택하지 않는다.
+
+## 검증 — 자동화 테스트 러너를 두지 않는다
+
+**DayLog는 Vitest·Playwright 등 자동화 테스트 러너를 채택하지 않는다.** package.json의 scripts는 dev·build·start·lint 4개뿐이며 test 스크립트가 없다. 검증은 다음 두 축으로 수행한다.
+
+| 축 | 방법 |
+|----|------|
+| 화면 조작 | 실브라우저(Playwright MCP 등 대화형 조작)로 화면을 직접 눌러 확인한다 |
+| 데이터 대조 | Supabase MCP(list_tables·execute_sql·get_advisors)로 조작 후 DB 행 상태를 직접 대조한다 |
+
+화면 조작만으로 통과 판정하지 않는다 — 조작 후 DB 상태를 함께 대조해야 완료로 본다. 인수 기준·검증 절차의 정본은 [../03_requirements/14_acceptance_criteria.md](../03_requirements/14_acceptance_criteria.md)다.
 
 ## 배포·인프라
 
 | 항목 | 내용 |
 |------|------|
 | 배포 플랫폼 | **Vercel** — Git 연동 자동 배포 |
-| 프리뷰 | 변경 단위별 프리뷰 배포로 검토한다 |
-| DB 마이그레이션 | supabase/migrations/의 NNNN_{name}.sql 형상 관리. 스키마 변경은 마이그레이션 파일로만 한다 |
-| 환경변수 | 배포 플랫폼 대시보드에서 관리한다. 공개 접두사(NEXT_PUBLIC_) 이외의 키는 서버 전용이며 **클라이언트 번들에 포함하지 않는다** — LLM API 키·SMTP 자격 증명·크론 시크릿·Supabase service role 키가 대상이다 |
-| 빌드 검증 | 빌드 산출물에 서버 전용 키가 포함되지 않았는지 확인하는 것이 완료 기준 항목이다(AC-10) |
-| 로컬 구동 | README 기준으로 클론 → 의존성 설치 → 환경변수 설정 → 개발 서버 기동까지 지원 없이 완료할 수 있어야 한다(AC-11) |
+| DB 마이그레이션 | db_migration/의 NNNN_{name}.sql 형상 관리. **적용은 수동 절차**다 — 파일 44개가 적용 버전 50건을 구성하며 파일 없는 적용 6건·죽은 파일 2건이 있다(상세 [../05_database/10_migrations_seed.md](../05_database/10_migrations_seed.md)) |
+| 환경변수 | 배포 플랫폼 대시보드에서 관리한다. NEXT_PUBLIC_ 접두 3종(SUPABASE_URL·SUPABASE_ANON_KEY·SITE_URL)만 공개고 나머지 10종(SUPABASE_SERVICE_ROLE_KEY·LLM_MODEL·LLM_API_KEY·NAVER_SMTP_*·MAIL_FROM·CRON_SECRET·HOLIDAY_API_KEY)은 서버 전용이며 **클라이언트 번들에 포함하지 않는다** |
+| 환경변수 총수 | **13종** |
 
-## Vercel Cron 설정
+## Vercel Cron 설정(vercel.json)
 
-정기 작업 3종을 **각자 독립 라우트로 분리 등록**한다. 통합하면 실패 지점이 한 라우트에 묶여 진단·재실행 단위가 흐려진다.
-
-| 작업 | 주기 | 라우트 | 우선순위 |
-|------|------|--------|:--------:|
-| 공휴일 동기화 | 주 1회 | /api/cron/sync-holidays | P1 |
-| 일일 리포트 발송 | 매일 | /api/cron/daily-report | P2 |
-| 미기록 리마인더 | 매일 저녁 | /api/cron/log-reminder | P2 |
+정기 작업 3종을 각자 독립 라우트로 등록한다.
 
 ```json
-{
-  "crons": [
-    { "path": "/api/cron/sync-holidays", "schedule": "0 8 * * 0" },
-    { "path": "/api/cron/daily-report", "schedule": "0 8 * * *" },
-    { "path": "/api/cron/log-reminder", "schedule": "0 12 * * *" }
-  ]
-}
+{ "crons": [
+  { "path": "/api/cron/daily-report",  "schedule": "0 8 * * *" },
+  { "path": "/api/cron/log-reminder",  "schedule": "0 12 * * *" },
+  { "path": "/api/cron/sync-holidays", "schedule": "0 8 * * 0" }
+]}
 ```
+
+| 작업 | UTC 스케줄 | KST 환산 | 역할 |
+|------|------|------|------|
+| daily-report | 0 8 * * * | 매일 17시대 | 정기 리포트 발송 |
+| log-reminder | 0 12 * * * | 매일 21시대 | 미기록 리마인더 |
+| sync-holidays | 0 8 * * 0 | 일요일 17시대 | 당해+익년 공휴일 upsert |
 
 | 항목 | 규칙 |
 |------|------|
-| 시각 기준 | 스케줄 표현식은 **UTC 고정**이다. 현지 시각은 환산 값으로 병기하며 문서·설정 어디서도 현지 시각을 표현식에 쓰지 않는다 |
-| 실행 창 | 지정 시각 정각이 아니라 시 단위 창 안에서 실행된다. 분 단위 정확도를 전제한 설계를 두지 않는다 |
-| 인증 | Authorization 헤더의 Bearer 크론 시크릿을 검증한다. 불일치는 cron.unauthorized(401) — 세 라우트 공용이다 |
-| 런타임 | 세 라우트 모두 Node.js 런타임 고정이다 |
-| 로직 분리 | 실제 작업 함수를 라우트에서 분리한 모듈로 둔다 — 라우트는 인증·호출만 담당해 수동 재실행과 테스트가 로직 단위로 가능하다 |
-| 멱등 | 재실행 시 이미 처리된 대상(발송 이력 존재·공휴일 upsert)을 건너뛴다 |
-| 부분 실패 | 대상 단위로 실패를 격리하고 남은 대상을 계속 처리한다. 한 사용자의 발송 실패가 나머지 전원의 발송을 막지 않는다 |
+| 시각 기준 | 스케줄 표현식은 UTC 고정이다 |
+| 실행 창 | ±59분 창 안에서 실행되므로 정시를 전제한 판정을 두지 않는다 |
+| 인증 | Authorization 헤더의 Bearer 크론 시크릿(CRON_SECRET)을 timingSafeEqual로 비교한다. 미설정은 fail-closed 503, 불일치는 401 — cron.unauthorized가 세 라우트 공용이다 |
+| 런타임 | 세 라우트 모두 runtime=nodejs · maxDuration=300 |
+| 로직 분리 | 실제 작업 함수를 lib/cron/*로 분리한다 — 라우트는 인증·호출만 담당한다 |
+| pg_cron·Edge Function | 미사용 — 정기 작업은 Vercel Cron 3종뿐이다 |
 
 ## 로컬 개발 환경
 
 | 항목 | 내용 |
 |------|------|
-| Supabase 로컬 | 로컬 스택(PostgreSQL·Auth·Studio)을 띄워 마이그레이션을 번호 순으로 적용한다 |
-| 개발 서버 | 패키지 스크립트로 기동한다 |
+| 개발 서버 | npm run dev(next dev) |
+| 빌드 | npm run build |
 | 환경변수 | 로컬 환경 파일에 Supabase URL·공개 키·LLM 키·SMTP 자격 증명·크론 시크릿을 둔다. 저장소에 커밋하지 않는다 |
-| 시드 | 최초 팀과 최초 관리자는 시드 마이그레이션으로 만든다 — 계정 생성 경로가 관리자 초대 발급뿐이라 최초 관리자가 없으면 아무도 로그인할 수 없다 |
+| Supabase | 라이브 프로젝트를 대상으로 개발한다 — db_migration/ 파일을 번호 순으로 수동 적용해 스키마를 맞춘다 |
 
 ## 관련 문서
 
@@ -93,4 +86,4 @@ DB 스키마에서 생성한 타입을 데이터 계층의 기준 타입으로 �
 - [../02_features/13_scheduled_jobs.md](../02_features/13_scheduled_jobs.md) — 정기작업 명세
 - [../05_database/10_migrations_seed.md](../05_database/10_migrations_seed.md) — 마이그레이션·시드 정본
 - [../06_api/11_cron_jobs.md](../06_api/11_cron_jobs.md) — 크론 라우트 명세
-- [../11_testing/README.md](../11_testing/README.md) — 테스트 전략·케이스
+- [../03_requirements/14_acceptance_criteria.md](../03_requirements/14_acceptance_criteria.md) — 인수 기준·검증 방법 정본

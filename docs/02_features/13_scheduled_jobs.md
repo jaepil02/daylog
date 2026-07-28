@@ -1,122 +1,59 @@
 # 정기작업 (Scheduled Jobs)
 
-> **대상**: DayLog 정기작업·예약 작업 명세
-> **작성일**: 2026-07-25
-> **원천**: 설계 문서군 작업 계약(.omc/handoffs/design_contract.md) D-13 · feature-list.md 3·9·11장
+> **대상**: DayLog 정기작업 명세
+> **작성일**: 2026-07-29
+> **원천**: daylog/vercel.json · daylog/src/app/api/cron · daylog/src/lib/cron
 
-자동화 작업은 서버 크론 3종과 클라이언트 루프 2종으로 구성한다. 클라이언트 루프는 서버 작업이 아니라 사용자 브라우저에서 도는 판정 루프이므로 크론 개수·실행 창 제약과 무관하다. 크론 3종은 각각 독립 라우트로 등록한다 — 라우트·스케줄·실패 격리가 1:1이라 한 작업의 장애가 다른 작업을 막지 않고 로그·재실행 단위가 명확하다. Vercel 크론은 **UTC 고정**이고 지정 시각 기준으로 실행 창을 가지므로 실행 시각은 분 단위가 아니라 시(hour) 단위 창으로 서술한다. 인증은 세 라우트 공용으로 Authorization 헤더의 Bearer CRON_SECRET을 검증하고 불일치 시 거부한다.
+자동화 작업은 **Vercel 크론 3종뿐**이다. 빠른 기록의 30분 경계 자동 팝업·누락 큐 순차 폴링 같은 브라우저 루프는 2026-07-22 수동 전용 결정으로 폐지됐다(F-QUICK-01) — 정기작업은 서버 크론만 남는다. **pg_cron·Supabase Edge Function은 쓰지 않는다.** 세 라우트 모두 Node.js 런타임(runtime="nodejs", maxDuration=300)이며 인증은 Authorization 헤더의 Bearer CRON_SECRET을 node:crypto.timingSafeEqual로 상수 시간 비교한다. **CRON_SECRET 미설정은 401이 아니라 503**으로 구분해 "시크릿 불일치"와 "서버 미구성"을 로그에서 분간한다. 세 라우트 모두 ±59분 창 안에서 실행되므로 정시를 전제한 판정을 두지 않는다.
 
 ---
 
 ## 작업 목록
 
-| # | 종류 | 실행 환경 | 트리거 | 라우트 | 기능 ID | 우선순위 |
-|---|------|-----------|--------|--------|---------|:--------:|
-| 1 | 서버 크론 | Node.js | 주 1회(UTC) | GET /api/cron/sync-holidays | — | P1 |
-| 2 | 서버 크론 | Node.js | 매일(UTC) | GET /api/cron/daily-report | F-MAIL-04 | P2 |
-| 3 | 서버 크론 | Node.js | 매일 저녁(UTC) | GET /api/cron/log-reminder | F-MAIL-07 | P2 |
-| 4 | 클라이언트 루프 | 브라우저 | 30초 폴링 + 탭 복귀 | (브라우저) | F-QUICK-01 | P0 |
-| 5 | 클라이언트 루프 | 브라우저 | 탭 복귀 시 | (브라우저) | F-QUICK-06 | P1 |
-
-공휴일 동기화가 P1이고 나머지 크론이 P2인 이유는 의존 방향에 있다 — holidays를 채우는 경로가 이 크론 하나뿐이라 효율 분모·휴가 표시·리마인더 판정이 모두 여기에 의존한다. 메일 2종은 없어도 핵심 흐름이 끊기지 않는다.
-
-**공휴일 동기화에만 기능 ID가 없는 이유**: 이 작업은 사용자 표면을 갖지 않는 **데이터 적재 작업**이다. 나머지 크론 2종은 사용자가 받는 메일이 실체라 F-MAIL-04·F-MAIL-07로 채번되지만, 공휴일 동기화는 사용자가 조작·인지하는 기능이 아니라 다른 기능들이 전제하는 데이터를 채우는 인프라다. 추적성은 기능 ID 대신 **REQ-TEC-04(크론 3종 등록)와 REQ-EFF-05(공휴일 분모 제외)** 로 유지하며, 테스트 앵커도 이 두 요구사항에 붙는다.
+| # | 경로 | 스케줄(UTC) | 현지 환산 | dry 파라미터 | 로직 파일 |
+|---|------|------|------|:----:|---|
+| 1 | GET /api/cron/sync-holidays | 0 8 * * 0(일요일) | 일요일 17시대(KST) | ?dry=1 | lib/cron/sync-holidays.ts |
+| 2 | GET /api/cron/daily-report | 0 8 * * *(매일) | 매일 17시대(KST) | ?dry=1 | lib/cron/daily-report.ts |
+| 3 | GET /api/cron/log-reminder | 0 12 * * *(매일) | 매일 21시대(KST) | ?dry=1·?date=YYYY-MM-DD | lib/cron/log-reminder.ts |
 
 ---
 
-## 크론 등록 전략
+## 1. 공휴일 동기화
 
-| 항목 | 내용 |
-|------|------|
-| 등록 방식 | 라우트별 분리 등록 3개. 스케줄·실패·로그 단위를 작업과 1:1로 맞춘다 |
-| 시각 기준 | 스케줄 표현식은 **UTC 고정**이다. 표시·판정에 쓰는 사용자 시간대와 다르므로 문서·설정 모두 UTC로 적고 현지 시각은 환산 값으로 병기한다 |
-| 실행 창 | 지정 시각 정각이 아니라 시 단위 창 안에서 실행된다. 분 단위 정확도를 전제한 설계를 두지 않는다 |
-| 공용 인증 | Authorization 헤더의 Bearer CRON_SECRET 검증. 불일치는 cron.unauthorized(401) |
-| 실행 상한 | 함수 실행 시간 상한이 있으므로 초과 위험 작업은 대상을 배치로 나눠 처리한다 |
-| 부분 실패 | 멱등 재개를 기본으로 한다 — 이미 성공 이력이 있는 대상은 다시 처리하지 않는다 |
-| 런타임 | 세 라우트 모두 Node.js 런타임 고정이다. 메일 발송이 쓰는 네트워크 계층을 Edge 런타임이 지원하지 않는다 |
+대상 연도는 **KST 기준** 당해+익년이다(연말에 서버 UTC 연도와 KST 연도가 갈리므로). 원천은 1순위 공공데이터포털 특일정보(HOLIDAY_API_KEY 설정 시)·2순위 Nager.Date(키 불요 폴백)이며 어느 경로든 {holiday_date, name} 스키마로 정규화한다. ON CONFLICT (holiday_date) — **키가 날짜 단독**이라 같은 날짜의 source=COMPANY·MANUAL 행이 API 결과로 덮일 수 있으나 **삭제는 하지 않는다**. 배치 내 중복 날짜는 먼저 온 것만 남겨 21000 오류를 피한다. 쓰기 전 스냅샷과 대조해 inserted/updated/unchanged를 실제로 세며, dry=1일 때도 같은 스냅샷 대조를 수행한다(무엇이 바뀔지 미리 보는 것이 dry의 쓸모).
 
 ---
 
-## 1. 공휴일 동기화 (P1)
+## 2. 정기 리포트 발송
 
-| 항목 | 내용 |
-|------|------|
-| 경로 | GET /api/cron/sync-holidays |
-| 주기 | 주 1회(UTC 기준 일요일 오후 창) |
-| 동작 | 공공 특일 정보를 조회해 당해와 익년 공휴일을 holidays에 upsert한다. 다른 테이블은 쓰지 않는다 |
-| 권한 | service role 전용 — holidays에는 사용자 세션 쓰기 정책이 없다 |
-| 소비처 | 효율·기록률 분모의 공휴일 제외, 빠른 기록 질의 제외, 주간·간트·타임시트 표기, 리마인더 대상 제외 |
-| 실패 처리 | 부분 실패 시 다음 주기에 같은 upsert를 반복해 수렴한다(멱등) |
-| 인증 | Bearer CRON_SECRET 검증 |
+대상은 mail_settings.receive_enabled=true AND daily_report_enabled=true인 사용자다. 정기 리포트와 온디맨드 발송은 같은 computeReport·템플릿을 쓰며 차이는 조회 클라이언트뿐이다(크론은 세션이 없어 service role로 읽고 user_id를 명시 필터한다). 멱등 키는 (user_id, kind='DAILY_REPORT', sent_on — **수신자 시간대 일자**)이며, 기록 0건이면 이력을 남기지 않고 조용히 skip한다(그날 늦게 기록이 생기면 다음 실행이 다시 잡는다). 크론 실행 1회 안에서 SMTP transporter를 재사용해 대상자 수만큼 핸드셰이크를 새로 열지 않는다. 상세 발송 규약은 [10_mail.md](./10_mail.md)를 본다.
 
 ---
 
-## 2. 일일 리포트 메일 정기 발송 (F-MAIL-04 · P2)
+## 3. 미기록 리마인더
 
-| 항목 | 내용 |
-|------|------|
-| 경로 | GET /api/cron/daily-report |
-| 주기 | 하루 1회(UTC 기준 오전 창 = 현지 업무 종료 시간대) |
-| 대상 | 수신 설정과 정기 발송 설정이 모두 켜진 사용자. 기록 0건이면 건너뛴다(F-MAIL-09) |
-| 발송 내용 | 총 기록 시간·기록률·카테고리 분포·타임라인·완료 태스크. 저장된 AI 요약이 있으면 참조하고 없으면 결정론적 집계로 구성한다 — 크론이 LLM을 호출하지 않는다 |
-| 수신자 | 사용자 본인 이메일 고정 |
-| 상한 | 전 사용자 합산 상한을 정기·요청형·리마인더 합산으로 판정한다(F-MAIL-02) |
-| 이력 | mail_logs에 정기 발송 종류로 기록(service role). 멱등 재개 근거 |
-| 인증 | Bearer CRON_SECRET 검증 |
+대상은 receive_enabled=true AND reminder_enabled=true인 사용자 중 그날 근무 window에 미기록 슬롯이 있는 사람이다. **daily_report_enabled는 보지 않는 별개 종류**이며 **실제 출근 여부는 판정에 쓰지 않는다**(근태 도메인이 없다). 당일 판정 상한은 LEAST(work_end, now())로 잘라 아직 도래하지 않은 슬롯을 미기록으로 세지 않는다. 판정 로직은 효율 분모 정의처(private.calc_efficiency_core)를 lib/work-slots.ts가 앱 계층에서 복제한다 — 크론에는 세션이 없어 invoker 함수인 calc_efficiency를 호출할 수 없기 때문이며, 정본이 바뀌면 같은 변경 단위에서 이 복제본을 동반 갱신한다. 멱등 키는 (user_id, kind='REMINDER', sent_on=수신자 시간대 실행일)이다. dry=1이면 decision(no_eligible_slots·no_gap·already_sent_today·no_recipient·quota_exceeded·would_remind) 배열을 반환해 분모 정본과 SQL로 대조할 수 있게 한다. **인앱 알림은 만들지 않는다** — 메일만 발송한다.
 
 ---
 
-## 3. 미기록 리마인더 (F-MAIL-07 · P2)
+## 크론 공통 규약
 
 | 항목 | 내용 |
 |------|------|
-| 경로 | GET /api/cron/log-reminder |
-| 주기 | 하루 1회(UTC 기준 낮 창 = 현지 저녁 시간대) |
-| 대상 | 그날의 근무 window에 미기록 슬롯이 있는 사용자. 주말·공휴일·휴가·제외 시간대는 뺀다. **실제 출근 여부는 판정에 쓰지 않는다** — 일별 근무시간은 "그날 근무하기로 한 시간대"이지 출근 사실 기록이 아니다 |
-| 판정 정본 | 기록률 분모 단일 정본을 그대로 소비한다(F-EFF-03). 근무 window는 그날의 daily_work_schedules 우선·개인 기본값 폴백이다 |
-| 당일 상한 | 아직 도래하지 않은 슬롯을 빼기 위해 판정 상한을 그날 종료 시각과 현재 시각 중 이른 값으로 자른다 |
-| 발송 내용 | 미기록 구간 안내와 타임테이블 진입 링크. 수신자 본인 고정 |
-| 이력 | mail_logs에 리마인더 종류로 기록(service role) |
-| 인증 | Bearer CRON_SECRET 검증 |
-
-크론은 효율 함수를 호출하지 않고 판정 로직을 자체 구현하므로, 분모 정의나 근무 window 소스가 바뀌면 같은 변경 단위에서 함께 갱신한다.
-
----
-
-## 4. 30분 경계 감지 루프 (F-QUICK-01)
-
-| 항목 | 내용 |
-|------|------|
-| 실행 환경 | 브라우저. 서버 작업이 아니다 |
-| 방식 | 30초 주기 폴링 + 실제 시각 비교 |
-| 보완 | 탭 가시성 복귀 이벤트로 즉시 재확인 |
-| 금지 | 장시간 setTimeout 금지 — 브라우저가 비활성 탭 타이머를 지연시켜 경계를 놓친다 |
-| 출력 | 경계 도달 시 빠른 기록 모달 표시 + 브라우저 알림 |
-
----
-
-## 5. 누락 구간 큐 스캔 (F-QUICK-06)
-
-| 항목 | 내용 |
-|------|------|
-| 실행 환경 | 브라우저. 서버 작업이 아니다 |
-| 트리거 | 탭을 오래 방치한 뒤 복귀할 때 |
-| 동작 | 현재 시각까지 비어 있는 과거 슬롯(기록 없음·건너뜀 아님)을 큐로 만들어 순차 질의한다 |
-| 제외 | 제외 시간대·주말·휴가·공휴일을 큐에서 뺀다(F-QUICK-07) |
-| 출력 | 슬롯별 빠른 기록 모달 순차 표시와 진행 배너 |
+| 인증 | Authorization: Bearer {CRON_SECRET}, timingSafeEqual 상수 시간 비교(길이가 다르면 비교 자체를 하지 않는다) |
+| 실행 상한 | maxDuration=300초. 커서·체크포인트를 두지 않는다 — 매 실행마다 "당일 이력 없음"을 다시 계산해 초과 중단돼도 다음 실행이 이어서 처리한다 |
+| 부분 실패 | 성공·실패 모두 mail_logs·holidays에 기록해야 멱등이 성립한다 — 실패로 기록된 대상은 재실행에서 다시 시도되지 않는다 |
+| 상한 공유 | 정기·리마인더·온디맨드는 kind 무관 전역 500건/일 상한을 공유한다(KST 자정 고정, [10_mail.md](./10_mail.md) 참조) |
+| 런타임 | 세 라우트 모두 Node.js 고정 — 메일 발송이 쓰는 SMTP 네트워크 계층을 Edge 런타임이 지원하지 않는다 |
 
 ---
 
 ## 에러 코드
 
-| 에러 코드 | HTTP | 발생 조건 |
-|-----------|:----:|-----------|
-| cron.unauthorized | 401 | Bearer CRON_SECRET 불일치·헤더 부재 |
-| cron.job_failed | 500 | 크론 작업 실행 중 처리 실패 — 멱등 재개 대상으로 남긴다 |
-| cron.upstream_failed | 502 | 공휴일 조회 등 외부 소스 응답 실패 |
-| mail.daily_quota_exceeded | 429 | 정기·리마인더 발송이 합산 상한을 넘음 |
-| mail.send_failed | 502 | SMTP 발송 실패 |
+| 코드 | HTTP | 발생조건 |
+|------|:----:|----------|
+| cron.unauthorized | 503(미설정) / 401(불일치) | CRON_SECRET 미설정 또는 Bearer 값 불일치 |
+| common.unknown | 500 | 크론 작업 실행 중 미분류 실패 |
 
 ---
 
@@ -124,8 +61,16 @@
 
 | 도메인 | 연계 내용 |
 |--------|-----------|
-| [10_mail.md](./10_mail.md) | 정기 발송·미기록 리마인더의 기능 명세와 상한 규약(F-MAIL-02·04·07) |
-| [08_efficiency.md](./08_efficiency.md) | 리마인더 대상 판정이 기록률 분모 단일 정본을 소비(F-EFF-03) |
-| [04_quick_record.md](./04_quick_record.md) | 클라이언트 루프 2종의 기능 명세(F-QUICK-01·06) |
-| [03_worklog.md](./03_worklog.md) | 공휴일·휴가 표시와 근무 window 폴백 규칙(F-LOG-15·17) |
+| [10_mail.md](./10_mail.md) | 정기 발송·미기록 리마인더의 발송 로직·상한·이력(F-MAIL-04·06) |
+| [08_efficiency.md](./08_efficiency.md) | 리마인더 대상 판정이 효율 분모 정의처를 앱 계층에서 복제해 쓴다 |
+| [04_quick_record.md](./04_quick_record.md) | 빠른 기록의 자동 경계 감지·누락 큐 폴링은 폐지됐다 — 클라이언트 정기작업은 더 이상 없다 |
+| [03_worklog.md](./03_worklog.md) | 공휴일 표시·근무 window 폴백 규칙의 소비처 |
 | [12_permission_matrix.md](./12_permission_matrix.md) | 서버 전용 경로 권한과 service role 취급 |
+
+---
+
+## 관련 문서
+
+- API 정본: [../06_api/11_cron_jobs.md](../06_api/11_cron_jobs.md)
+- 시간·스케줄링 아키텍처: [../04_architecture/05_time_and_scheduling.md](../04_architecture/05_time_and_scheduling.md)
+- 배포 토폴로지: [../04_architecture/08_deployment_topology.md](../04_architecture/08_deployment_topology.md)

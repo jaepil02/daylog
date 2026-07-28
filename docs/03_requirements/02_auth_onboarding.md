@@ -1,149 +1,147 @@
 # REQ-AUTH·REQ-ONB — 인증·계정 발급·온보딩 요구사항
 
-> **대상**: DayLog 인증·계정 발급·온보딩 도메인 — 로그인·세션·보호 라우트·초대 발급·초대 수락·비활성화·인수인계·최초 확인·열람 고지
-> **작성일**: 2026-07-25
-> **원천**: [../02_features/01_auth_onboarding.md](../02_features/01_auth_onboarding.md) F-AUTH-01~12 · F-ONB-01~04 · 설계 문서군 작업 계약 D-02·D-03·D-12
+> **대상**: DayLog 인증·온보딩 도메인 — 로그인·세션·보호 라우트·초대 수락·비밀번호 재설정·최초 확인·열람 고지
+> **작성일**: 2026-07-29
+> **원천**: daylog/src/app/api/auth/login/route.ts · daylog/src/proxy.ts · daylog/src/lib/data/mutations/auth.ts · daylog/src/components/auth/{AuthForm,InviteAccept,ResetPassword,ForgotPassword}.tsx · daylog/src/components/onboarding/OnboardingWizard.tsx · daylog/src/components/disclosure/DisclosureContent.tsx · db_migration/0500_complete_onboarding_disclosure_guard_fix.sql · db_migration/0600_notifications.sql
 
-자기 회원가입 경로를 두지 않는 사내 계정 체계다. 관리자가 이메일·이름·팀·역할을 지정해 초대를 발급하면 서버가 프로필·팀 배정·역할·알림 설정·메일 설정을 한 트랜잭션으로 원자 시드하고, 수신자는 초대 수락 화면에서 비밀번호만 직접 설정한다. 세션은 쿠키 기반(@supabase/ssr)이며 보호 라우트 판정은 미들웨어에서, 데이터 격리는 RLS에서 각각 강제한다. 비밀번호 분실 복구는 초대 체계와 직교하므로 재설정 경로를 별도로 남긴다. 퇴사 처리는 계정 삭제가 아니라 비활성화 + 업무 일괄 인수인계다.
-
----
-
-## F-AUTH-01 로그인 · 로그아웃  P0
-
-| 요구사항ID | 요구사항명 | 설명 | 접근 권한 | 우선순위 |
-|-----------|-----------|------|----------|----------|
-| REQ-AUTH-01 | 이메일·비밀번호 로그인 | AUTH-LOGIN(/login)에서 이메일·비밀번호를 Zod로 검증한 뒤 Supabase Auth로 인증하고 성공 시 쿠키 세션을 수립해 /dashboard로 보낸다. 실패 응답은 계정 존재 여부·비활성 여부를 구분하지 않고 auth.invalid_credentials(401) 단일 문안으로 통일한다(열거 방지 — REQ-GLB-17). 화면에 가입 링크를 두지 않는다. | 비인증 | P0 |
-| REQ-AUTH-02 | 로그아웃·세션 종료 | 로그아웃 시 Supabase 세션을 종료하고 쿠키를 제거한 뒤 /login으로 이동한다. 로그아웃 후 뒤로 가기로 보호 라우트에 재진입하면 REQ-AUTH-04의 차단이 적용돼 캐시된 화면이 노출되지 않는다. | 본인 | P0 |
+DayLog에는 자기 회원가입 경로가 없다(REQ-GLB-14). 계정은 관리자가 초대로 발급하고([17_team.md](./17_team.md) F-TEAM-11), 사용자는 초대 링크에서 비밀번호만 설정한 뒤 최초 로그인 초기 확인(온보딩) 3단계를 거쳐 서비스에 진입한다. 인증 상태·온보딩 여부·역할에 따른 라우트 분기는 proxy.ts가 fail-closed로 수행하지만 이는 UX 보조이며 데이터 접근의 최종 강제는 RLS다. 로그인 실패는 사유를 가르지 않는 단일 응답으로 흡수해 계정 열거를 막는다.
 
 ---
 
-## F-AUTH-02 쿠키 기반 세션 관리  P0
+## F-AUTH-01 이메일·비밀번호 로그인(서버 라우트 경유·세션 쿠키)  P0
 
 | 요구사항ID | 요구사항명 | 설명 | 접근 권한 | 우선순위 |
 |-----------|-----------|------|----------|----------|
-| REQ-AUTH-03 | 쿠키 세션 수립·갱신 | @supabase/ssr 쿠키 세션으로 서버 컴포넌트·미들웨어·Route Handler가 동일한 사용자 식별 결과를 갖게 한다. 세션 토큰 갱신은 미들웨어 응답에 쿠키를 다시 실어 처리하고 클라이언트 저장소에 토큰을 두지 않는다. 초대 수락 직후와 비밀번호 재설정 직후에도 같은 경로로 세션을 수립한다. | 본인 | P0 |
+| REQ-AUTH-01 | 로그인 라우트 계약 | 로그인은 브라우저에서 GoTrue를 직접 호출하지 않고 POST /api/auth/login을 거친다. 서버는 이메일을 trim + lowercase로 정규화한 뒤 signInWithPassword로 검증하고, 성공 시 세션 쿠키를 Set-Cookie로 심은 다음 본문에는 {ok: true, onboarded: boolean}만 반환한다 — 사용자 식별자·토큰·GoTrue 원 응답을 본문에 싣지 않는다. 클라이언트는 성공 후 전체 조회 캐시를 무효화해 이전 세션 잔존 데이터가 남지 않게 한다. 라우트 런타임은 Node.js로 고정한다. | 비인증 | P0 |
 
 ---
 
-## F-AUTH-03 보호 라우트 접근 차단 · 공개 경로 한정  P0
+## F-AUTH-02 로그인 실패 단일 응답 — 계정 열거 방지  P0
 
 | 요구사항ID | 요구사항명 | 설명 | 접근 권한 | 우선순위 |
 |-----------|-----------|------|----------|----------|
-| REQ-AUTH-04 | 보호 라우트 차단·원경로 복귀 | 미인증 세션의 보호 라우트 진입을 미들웨어가 차단하고 /login으로 리다이렉트하며 원래 요청 경로를 쿼리로 보존해 로그인 성공 후 그 경로로 복귀시킨다. 복귀 경로는 자체 도메인 내부 경로만 허용해 외부 URL 리다이렉트를 만들지 않는다. 미인증 API·변이 요청은 auth.unauthenticated(401)로 응답한다. | 비인증 | P0 |
-| REQ-AUTH-05 | 공개 경로 4개 한정 | 비인증 접근을 허용하는 경로는 /login · /invite · /forgot-password · /reset-password **4개뿐**이며 그 외 전 경로는 보호 라우트다. 미인증 상태의 루트(/) 접근은 /login으로 보내고, 인증된 사용자의 /login·/invite 접근은 /dashboard로 보낸다. 공개 경로 목록은 미들웨어 한 곳에서만 정의한다. | 비인증 | P0 |
+| REQ-AUTH-02 | 실패 사유 단일화 | 비밀번호 오답·미존재 계정·비활성화(ban)·본문 파싱 실패·업스트림 장애를 전부 auth.invalid_credentials(401) 하나로 응답한다. 서버가 GoTrue 원 응답을 차단하므로 네트워크 계층에서도 사유가 갈리지 않아야 하고, 클라이언트는 응답 본문 메시지를 신뢰하지 않고 고정 문구를 표시한다. 사유별로 다른 상태 코드·헤더·지연을 만들지 않는다. | 비인증 | P0 |
 
 ---
 
-## F-AUTH-04 RLS 소유자 격리  P0
+## F-AUTH-03 로그인 후 목적지 분기·redirectTo 보존(오픈 리다이렉트 차단)  P0
 
 | 요구사항ID | 요구사항명 | 설명 | 접근 권한 | 우선순위 |
 |-----------|-----------|------|----------|----------|
-| REQ-AUTH-06 | 전 테이블 RLS 격리 | 22개 테이블 전체에 RLS를 활성화하고 소유자 기본 정책 + 명시 확장 정책만 둔다(REQ-GLB-02). 타 사용자의 데이터는 조회·생성·수정 시도에서 0행으로 반환돼 존재조차 드러나지 않으며 API는 common.not_found(404)로 통일 응답한다. 애플리케이션 코드의 조건문을 격리 수단으로 쓰지 않는다 — 실계정 2개로 교차 접근을 시도해 전 테이블에서 0행이 나오는 것을 인수 기준(AC-09)으로 검증한다. | 본인 | P0 |
+| REQ-AUTH-03 | 로그인 후 목적지 분기 | 응답의 onboarded가 true면 redirectTo(없으면 /dashboard)로, false면 /onboarding으로 이동한다. 온보딩 미완료 세션이 redirectTo를 타고 보호 화면에 도달하는 경로를 만들지 않는다. | 비인증 | P0 |
+| REQ-AUTH-04 | redirectTo 내부 경로 제한 | redirectTo는 / 로 시작하고 // 로 시작하지 않는 내부 경로만 허용한다(오픈 리다이렉트 차단). 판정 함수는 단일 정본을 공유해 로그인 화면·가드 훅·proxy가 같은 규칙을 쓰며, 허용되지 않는 값은 무시하고 기본 목적지로 보낸다. | 비인증 | P0 |
+| REQ-AUTH-05 | 인증 세션의 로그인 화면 흡수 | 이미 세션이 있는 사용자가 /login에 도달하면 온보딩 완료자는 redirectTo 또는 /dashboard로, **미온보딩 세션은 /onboarding이 아니라 /invite로** 보낸다 — 초대 수락(비밀번호 설정)을 건너뛴 채 온보딩에 진입하는 것을 막는다. 이 분기는 화면 보조 가드이며 최종 강제는 proxy.ts다. | 비인증 | P0 |
 
 ---
 
-## F-AUTH-05 비밀번호 재설정  P1
+## F-AUTH-04 비밀번호 재설정 요청(60초 쿨다운·계정 존재 비노출)  P1
 
 | 요구사항ID | 요구사항명 | 설명 | 접근 권한 | 우선순위 |
 |-----------|-----------|------|----------|----------|
-| REQ-AUTH-07 | 재설정 요청·열거 방지 | AUTH-FORGOT(/forgot-password)에서 이메일을 입력하면 Supabase Auth 재설정 메일을 요청한다. 응답은 계정 존재 여부와 무관하게 동일한 안내를 반환해 가입 이메일을 탐지할 수 없게 한다. 동일 이메일의 연속 요청에는 발송 빈도 제한을 적용한다. | 비인증 | P1 |
-| REQ-AUTH-08 | 재설정 링크 검증·비밀번호 변경 | AUTH-RESET(/reset-password)은 링크의 토큰을 Supabase Auth로 검증한 뒤에만 새 비밀번호 입력을 허용한다. 만료·사용 완료·변조 링크는 auth.reset_link_invalid(400)로 거부하고 재요청 경로를 안내한다. 변경 성공 시 세션을 수립하고 /dashboard로 보낸다. | 비인증 | P1 |
+| REQ-AUTH-06 | 재설정 링크 요청 | 이메일 형식 검증 후 resetPasswordForEmail을 호출한다. 회신 주소는 NEXT_PUBLIC_SITE_URL(없으면 브라우저 origin) + /reset-password이며 Supabase Auth의 Redirect URLs 허용 목록과 일치해야 한다. /forgot-password는 인증 상태에서도 머무를 수 있는 공개 경로로 둔다. | 비인증 | P1 |
+| REQ-AUTH-07 | 재전송 쿨다운 | 완료 안내의 재전송 버튼은 60초 카운트다운 동안 비활성이며 남은 초를 라벨에 표시한다. 업스트림의 요청 과다(429) 응답도 화면에 노출하지 않는다. | 비인증 | P1 |
+| REQ-AUTH-08 | 계정 존재 비노출 | resetPasswordForEmail의 오류를 화면 분기에 쓰지 않고 성공·실패·장애를 모두 동일한 조건형 안내로 수렴시킨다 — 재직자 이메일 조회 도구로 쓰이는 것을 막는다. | 비인증 | P1 |
 
 ---
 
-## F-AUTH-06 관리자 계정 발급  P0
+## F-AUTH-05 복구 링크로 새 비밀번호 설정·무효 링크 안내  P1
 
 | 요구사항ID | 요구사항명 | 설명 | 접근 권한 | 우선순위 |
 |-----------|-----------|------|----------|----------|
-| REQ-AUTH-09 | 계정 발급 입력·초대 발송 | ADMIN-USERS에서 이메일·표시명·팀·역할(LEADER·MEMBER)을 Zod로 검증해 받고 Supabase Auth inviteUserByEmail로 초대 메일을 발송한다. 임시 비밀번호를 서버가 만들어 전달하지 않는다 — 비밀번호는 수신자만 설정한다. 이미 존재하는 이메일(비활성 계정 포함)은 auth.email_already_registered(409), 메일 발송·Auth 사용자 생성 실패는 auth.invite_failed(502)로 반환한다. | 관리자 | P0 |
-| REQ-AUTH-10 | 발급 경로 서버 한정·admin 재확인 | 계정 발급·비활성화·재활성화·인수인계는 service role을 쓰는 Route Handler(Node.js 런타임)에서만 수행하고 브라우저 클라이언트에서 직접 호출할 수 있는 경로를 두지 않는다. service role은 RLS를 우회하므로 핸들러 진입 시 호출자의 profiles.is_admin을 서버에서 재확인하고 위반은 team.not_admin(403)으로 거부한다. | 서버 | P0 |
+| REQ-AUTH-09 | 복구 세션 수립·비밀번호 갱신 | token_hash + type(기본 recovery)로 verifyOtp하거나 PKCE code로 exchangeCodeForSession해 세션을 세운 뒤, 8자 이상·확인 일치를 검증하고 updateUser로 비밀번호를 갱신한다. 갱신 후 profiles.onboarded_at 유무에 따라 /dashboard 또는 /onboarding으로 보낸다. 검증 로직은 초대 수락 경로와 같은 함수를 재사용한다. | 비인증 | P1 |
+| REQ-AUTH-10 | 무효·만료 복구 링크 안내 | GoTrue error 쿼리 또는 토큰 검증 실패 시 전용 안내 화면으로 전환하고 재설정 재요청(/forgot-password)·로그인 링크를 제공한다. 만료·재사용·위조를 구분해 표시하지 않는다(전부 auth.invalid_credentials 401). | 비인증 | P1 |
 
 ---
 
-## F-AUTH-07 초대 수락 · 비밀번호 설정  P0
+## F-AUTH-06 초대 링크 세션 수립·발급 정보 확인  P0
 
 | 요구사항ID | 요구사항명 | 설명 | 접근 권한 | 우선순위 |
 |-----------|-----------|------|----------|----------|
-| REQ-AUTH-11 | 초대 수락·비밀번호 설정 | AUTH-INVITE(/invite)는 초대 메일 링크의 토큰을 검증한 뒤 비밀번호 입력만 받는다. 표시명·팀·역할은 발급 시점에 확정돼 있으므로 이 화면에서 입력받지 않는다. 설정 성공 시 세션을 수립하고 온보딩 미완료 상태이므로 ONB-SETUP(/onboarding)으로 보낸다. | 비인증 | P0 |
-| REQ-AUTH-12 | 만료·사용 완료 링크 처리 | 만료·이미 사용된 초대 링크는 Supabase Auth 검증 응답을 그대로 판정 근거로 삼아 auth.reset_link_invalid(400)로 거부하고 관리자에게 재발송을 요청하는 안내를 표시한다. 클라이언트가 자체 만료 시각을 계산해 판정하지 않는다. | 비인증 | P0 |
+| REQ-AUTH-11 | 초대 토큰 세션 수립 | token_hash + type(기본 invite)로 verifyOtp하고 실패 시 code로 exchangeCodeForSession을 폴백 시도한다. 이미 세션이 있으면 그대로 통과시킨다. 만료·재사용·위조·토큰 부재는 전부 auth.invalid_credentials(401) 단일 코드로 처리한다. | 비인증 | P0 |
+| REQ-AUTH-12 | 발급 정보 읽기 전용 확인 | 세션 수립 후 이메일·표시명(profiles)·팀·역할(team_members + teams)을 읽어 4행으로 보여 준다. 값이 없으면 빈 표기로 대체하고 이 화면에서는 어떤 값도 수정하지 않는다. PostgREST의 to-one 임베드가 배열로 반환되는 경우를 방어해 첫 요소를 취한다. | 비인증 | P0 |
 
 ---
 
-## F-AUTH-08 초대 상태 관리 · 재발송 · 취소  P1
+## F-AUTH-07 초대 수락 — 비밀번호 설정하고 시작(검증 UI 포함)  P0
 
 | 요구사항ID | 요구사항명 | 설명 | 접근 권한 | 우선순위 |
 |-----------|-----------|------|----------|----------|
-| REQ-AUTH-13 | 초대 상태 표시·재발송·취소 | ADMIN-USERS 목록에 계정별 초대 상태(발송·수락·만료)를 표시하고 재발송·취소 액션을 제공한다. 상태는 별도 컬럼을 신설하지 않고 Auth 사용자의 초대·확인 시각과 profiles.onboarded_at으로 판정한다. 취소는 아직 수락하지 않은 초대에만 허용하며 수락 완료 계정에 대한 취소 요청은 거부하고 비활성화 경로로 안내한다. | 관리자 | P1 |
+| REQ-AUTH-13 | 비밀번호 설정·계정 미생성 | 8자 이상·확인 일치를 클라이언트와 데이터 계층 양쪽에서 검증한 뒤 updateUser({password})로 반영한다. **이 화면은 계정을 만들지 않는다** — 계정은 발급 시점에 이미 존재하며 여기서는 비밀번호만 세운다. 성공 후 onboarded_at을 읽어 /onboarding 또는 /dashboard로 보내고 전체 조회 캐시를 무효화한다. | 비인증 | P0 |
+| REQ-AUTH-14 | 비밀번호 입력 보조 | 비밀번호 필드에 표시/숨김 토글(로그인·초대 수락·재설정 3화면 공통)을 두고, 8자 이상 충족 여부를 실시간 표식으로, 확인 불일치를 인라인 에러 + 제출 차단으로 알린다. 이 보조는 UX용이며 서버 검증을 대체하지 않는다. | 비인증 | P0 |
+| REQ-AUTH-15 | 무효 초대·완료자 재진입 처리 | 토큰 검증 실패·세션 없음·제출 중 만료는 전용 안내 화면으로 전환하고 **관리자에게 재발송을 요청**하도록 유도한다(자가 재요청 경로 없음). 이미 온보딩을 마친 사용자가 초대 링크로 재진입하면 즉시 /dashboard로 치환 이동한다. | 비인증 | P0 |
 
 ---
 
-## F-AUTH-09 계정 비활성화 · 재활성화  P1
+## F-AUTH-08 메일 링크 복구 안전망(해시 토큰·쿼리 파라미터 이중)  P1
 
 | 요구사항ID | 요구사항명 | 설명 | 접근 권한 | 우선순위 |
 |-----------|-----------|------|----------|----------|
-| REQ-AUTH-14 | 비활성화·재활성화 | 퇴사·휴직자는 삭제하지 않고 Auth 사용자 차단으로 비활성화한다. 비활성 계정은 로그인이 거부되고 목록에서 구분 표기되며 work_logs·work_log_entries·tasks는 보존된다. 인증 이후 표면에서 비활성 상태가 드러나는 접근은 auth.account_deactivated(403)로 응답하되 **로그인 실패 응답에는 쓰지 않는다**(REQ-AUTH-01 열거 방지). 재활성화는 차단 해제로 처리하며 기존 데이터·팀 배정을 그대로 되살린다. | 관리자 | P1 |
+| REQ-AUTH-16 | 해시 토큰 복구(클라이언트) | GoTrue가 토큰·오류를 URL 해시로 실어 오는 경우를 클라이언트가 흡수한다 — type=recovery면 /reset-password로, 그 외는 /invite로 해시를 보존해 전달한다. 해시 토큰은 setSession으로 소비하고 성공·실패와 무관하게 URL에서 제거한다. 해시는 서버가 볼 수 없으므로 이 경로가 마지막 안전망이다. | 비인증 | P1 |
+| REQ-AUTH-17 | 쿼리 파라미터 복구(서버) | 미인증 상태로 / · /signup · /login에 token_hash · code · error 계열 파라미터가 붙어 오면 파라미터를 보존한 채 전용 화면(/reset-password 또는 /invite)으로 리다이렉트한다 — Supabase Redirect URLs 오설정 시의 복구 경로다. | 비인증 | P1 |
 
 ---
 
-## F-AUTH-10 퇴사자 업무 일괄 인수인계  P2
+## F-AUTH-09 라우트 접근 가드 — 인증·온보딩·역할(proxy fail-closed)  P0
 
 | 요구사항ID | 요구사항명 | 설명 | 접근 권한 | 우선순위 |
 |-----------|-----------|------|----------|----------|
-| REQ-AUTH-15 | 인수인계 미리보기·단일 트랜잭션 이관 | 비활성화 대상이 담당자인 미완료 **팀 태스크**(DONE 아님 **AND team_id IS NOT NULL**)를 대상으로 이관 건수·목록을 미리보기로 먼저 보여주고, 확인 후 단일 트랜잭션으로 담당자를 인수자로 변경한다. 부분 실패는 전량 롤백한다. 인수자가 부재·비활성·퇴사자 본인이면 team.handover_invalid_target(422)으로 거부한다. 이관은 담당자 재지정 규약(REQ-TEAM-14)과 동일하게 태스크-기록 연결을 해제한 뒤 담당자를 바꾼다. **개인 태스크(team_id IS NULL)는 대상에서 제외한다**(REQ-AUTH-20). | 관리자 | P2 |
-| REQ-AUTH-20 | 개인 태스크 이관 제외 | 인수인계는 **team_id가 NULL인 태스크를 이관하지 않는다**. 근거는 두 가지다. ① 개인 태스크는 팀 업무가 아니라 그 사람의 개인 계획이므로 승계 대상이 아니다. ② 태스크 생성이 팀장·관리자 전용이고(REQ-BOARD-03) 타인 배정에는 team_id가 필수이므로(REQ-TEAM-12) **개인 태스크의 소유자는 곧 생성자**인데, 이관하면 그 불변식이 깨진다 — 인수인계는 service role 경로라 tasks_insert도 tasks_column_guard도 발화하지 않으므로(auth.uid()가 NULL) 승계자가 그 행의 리더 전용 6컬럼(난이도·제한 시간·담당자·팀·시작일·마감일)을 자유 편집하게 되고, 이는 REQ-TEAM-15가 막으려는 자기 채점 경로다. 미리보기 건수도 팀 태스크만 센다. 퇴사자의 개인 태스크는 그대로 남으며 계정 비활성화로 접근이 닫힌다. | 관리자 | P2 |
-| REQ-AUTH-16 | 업무 기록 미이관 | work_logs·work_log_entries는 인수인계 대상이 아니며 원 소유자에게 남는다. 기록 소유권을 옮기면 원 담당자의 투입 시간·효율 근거가 사라지고 인수자의 과거 기록률이 왜곡된다. 이관 미리보기 화면에 "업무 기록은 이관하지 않는다"는 사실을 명시한다. | 관리자 | P2 |
+| REQ-AUTH-18 | 미인증 보호 경로 차단 | 세션이 없으면 공개 4종(/login · /invite · /forgot-password · /reset-password)만 통과시키고 나머지는 /login?redirectTo={원경로}로 보낸다. 제거된 경로(/ · /signup)는 redirectTo 없이 /login으로 흡수해 404를 만들지 않는다. 모든 리다이렉트는 세션 갱신 쿠키를 이월해 응답 교체로 쿠키가 유실되지 않게 한다. 판정 대상에서 /api와 정적 자산은 제외한다. | 비인증 | P0 |
+| REQ-AUTH-19 | 미온보딩 강제 이동 | 인증됐지만 profiles.onboarded_at이 없으면(행 자체가 없는 경우 포함) /onboarding으로 보낸다. 단 /reset-password · /forgot-password · /invite는 인증 상태에서도 머물러야 하므로 예외로 통과시킨다. onboarded_at과 is_admin은 profiles 한 번의 조회로 함께 읽는다. | 본인 | P0 |
+| REQ-AUTH-20 | 완료자 경로 흡수 | 온보딩 완료자가 /login · /onboarding · 제거 경로에 도달하면 /dashboard로 보낸다(재설정·초대 경로는 예외). | 본인 | P0 |
+| REQ-AUTH-21 | 역할 라우트 게이트 | /timesheet 계열과 /admin 계열은 profiles.is_admin, /team 계열은 team_members.role = LEADER 또는 is_admin을 요구하고 불통과는 /dashboard로 보낸다. 관리자는 모든 역할 게이트를 통과한다. **조회 실패·팀 미배정도 불통과로 처리한다(fail-closed)**. /settings · /notifications에는 역할 게이트를 두지 않는다. 이 가드는 UX 보조이며 데이터 접근의 최종 강제는 RLS다. | 팀장 / 관리자 | P0 |
 
 ---
 
-## F-AUTH-11 직원 관리 화면  P1
+## F-AUTH-10 로그아웃(전역 네비·캐시 무효화)  P0
 
 | 요구사항ID | 요구사항명 | 설명 | 접근 권한 | 우선순위 |
 |-----------|-----------|------|----------|----------|
-| REQ-AUTH-17 | 직원 목록·검색·필터 | ADMIN-USERS(/admin/users)에서 전 직원 목록을 표시명·이메일 검색과 상태 필터(활성·비활성·초대 미수락)로 조회하고 발급·재발송·취소·비활성화·인수인계 진입점을 모은다. 목록은 공통 페이지네이션 규약(REQ-CMN-05)을 따라 서버 범위 조회로 처리하며 전체 로드를 하지 않는다. 비관리자의 라우트 접근은 미들웨어가 403으로 차단하고 네비에서도 감춘다(REQ-CMN-04). | 관리자 | P1 |
+| REQ-AUTH-22 | 로그아웃·캐시 무효화 | 사이드바·모바일 드로어·온보딩 화면의 로그아웃이 signOut을 호출한 뒤 **전체 조회 캐시를 무효화**하고 /login으로 치환 이동한다 — 캐시가 남으면 다음 로그인 사용자에게 이전 사용자의 데이터가 노출될 수 있다. 온보딩 화면의 다른 계정으로 로그인하기도 같은 경로를 쓰며 제출 중에는 비활성화한다. | 본인 | P0 |
 
 ---
 
-## F-AUTH-12 하이브리드 admin 전역 판정  P0
+## F-ONB-01 온보딩 3단계 마법사(계정 확인→근무 시간→열람 범위)  P0
 
 | 요구사항ID | 요구사항명 | 설명 | 접근 권한 | 우선순위 |
 |-----------|-----------|------|----------|----------|
-| REQ-AUTH-18 | is_admin 전역 판정 단일 정본 | 관리자 여부는 profiles.is_admin으로만 판정하고 user_role enum에 ADMIN 값을 두지 않는다(REQ-GLB-08). 관리자는 팀에 소속되지 않아도 전역 권한을 가지며 열람 범위는 전사다. RLS 정책·집계 함수·Route Handler가 모두 private.is_admin() 헬퍼 하나를 호출하고 각자 profiles를 다시 조회하지 않는다. | 본인 / 관리자 | P0 |
-| REQ-AUTH-19 | 자기 승격 차단·마지막 관리자 보호 | profiles UPDATE에서 본인이 자기 is_admin 값을 변경하는 것을 BEFORE UPDATE 컬럼 가드가 거부한다. is_admin 변경은 다른 관리자만 수행할 수 있고, 마지막 관리자의 강등·비활성화는 별도 가드가 team.last_admin_protected(409)로 거부한다 — 관리자가 0명이 되면 계정 발급·팀 관리·회사 정책 경로가 영구 잠긴다. | 관리자 | P0 |
+| REQ-ONB-01 | 단계 진행 게이트 | 온보딩은 계정 확인 → 근무 시간 → 열람 범위 3단계이며 각 단계의 검증을 통과해야 다음으로 넘어간다. 스테퍼가 완료·현재 단계를 표시하고 완료 버튼은 마지막 단계에서만 노출한다. 이 화면은 인증됐지만 온보딩 미완료인 세션에만 도달하며 그 고정은 proxy가 담당한다(REQ-AUTH-19). | 본인 | P0 |
 
 ---
 
-## F-ONB-01 최초 로그인 초기 확인  P0
+## F-ONB-02 계정 확인 — 표시명 수정·팀/역할 읽기 전용  P0
 
 | 요구사항ID | 요구사항명 | 설명 | 접근 권한 | 우선순위 |
 |-----------|-----------|------|----------|----------|
-| REQ-ONB-01 | 시간대·근무시간 확인 | ONB-SETUP(/onboarding)에서 시간대(IANA)와 개인 기본 근무 시작·종료 시각을 확인·조정해 profiles.timezone · work_start · work_end에 저장한다. 종료 > 시작을 앱·DB CHECK 이중으로 강제하고 위반은 common.validation_failed(400)로 반환한다. 기본값은 발급 시드가 넣은 Asia/Seoul · 09:00 · 18:00이며 사용자는 그대로 확인만 하고 넘어갈 수 있다. | 본인 | P0 |
-| REQ-ONB-02 | 입력 항목 한정 | 표시명·팀·역할은 발급 시점에 확정되므로 초기 확인 화면에서 **표시만 하고 입력받지 않는다**. 카테고리 선택 단계도 두지 않는다 — 카테고리가 전사 공용 단일 세트라 사용자가 고를 대상이 없다(REQ-SET-08). 표시명 변경이 필요하면 설정 화면(REQ-SET-01)에서 처리한다. | 본인 | P0 |
+| REQ-ONB-02 | 표시명 확인·검증 | 발급 시 시드된 표시명을 1회 프리필한 뒤 사용자가 조정할 수 있게 한다. 1~30자를 입력 제한과 complete_onboarding 선검증 양쪽에서 검증하고 위반은 common.validation_failed(400)로 거부한다. | 본인 | P0 |
+| REQ-ONB-03 | 팀·역할 읽기 전용 표시 | 발급된 팀 이름과 역할을 읽기 전용으로 보여 주고 변경 수단을 두지 않는다(변경은 관리자 전용). 팀이 없으면 미배정으로 표기한다. | 본인 | P0 |
 
 ---
 
-## F-ONB-02 온보딩 완료 판정 · 재진입 방지  P1
+## F-ONB-03 근무 시간·시간대 설정(기본 카테고리 미리보기 포함)  P0
 
 | 요구사항ID | 요구사항명 | 설명 | 접근 권한 | 우선순위 |
 |-----------|-----------|------|----------|----------|
-| REQ-ONB-03 | 완료 판정·재진입 차단 | complete_onboarding RPC가 profiles.onboarded_at에 완료 시각을 기록한다. onboarded_at이 NULL인 사용자가 보호 라우트에 접근하면 /onboarding으로 유도하고, 이미 완료한 사용자가 /onboarding에 접근하면 /dashboard로 보낸다. 완료 상태에서의 재완료 요청은 **거부하지 않는다** — RPC가 멱등이며(onboarded_at·disclosure_ack_at은 최초값 보존) 거부하면 시드 유실 계정의 복구 경로가 닫힌다. 완료자가 /onboarding에 접근하는 것은 라우트 가드가 /dashboard로 되돌려 흡수한다. 미완료 상태의 보호 자원 접근은 auth.onboarding_required(403)로 응답한다. | 본인 | P1 |
+| REQ-ONB-04 | 시간대 선택 | 고정 목록(기본값 Asia/Seoul)에서 시간대를 고르며 자유 입력을 받지 않는다 — 잘못된 IANA 문자열이 저장되면 이후 모든 경계 판정이 어긋난다. 선택값은 complete_onboarding RPC의 인자로 전달한다. | 본인 | P0 |
+| REQ-ONB-05 | 근무 시간 확인·검증 | 근무 시작·종료 시각을 받고 종료 > 시작을 검증한다. 입력 컴포넌트·검증 함수·문안은 설정 화면(REQ-SET-04)과 공유해 두 경로의 규칙이 갈리지 않게 한다. 이 범위에 30분 슬롯이 생성됨을 안내한다. | 본인 | P0 |
+| REQ-ONB-06 | 기본 카테고리 미리보기 | 전사 공용 카테고리를 색과 함께 미리 보여 준다. **온보딩은 카테고리를 만들지 않는다** — 카테고리는 전사 단일 세트이며 관리자만 편집한다(REQ-GLB-12). 선택 단계를 두지 않는다. | 본인 | P0 |
 
 ---
 
-## F-ONB-03 발급 시 계정 원자 시드  P0
+## F-ONB-04 열람 범위 고지 열람·수락 게이트(UI+RPC 이중)  P0
 
 | 요구사항ID | 요구사항명 | 설명 | 접근 권한 | 우선순위 |
 |-----------|-----------|------|----------|----------|
-| REQ-ONB-04 | 원자 시드 대상 | 계정 발급 시점에 서버가 profiles(표시명·이메일 사본·기본 시간대·기본 근무시간) · team_members(팀·역할) · notification_settings · mail_settings를 한 트랜잭션으로 생성한다. 카테고리는 전사 공용이라 사용자별 시드 대상이 아니다. 시드 값의 기본값 정의는 [../05_database/01_profiles_settings.md](../05_database/01_profiles_settings.md)를 따르며 발급 화면이 별도 기본값을 갖지 않는다. | 서버 | P0 |
-| REQ-ONB-05 | 부분 실패 전량 롤백 | 시드 도중 어느 단계라도 실패하면 전량 롤백하고 Auth 사용자도 남기지 않는다 — 프로필 없는 Auth 사용자가 남으면 로그인은 되지만 전 화면이 깨진다. 롤백 후 onb.seed_failed(500)를 반환하고 관리자에게 재시도를 안내한다. 재시도는 같은 이메일로 다시 발급하는 경로이며 REQ-AUTH-09의 중복 검사를 통과해야 한다. | 서버 | P0 |
+| REQ-ONB-07 | 열람 범위 고지 단일 정본 | 팀장·관리자가 볼 수 있는 범위와 **열람할 수 없는 항목**(업무 기록 메모 원문 등)을 한 모듈이 렌더하고 온보딩과 설정 화면이 그 모듈을 공유한다 — 문안이 두 벌이 되면 고지와 실제 권한이 갈린다. 이 단계에서는 접기·닫기 상태를 두지 않는다. | 본인 | P0 |
+| REQ-ONB-08 | 수락 게이트 이중 방어 | 고지 수락 체크가 없으면 완료 버튼을 비활성화하고 제출 시도도 인라인으로 차단한다. 서버는 complete_onboarding RPC가 **어떤 쓰기보다 먼저** 수락 인자를 검사해 미수락이면 onb.disclosure_required(403)로 거부한다 — UI 게이트만으로 판정하지 않는다. | 본인 | P0 |
 
 ---
 
-## F-ONB-04 열람 범위 고지  P0
+## F-ONB-05 온보딩 완료 원자 반영(complete_onboarding·MEMBER_ONBOARDED 알림·계정 전환 링크)  P0
 
 | 요구사항ID | 요구사항명 | 설명 | 접근 권한 | 우선순위 |
 |-----------|-----------|------|----------|----------|
-| REQ-ONB-06 | 고지 문안·확인 시각 기록 | 초기 확인 단계에서 팀장·관리자가 열람하는 대상(집계 지표·태스크·휴가·알림 설정·일별 근무시간)과 **업무 기록의 메모 원문은 열람 대상이 아니라는 사실**을 고지하고, 사용자가 확인하면 profiles.disclosure_ack_at에 시각을 남긴다. 문안은 설정 화면의 상시 고지(REQ-SET-14)와 동일한 원문을 쓰며 두 곳이 갈라지지 않게 한 곳에서 관리한다. 읽기 확장 대상이 늘어나면 같은 변경 단위에서 이 문안을 갱신한다. | 본인 | P0 |
-| REQ-ONB-07 | 미확인 시 완료 차단 | disclosure_ack_at이 NULL인 상태의 온보딩 완료 요청은 onb.disclosure_required(403)로 거부한다. 확인 절차를 건너뛴 채 완료 처리되면 열람 감사(REQ-TEAM-09)의 근거인 사전 고지가 성립하지 않는다. 판정은 화면 검증이 아니라 complete_onboarding RPC 내부에서 수행한다. | 본인 | P0 |
+| REQ-ONB-09 | 완료 원자 반영 | 표시명·시간대·근무 시작/종료·고지 수락을 complete_onboarding RPC 한 번으로 반영한다 — profiles·notification_settings·mail_settings upsert와 onboarded_at·disclosure_ack_at 기록이 한 트랜잭션에 들어가며 부분 반영이 존재하지 않는다. 함수는 멱등이고 security definer이지만 모든 쓰기 키를 auth.uid()에서 취해 세션이 없으면 즉시 거부하며, EXECUTE는 authenticated에만 부여한다(PUBLIC·anon 회수). 실패 코드는 한국어 문안으로 정제해 표시한다. | 본인 | P0 |
+| REQ-ONB-10 | 완료 부수효과·계정 전환 | 완료 시 대상자의 팀 리더 전원과 관리자 전원에게 MEMBER_ONBOARDED 알림을 발화하되 겸직자에게 중복 발송하지 않는다(리더 축에서 이미 보낸 수신자를 관리자 축에서 제외). 딥링크는 양 축 모두 /team?member={uid}다. 온보딩 화면 하단에는 다른 계정으로 로그인하는 링크를 두고 제출 중에는 비활성화한다. | 본인 / 시스템 | P0 |
 
 ---
 
@@ -151,49 +149,38 @@
 
 | 테이블 | 역할 |
 |--------|------|
-| auth.users | Supabase 관리 — 초대·비밀번호·차단(비활성화) 상태 |
-| profiles | 표시명·이메일 사본·시간대·개인 기본 근무시간·is_admin·onboarded_at·disclosure_ack_at |
-| teams · team_members | 발급 시점 팀 배정·역할 부여 |
-| notification_settings · mail_settings | 발급 시 원자 시드 대상(기본값 생성) |
-| tasks | 퇴사자 인수인계 이관 대상(미완료 태스크) |
-| work_logs · work_log_entries | 인수인계 대상이 아닌 보존 자원(REQ-AUTH-16) |
+| auth.users | Supabase 관리 계정 원장 — 초대 발급·비활성화(ban)·비밀번호 갱신 대상 |
+| profiles | 표시명·시간대·근무 기본값·onboarded_at·disclosure_ack_at·is_admin |
+| team_members · teams | 발급 팀·역할 읽기 전용 표시, 역할 라우트 게이트 판정 소스 |
+| notification_settings · mail_settings | 온보딩 완료 시 함께 upsert되는 개인 설정 |
+| categories | 기본 카테고리 미리보기(전사 공용 · 온보딩이 생성하지 않음) |
+| notifications | MEMBER_ONBOARDED 발화 대상 |
 
 ## 관련 화면 코드
 
 | 화면 코드 | 화면명 |
 |----------|-------|
-| AUTH-LOGIN | 로그인(/login) |
-| AUTH-INVITE | 초대 수락·비밀번호 설정(/invite) |
-| AUTH-FORGOT | 비밀번호 재설정 요청(/forgot-password) |
-| AUTH-RESET | 비밀번호 재설정(/reset-password) |
-| ONB-SETUP | 최초 로그인 초기 확인(/onboarding) |
-| ADMIN-USERS | 직원 관리(/admin/users — 발급·재발송·비활성화·인수인계) |
+| AUTH-LOGIN | 로그인 |
+| AUTH-INVITE | 초대 수락·비밀번호 설정 |
+| AUTH-FORGOT | 비밀번호 재설정 요청 |
+| AUTH-RESET | 비밀번호 재설정 |
+| ONB-SETUP | 최초 로그인 초기 확인 |
 
 ## 에러 코드
 
 | 에러 코드 | HTTP | 발생 조건 |
 |-----------|:--:|----------|
-| auth.invalid_credentials | 401 | 로그인 실패(계정 존재·비활성 여부를 구분하지 않는 통일 응답) |
-| auth.unauthenticated | 401 | 보호 라우트·변이 요청의 미인증 접근 |
-| auth.email_already_registered | 409 | 이미 존재하는 이메일로 계정 발급 시도(비활성 계정 포함) |
-| auth.account_deactivated | 403 | 비활성 계정의 인증 이후 표면 접근 |
-| auth.invite_failed | 502 | 초대 메일 발송 또는 Auth 사용자 생성 실패 |
-| auth.reset_link_invalid | 400 | 만료·사용 완료·변조된 초대·재설정 링크 |
-| auth.onboarding_required | 403 | 최초 확인 미완료 상태의 보호 자원 접근 |
-| onb.disclosure_required | 403 | 열람 범위 고지 미확인 상태의 온보딩 완료 시도 |
-| onb.already_completed | 409 | **발생하지 않는다** — RPC가 멱등이라 재완료를 거부하지 않는다. 등재만 유지한다 |
-| onb.seed_failed | 500 | 발급 시 원자 시드 부분 실패 — 전량 롤백 후 반환 |
-| team.not_admin | 403 | 관리 경로(발급·비활성화·인수인계)에 비관리자 접근 |
-| team.last_admin_protected | 409 | 마지막 관리자의 권한 해제·비활성화 시도 |
-| team.handover_invalid_target | 422 | 인수자가 부재·비활성·퇴사자 본인 |
-| common.validation_failed | 400 | 입력 스키마 검증 실패 |
-| common.not_found | 404 | 소유·가시 자원 아님(RLS 0행) |
+| auth.invalid_credentials | 401 | 로그인 실패 단일 응답 · 초대·복구 토큰 무효·만료·재사용 |
+| auth.unauthenticated | 401 | 세션 없이 인증 필요 경로·RPC 호출 |
+| common.validation_failed | 400 | 표시명 길이·비밀번호 규칙·입력 형식 위반 |
+| onb.disclosure_required | 403 | 열람 범위 고지 미수락 상태의 온보딩 완료 시도 |
 
 ---
 
 ## 관련 문서
 
 - [../02_features/01_auth_onboarding.md](../02_features/01_auth_onboarding.md) — 기능 명세 정본
-- [01_global_rules.md](./01_global_rules.md) — RLS 소유자 격리·하이브리드 admin 판정
-- [17_team.md](./17_team.md) — 팀·역할 배정과 열람 감사
-- [14_acceptance_criteria.md](./14_acceptance_criteria.md) — AC-01(계정 확보→초기 확인→기록 1건) · AC-09(계정 격리)
+- [01_global_rules.md](./01_global_rules.md) — 계정 발급·공개 경로·RLS 전역 규칙
+- [17_team.md](./17_team.md) — 초대 발급·재발송·취소·비활성화(관리자 경로)
+- [10_settings.md](./10_settings.md) — 프로필·근무 시간·열람 고지 상시 노출
+- [../10_security/README.md](../10_security/README.md) — 인증·세션·라우트 가드 보안 정본

@@ -1,145 +1,147 @@
 # 06_api / 05 대시보드 통계 (DASH)
 
-> **대상**: DASH 도메인 — dashboard_today 단일 왕복 조회, 당일 카테고리 분포, 미기록 시간대 안내, 진행 중 태스크 위젯
-> **작성일**: 2026-07-25
-> **원천**: [../02_features/02_dashboard.md](../02_features/02_dashboard.md)(F-DASH-01~06) · [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md)(dashboard_today · stats_category_minutes · 분모 window 정본) · [../../0724_meet.md](../../0724_meet.md)(6번 대시보드 스크롤 제거)
-> **개정일**: 2026-07-26 — 배분 분 폐기(동시 진행 전환). dashboard_today 반환에 **occupied_minutes·concurrency**를, stats_category_minutes 반환에 **occupied_minutes**를 더하고 total_minutes를 투입 분 합계 integer로 고쳤다(D-17)
+> **대상**: DASH 도메인의 데이터 표면 — 당일 기록률·카테고리 분포·미기록 시간대·진행 중 태스크 4위젯이 소비하는 조회와 그 파생 집계
+> **작성일**: 2026-07-29
+> **원천**: daylog/src/app/(app)/dashboard/page.tsx · daylog/src/components/dashboard/RecordRateCard.tsx · CategoryDonutCard.tsx · MissedSlotsCard.tsx · TasksWidget.tsx · daylog/src/lib/data/queries.ts · daylog/src/lib/data/keys.ts · daylog/src/lib/time.ts
 
-대시보드는 **dashboard_today() 한 번**으로 카드 대부분의 값을 받는다. 카드별로 조회하면 3~4회 왕복이 생기고 각 카드가 서로 다른 시점의 데이터를 보일 수 있다 — 기록률 카드와 태스크 카드가 다른 스냅샷을 그리면 사용자는 그것을 오류로 읽는다.
+대시보드는 **전용 표면을 하나도 갖지 않는다.** 4위젯은 다른 도메인이 소유하는 조회 훅 다섯을 그대로 구독하고, 화면에 필요한 수치를 각 컴포넌트가 렌더 시점에 산출한다. 대시보드 전용 RPC·Route Handler·변이는 없으며 읽기 전용 화면이다.
 
-**기록률 분모를 대시보드가 재정의하지 않는다.** 근무 window에서 제외 시간대·주말·공휴일·휴가를 뺀 값이 단일 정본이며(F-EFF-03), dashboard_today가 그 정의를 함수 안에서 그대로 쓴다. 화면이 자체 규칙으로 다시 세면 같은 하루의 기록률이 대시보드·효율·메일에서 갈린다.
+기준 일자는 서버·프로필이 아니라 **브라우저 로컬 날짜**다 — 페이지가 todayStr()로 오늘을 정해 4위젯에 같은 값을 주입한다. 기간 선택 UI는 없고 당일 고정이다.
 
 ## 공통 규약
 
 | 항목 | 규칙 |
 |------|------|
-| 기준 일자 | 사용자 시간대(profiles.timezone) 기준 당일. 함수가 프로필에서 시간대를 읽어 경계를 산출하며 클라이언트가 날짜를 보내지 않는다 |
-| **분모 정본** | 근무 window 30분 슬롯 − 제외 시간대 − 주말 − 공휴일 − 휴가(FULL 0 · HALF 반일). 정의처는 [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md)의 분모 window 절이며 본 문서는 참조만 한다 |
-| 분모 0 처리 | 공휴일·종일 휴가로 total_slots가 0이면 기록률을 **0%로 표시하지 않고 산출 불가로 표시한다** — 0%로 그리면 쉬는 날이 미기록으로 보인다 |
-| 집계 위치 | DB에서 수행한다. 클라이언트가 슬롯을 세어 비율을 만들지 않는다 |
-| 권한 | 전 표면이 **본인 고정**이다. 대시보드에는 팀원 데이터를 표시하지 않는다 — 팀 요약은 팀 화면의 team_overview가 담당한다([12_team.md](./12_team.md)) |
-| 무효화 | 기록·태스크·휴가·근무 스케줄 변이 후 ['dashboard-today']를 무효화한다 |
-| 레이아웃 | 카드마다 최대 높이를 두고 넘치는 목록은 카드 내부 스크롤로 처리한다(F-DASH-06) — 조회 결과의 건수 상한이 아니라 표시 규격이며 정본은 화면 표준이다 |
+| 기준 일자 | 클라이언트 로컬 날짜(todayStr) 1개를 페이지가 4위젯에 주입한다. profiles.timezone은 이 축에 쓰이지 않는다 — 슬롯 조회 내부의 경계 환산에만 쓰인다 |
+| 집계 위치 | 전역 불변식은 "집계는 DB에서 수행한다(표시용 파생값 제외)"이고, 대시보드의 4수치는 **그 예외인 표시용 파생값**이다. 클라이언트가 슬롯 배열을 세어 비율·분·목록을 만든다 |
+| 근무 window | 세 위젯 모두 profiles.work_start~work_end만 쓴다. **daily_work_schedules·공휴일·휴가를 반영하지 않는다** — 효율 분모 정본과 축이 다르다([08_efficiency.md](./08_efficiency.md)) |
+| 권한 | 전 표면 인증 사용자 본인 기준이다. 다만 진행 중 태스크 위젯은 담당자 필터가 없어 RLS 가시 범위를 그대로 싣는다(#5 참조) |
+| 로딩·실패 | 조회 훅은 로딩과 실패를 모두 null로 돌려주고 위젯은 그 상태에서 스켈레톤을 그린다 — 위젯에 오류 표시가 없다 |
+| 무효화 | 전용 캐시 키가 없다. 어떤 변이든 성공 후 invalidateAll()이 걸리면 위젯이 함께 갱신된다 |
+| 미호출 함수 | DB의 dashboard_today()는 앱이 호출하지 않는다. stats_category_minutes도 대시보드는 쓰지 않는다 — 상세 절 끝에 적는다 |
 
 ## 표면 요약
 
-| # | 계층 | 이름·시그니처 | 권한 | 페이지네이션 | 기능ID |
-|:-:|------|--------------|------|-------------|--------|
-| 1 | **RPC(집계)** | **dashboard_today**() | 본인 | — | F-DASH-01·03·04·05 |
-| 2 | **RPC(집계)** | **stats_category_minutes**(p_from, p_to) — 당일 범위 | 본인 | — | F-DASH-02 |
-| 3 | 조회(파생) | 진행 중 태스크 위젯 — useTasks 필터 | 본인 | — | F-DASH-04 |
+| # | 계층 | 이름 / 시그니처 | 권한 | 페이지네이션 | 기능ID |
+|---|---|---|---|---|---|
+| 1 | 직접 쿼리(조회) | useDayLogs(오늘) — 당일 슬롯 + 항목 | 본인 | 범위 쿼리 | F-DASH-02 · F-DASH-03 · F-DASH-04 |
+| 2 | 직접 쿼리(조회) | useProfile — 근무 window·시간대 | 본인 | — | F-DASH-02 · F-DASH-04 |
+| 3 | 직접 쿼리(조회) | useNotificationSettings — 제외 시간대·주말 제외 | 본인 | — | F-DASH-02 · F-DASH-04 |
+| 4 | 직접 쿼리(조회) | useAllCategories — 카테고리 이름·색 | 전원(전사 공용) | — | F-DASH-03 |
+| 5 | 직접 쿼리(조회) | useTasks — 태스크 전량 | RLS 가시 범위 | — | F-DASH-05 |
 
-- 표면 3개 중 RPC 2 · 조회 1이며 변이·Route Handler는 없다. 대시보드는 읽기 전용 화면이다.
+- 계층별 집계는 **직접 쿼리(조회) 5 · 직접 쿼리(변이) 0 · RPC 0 · Route Handler 0**이다.
+- 다섯 표면 모두 다른 문서가 소유한다 — #1·#4는 [04_worklog.md](./04_worklog.md), #2는 [03_auth.md](./03_auth.md), #3은 [09_settings.md](./09_settings.md), #5는 [06_board_tasks.md](./06_board_tasks.md)다. 이 문서는 대시보드가 그 값들을 어떻게 파생시키는지를 기술한다.
 
 ## 상세
 
-### 1. dashboard_today — 대시보드 단일 왕복 (RPC · F-DASH-01·03·04·05)
+위젯 4종의 파생 집계는 다음과 같다. 어느 것도 서버가 계산해 주지 않으며 값은 전부 렌더 시점에 만들어진다.
 
-```
-dashboard_today()
-RETURNS TABLE (
-  logged_slots        integer,
-  total_slots         integer,
-  log_rate            numeric,
-  entry_count         integer,
-  occupied_minutes    integer,   -- 점유 분 = logged_slots × 30
-  concurrency         numeric,   -- 동시 진행 밀도 = entry_count ÷ logged_slots
-  top_category_id     uuid,
-  open_task_count     integer,
-  overdue_task_count  integer,
-  next_due_date       date
-)
-```
+| 위젯 | 소비 표면 | 파생 계산 | 시간 축 |
+|------|-----------|-----------|---------|
+| 당일 기록률(F-DASH-02) | #1 · #2 · #3 | 분모 = 근무 슬롯 − 제외 시간대(주말 제외 설정 + 주말이면 0). 분자 = 건너뜀이 아니고 항목이 1개 이상인 슬롯 수. 백분율은 반올림 | 슬롯 수 |
+| 카테고리 분포(F-DASH-03) | #1 · #4 | 기록 슬롯마다 30분을 **항목 수로 균등 분할**해 카테고리에 합산 → 반올림 후 0분 조각 제외 → 내림차순. 중앙 총계 = 기록 슬롯 수 × 30 | **점유 분** |
+| 미기록 시간대(F-DASH-04) | #1 · #2 · #3 | 근무 슬롯 중 ①제외 시간대 아님 ②현재 슬롯보다 이른 시각 ③그 시각의 work_logs 행 없음인 슬롯 목록(상한 6건 표시 + 잔여 안내) | 슬롯 목록 |
+| 진행 중 태스크(F-DASH-05) | #5 | 태스크 전량에서 status가 진행인 것만 필터. 조회 훅의 status → sortKey → id 정렬을 그대로 유지 | — |
+
+### 1. useDayLogs(오늘) — 당일 슬롯 조회 (직접 쿼리(조회) · F-DASH-02·03·04)
 
 | 항목 | 내용 |
 |------|------|
-| 계층 | 원자·복합 연산(집계 함수 · security invoker · STABLE) |
-| 쿼리 키 | ['dashboard-today'] |
-| 권한 | 본인 고정 — 인자가 없다 |
-| 반환 해석 | logged_slots ÷ total_slots = 기록률(log_rate). **total_slots는 근무 슬롯에서 제외 시간대·주말·공휴일·휴가·건너뜀 다섯 축을 뺀 값이다**(건너뜀은 분자에서도 빠진다 — REQ-QUICK-08). total_slots가 0이면 log_rate는 NULL이며 화면이 산출 불가로 표시한다 |
-| 실패 | auth.unauthenticated(401) · common.not_found(404) — 프로필 행 부재 |
+| 쿼리 키 | ["logs", 오늘] — 빠른기록 호스트와 같은 키를 공유한다 |
+| 소유 | [04_worklog.md](./04_worklog.md) #1. 시그니처·조건·반환은 그 문서가 정본이다 |
+| 대시보드 사용 | 기록률 카드·카테고리 도넛·미기록 카드 셋이 각각 독립 구독한다. 같은 키라 왕복은 1회다 |
 
-| 반환 컬럼 | 카드 | 기능ID |
-|-----------|------|--------|
-| logged_slots · total_slots · log_rate | 당일 기록률 | F-DASH-01 |
-| entry_count | 당일 기록 항목 수 | F-DASH-01 |
-| **occupied_minutes** · **concurrency** | 점유 분(오늘 근무시간 카드)과 동시 진행 밀도 | F-DASH-01 · F-DASH-05 |
-| top_category_id | 최다 카테고리 표시(이름·색은 카테고리 조회로 병합) | F-DASH-02 |
-| open_task_count · overdue_task_count · next_due_date | 진행 중 태스크 위젯의 요약 수치 | F-DASH-04 |
+- 세 위젯이 같은 캐시를 보므로 카드 간 시점 불일치가 생기지 않는다.
+- 도넛은 항목이 여럿인 슬롯의 30분을 **항목 수로 균등 분할**한다. 카테고리 합계가 총 기록 시간과 일치해야 하는 점유 분 축이기 때문이며, 항목마다 30분을 온전히 세는 투입 분 축은 태스크·효율 쪽 몫이다. 조각 키는 카테고리 id 고정이다 — 이름 해석에 실패한 카테고리가 둘 이상이면 표시명이 겹쳐 이름 기반 키가 충돌한다.
 
-- **한 함수로 묶는 이유**: 카드별 조회는 왕복 수만 늘리는 것이 아니라 **카드 간 시점 불일치**를 만든다. 기록률을 읽은 뒤 태스크를 읽는 사이에 저장이 일어나면 두 카드가 다른 사실을 보인다.
-- **점유 분과 동시 진행 밀도를 서버가 실어 보낸다**: 클라이언트가 entry_count ÷ logged_slots를 직접 나누면 집계가 화면으로 새어 나오고 반올림이 표면마다 갈린다. 점유 분은 logged_slots × 30이며 항목 수와 무관하다 — 한 슬롯에 항목을 몇 개 적어도 그 사람이 소비한 시간은 30분이다.
-- **미기록 시간대 안내(F-DASH-03)** 는 이 함수의 수치와 일간 슬롯 조회를 함께 써서 그린다 — 비어 있는 슬롯 목록 자체는 useDayLogs(오늘)의 결과와 근무 window 전개로 만들며, 판정 범위는 F-DASH-01과 같은 정본이고 **아직 도래하지 않은 슬롯은 제외한다**([04_worklog.md](./04_worklog.md) 미기록 슬롯 판정).
-- **오늘 근무시간 카드(F-DASH-05)** 는 total_slots와 근무 스케줄 조회를 함께 쓴다 — 그날의 daily_work_schedules 행이 있으면 그 값을, 없으면 개인 기본값을 표시하고 **폴백 여부를 구분 표기**한다([13_work_schedules.md](./13_work_schedules.md)).
-
-### 2. stats_category_minutes — 당일 카테고리 분포 (RPC · F-DASH-02)
-
-```
-stats_category_minutes(p_from date, p_to date)
-RETURNS TABLE (category_id uuid, category_name text, color text, total_minutes integer, occupied_minutes integer)
-```
+### 2. useProfile — 근무 window·시간대 (직접 쿼리(조회) · F-DASH-02·04)
 
 | 항목 | 내용 |
 |------|------|
-| 계층 | 원자·복합 연산(집계 함수 · security invoker · STABLE) |
-| 쿼리 키 | ['category-minutes', from, to] — 대시보드는 from = to = 오늘로 호출한다 |
-| 권한 | 본인 고정 |
-| 반환 | 카테고리별 **투입 분 합계**(total_minutes = 그 카테고리가 놓인 슬롯 수 × 30)와 **점유 분**(occupied_minutes — 전 카테고리 공통 단일값). 이름·색을 함께 반환하므로 추가 조회 없이 차트를 그린다 |
-| 범위 | 근무 외 슬롯도 포함한다 — 분모 한정은 기록률·효율에만 적용되고 분포는 기록된 전량을 보여준다 |
+| 쿼리 키 | ["profile"] |
+| 대시보드 사용 | work_start·work_end로 근무 슬롯을 30분 격자로 전개한다(slotsBetween — 종료 시각은 미포함 경계) |
+| 소유 | [03_auth.md](./03_auth.md) |
 
-- **투입 분 합계가 점유 분을 넘는 것이 정상이다**(F-LOG-05): 한 슬롯에 항목 둘을 적으면 그 30분을 동시에 진행한 것이라 두 카테고리가 각각 30분을 받는다. 도넛의 비율은 Σ투입 분으로 정규화해 합이 100%가 되고, 라벨은 **"총 12시간(점유 8시간)"** 으로 병기해 투입 합계를 근로 시간으로 오독하지 않게 한다.
-- **점유 분을 함수가 함께 반환하는 이유**: 클라이언트가 두 축을 따로 조회해 병기하면 두 값이 다른 스냅샷에서 나올 수 있고, 화면이 투입 합계만 받으면 그것을 곧 근무 시간으로 그린다.
-- 이 함수는 효율 화면의 카테고리 통계와 같은 함수다([08_efficiency.md](./08_efficiency.md)) — 같은 값이 두 화면에서 갈리지 않게 정의처를 하나로 둔다.
+- **그날의 daily_work_schedules를 보지 않는다.** 자율출근으로 그날 근무시간을 바꿔도 대시보드 분모·미기록 목록은 개인 기본값을 쓴다([13_work_schedules.md](./13_work_schedules.md)).
 
-### 3. 진행 중 태스크 위젯 (파생 · F-DASH-04)
+### 3. useNotificationSettings — 제외 시간대·주말 제외 (직접 쿼리(조회) · F-DASH-02·04)
 
 | 항목 | 내용 |
 |------|------|
-| 계층 | 조회(파생) — 태스크 전체 조회 결과를 status = IN_PROGRESS로 필터링한다 |
-| 쿼리 키 | ['tasks'] — 보드 화면과 캐시를 공유한다 |
-| 대상 | **본인이 담당자인** IN_PROGRESS 태스크. 팀장이 팀원 태스크를 볼 수 있어도 대시보드는 본인 것만 표시한다 |
-| 정렬 | sort_key · id |
-| 이동 | 카드 클릭 시 태스크 상세(TASK-DETAIL)로 이동한다 |
+| 쿼리 키 | ["notification-settings"] |
+| 조건 | user_id를 본인 uid로 좁혀 단건 조회한다 — notification_settings는 리더 읽기 확장 테이블이라 필터 없이 단건을 부르면 리더 세션에서 여러 행이 와 실패한다 |
+| 대시보드 사용 | exclusions로 근무 슬롯을 걸러내고, exclude_weekends가 켜진 주말이면 기록률 분모를 0으로·미기록 목록을 빈 배열로 둔 뒤 안내 문구를 그린다 |
+| 소유 | [09_settings.md](./09_settings.md) |
 
-- **전용 쿼리 키를 두지 않는 이유**: 보드에서 카드를 옮긴 뒤 대시보드로 돌아왔을 때 두 캐시가 갈리면 같은 태스크가 다른 상태로 보인다. 같은 키를 공유하면 무효화가 한 번에 걸린다.
-- 요약 수치(미완료 수·지연 수·다음 마감일)는 이 목록을 세지 않고 dashboard_today가 반환한 값을 쓴다 — 목록은 상위 몇 건만 표시하므로 세면 값이 잘린다.
+### 4. useAllCategories — 카테고리 이름·색 (직접 쿼리(조회) · F-DASH-03)
+
+| 항목 | 내용 |
+|------|------|
+| 쿼리 키 | ["categories"] — 사용자 축이 없는 전사 공용 단일 세트다 |
+| 대시보드 사용 | 도넛 조각·범례의 이름과 색을 붙인다. 보관 카테고리도 표시해야 하므로 활성 필터본이 아니라 전량을 쓴다 |
+| 폴백 | 이름을 못 찾으면 표시명 미분류·기본 회색으로 그린다 |
+| 소유 | [04_worklog.md](./04_worklog.md) #4 |
+
+- productivity_weight는 대시보드에서 쓰지 않는다 — 배분 투입 분 축은 효율 산식 전용이다.
+
+### 5. useTasks — 진행 중 태스크 (직접 쿼리(조회) · F-DASH-05)
+
+| 항목 | 내용 |
+|------|------|
+| 쿼리 키 | ["tasks"] — 보드 화면과 캐시를 공유한다 |
+| 조건 | tasks 전 행 select. **담당자 필터를 걸지 않는다** |
+| 권한 | tasks_select 정책(user_id = auth.uid() OR is_my_member(user_id))이 가시 범위를 정한다 — 팀장 세션에는 리딩 팀원의 태스크가, 관리자 세션에는 전사 태스크가 함께 실린다 |
+| 대시보드 사용 | 진행 상태만 필터해 목록으로 그린다. 마감 강조(기한 초과·오늘 마감)는 dueDate와 기준 일자의 문자열 비교다 |
+| 소유 | [06_board_tasks.md](./06_board_tasks.md) |
+
+- 요약 카운트(미완료 수·지연 수·다음 마감일)를 받아오는 표면이 없어 위젯은 목록만 그린다. 행 클릭은 보드 허브의 제자리 상세 패널로 이동한다(경로 쿼리 task=).
+
+**미호출 DB 함수** — dashboard_today()는 기록 슬롯·총 슬롯·기록률·항목 수·점유 분·동시 진행 밀도·최다 카테고리·미완료/지연 태스크 수·다음 마감일을 한 번에 돌려주도록 DB에 존재하지만 **앱 코드에 호출부가 없다**(생성 타입 정의에만 나타난다). 위 4위젯이 그 자리를 대신하며, 그 대가로 근무 window 축이 효율 분모 정본과 갈리고 집계가 클라이언트에 남는다. **stats_category_minutes도 대시보드는 호출하지 않는다** — 도넛은 #1의 슬롯 배열에서 직접 산출하며, 그 RPC의 소유 문서는 [08_efficiency.md](./08_efficiency.md)다.
 
 ## 에러 코드
 
-| 코드 | HTTP | 상황 |
-|------|:----:|------|
-| auth.unauthenticated | 401 | 미인증 접근 |
-| common.not_found | 404 | 프로필 행 부재(초기 확인 미완료) |
-| common.validation_failed | 400 | 카테고리 통계의 기간 파라미터 검증 실패 |
+이 문서의 표면은 **도메인 에러 코드를 발화하지 않는다.** 다섯 조회 모두 브라우저 클라이언트의 직접 select이고, 실패하면 PostgREST 오류가 그대로 TanStack Query의 오류 상태가 된다. 훅은 그 경우에도 null을 돌려주므로 위젯은 스켈레톤에 머문다 — 로딩과 실패가 화면에서 구분되지 않는다.
+
+| 상황 | 결과 |
+|------|------|
+| 미인증 | 프로필 조회가 null → 의존 훅이 질의를 보류. 라우트 접근 자체는 프록시 가드가 로그인으로 돌린다 |
+| RLS 0행 | 오류가 아니라 빈 결과다 — 기록률 0%·도넛 빈 상태·미기록 전량으로 그려진다 |
+| 조회 실패 | 훅 null → 위젯 스켈레톤 유지. 재시도 1회 후 포커스 리페치 없음 |
+
+전역 에러 포맷과 코드 전수는 [02_errors.md](./02_errors.md) · [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md)에 있다.
 
 ## 연동 테이블
 
-| 테이블 | 용도 |
-|--------|------|
-| **work_logs** · **work_log_entries** | 당일 기록 슬롯·항목(기록률·항목 수·카테고리 분포) |
-| **categories** | 카테고리 이름·색 조인, productivity_weight는 대시보드에서 쓰지 않는다 |
-| **tasks** | 진행 중 태스크 위젯·미완료·지연·다음 마감일 |
-| **profiles** | timezone(당일 경계) · work_start·work_end(근무 window 폴백) |
-| **daily_work_schedules** | 그날의 근무 window 1순위 소스 |
-| **notification_settings** | exclusions · exclude_weekends — 분모 제외 축 |
-| **holidays** · **leaves** | 공휴일·휴가 분모 제외(FULL 0 · HALF 반일) |
+| 테이블 | 접근 | RLS 요지 |
+|--------|------|----------|
+| work_logs · work_log_entries | 조회 select(항목 임베드) | 각 4정책 전부 user_id = auth.uid(). 팀 읽기 확장 없음 |
+| profiles | 조회 select(단건) | profiles_select는 본인·같은 팀·admin |
+| notification_settings | 조회 select(본인 uid로 좁힌 단건) | select가 본인 OR is_my_member(user_id) — 좁히지 않으면 리더 세션에서 다행 |
+| categories | 조회 select | categories_select가 true — 전원 읽기, 쓰기는 admin |
+| tasks | 조회 select(필터 없음) | tasks_select는 user_id = uid OR is_my_member(user_id) |
 
 ## 추적성
 
-| 기능ID | 표면 # | 화면 |
-|--------|:------:|------|
-| F-DASH-01 | #1 | DASH-HOME |
-| F-DASH-02 | #2 | DASH-HOME |
-| F-DASH-03 | #1 | DASH-HOME |
-| F-DASH-04 | #1 · #3 | DASH-HOME |
-| F-DASH-05 | #1 | DASH-HOME |
-| F-DASH-06 | — (화면 표준 규격 · API 표면 없음) | DASH-HOME |
+| 기능ID | 표면 # |
+|--------|--------|
+| F-DASH-01 | — (페이지 레이아웃·기준 일자 주입 · 데이터 표면 없음) |
+| F-DASH-02 | #1 · #2 · #3 |
+| F-DASH-03 | #1 · #4 |
+| F-DASH-04 | #1 · #2 · #3 |
+| F-DASH-05 | #5 |
+
+- DASH 기능 5개를 전부 실었다. F-DASH-01은 무스크롤 격자 배치와 기준 일자 결정이라 조회 표면이 없다 — 화면 정본은 [../07_screen/04_dashboard.md](../07_screen/04_dashboard.md)다.
 
 ## 관련 문서
 
-- 계층 규약·N+1 금지 → [01_conventions.md](./01_conventions.md)
-- 미기록 슬롯 판정·일간 조회 → [04_worklog.md](./04_worklog.md)
-- 효율 분모 소비처·카테고리 통계 → [08_efficiency.md](./08_efficiency.md)
+- 계층 정의·쿼리 키·캐시 규약 → [01_conventions.md](./01_conventions.md)
+- 에러 포맷 → [02_errors.md](./02_errors.md)
+- 프로필 조회 → [03_auth.md](./03_auth.md)
+- 슬롯·카테고리 조회 정본 → [04_worklog.md](./04_worklog.md)
+- 태스크 조회 정본 → [06_board_tasks.md](./06_board_tasks.md)
+- 효율 분모 정본·카테고리 통계 RPC → [08_efficiency.md](./08_efficiency.md)
+- 제외 시간대·주말 제외 설정 → [09_settings.md](./09_settings.md)
 - 근무 window 결정 → [13_work_schedules.md](./13_work_schedules.md)
+- 집계 함수 시그니처 → [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md)
 - 기능 정본 → [../02_features/02_dashboard.md](../02_features/02_dashboard.md)
-- 집계 함수 시그니처·분모 정본 → [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md)
