@@ -7,6 +7,8 @@
 //    팀원 캐시가 본인 데이터로 갱신되는 사고가 난다.
 //  - 범위 밖 도메인(채팅·공지·알림함·프로젝트·보고·멘션)의 키는 제거했다 — 대응 테이블이 없다.
 
+import type { NotificationGroup, NotificationTab } from "@/lib/types";
+
 export const qk = {
   // ── 프로필·설정 ──────────────────────────────────────────────────────────
   profile: ["profile"] as const,
@@ -65,6 +67,18 @@ export const qk = {
   mailLogs: ["mail-logs"] as const,
   mailQuota: ["mail-quota"] as const,
 
+  // ── 알림 ─────────────────────────────────────────────────────────────────
+  /** 목록 조회 — 탭·그룹·페이지가 서버측 필터·range라 전부 키에 들어간다(qk 규약대로 마지막 자리 없음 —
+   *  대상자가 항상 본인이라 대상자 축이 필요 없다) */
+  notifications: (
+    tab: NotificationTab,
+    group: NotificationGroup | null,
+    page: number,
+    perPage: number,
+  ) => ["notifications", tab, group ?? null, page, perPage] as const,
+  /** 벨·네비 배지 카운트 — head:true count exact */
+  notificationUnreadCount: ["notification-unread-count"] as const,
+
   // ── 직원 관리(ADMIN-USERS) ────────────────────────────────────────────────
   /** service role Route Handler로 합성한 직원 목록(계정·초대 상태) */
   adminUsers: ["admin-users"] as const,
@@ -77,8 +91,13 @@ export const qk = {
   // ── 팀·권한 ──────────────────────────────────────────────────────────────
   myTeams: ["my-teams"] as const,
   teamMembers: (teamId: string) => ["team-members", teamId] as const,
-  /** team_overview RPC — 기간 인자 없는 현재 스냅샷(점수·등급·연체·오늘 휴가) */
-  teamOverview: (teamId: string) => ["team-overview", teamId] as const,
+  /**
+   * team_overview RPC. 기간을 주면 효율 축이 그 기간으로 집계되므로 **기간까지 키에 넣는다** —
+   * 넣지 않으면 기간을 바꿔도 첫 조회 결과가 그대로 재사용된다. 기간 없는 호출(팀 관리 표)은
+   * 두 자리가 undefined인 별도 키가 된다.
+   */
+  teamOverview: (teamId: string, from?: string, to?: string) =>
+    ["team-overview", teamId, from, to] as const,
   /** 기간 내 휴가 일수 축 — 팀 테이블의 유일한 기간 의존 열 */
   teamLeaveDays: (from: string, to: string, userIds: readonly string[]) =>
     ["team-leave-days", from, to, userIds] as const,
@@ -90,20 +109,40 @@ export const qk = {
   /** 멤버 드릴다운(기록·휴가 탭) — 대상자 id가 앞, 기간이 뒤 */
   teamDrilldown: (userId: string, from: string, to: string) =>
     ["team-drilldown", userId, from, to] as const,
+  /**
+   * 지표 팝업 전용 — 선택 팀 한정 미완료 태스크 **한 쪽**(서버 쪽 나눔).
+   * scope로 미완료("open")·마감 초과("overdue") 캐시를 가른다. 마감 초과는 미완료의 부분집합이지만
+   * 서버에서 좁혀 자르므로 캐시를 공유할 수 없다 — 공유하면 서버에서 자를 수 없기 때문이다.
+   * 대상자 id는 keys.ts 규약대로 마지막 자리다(접두 일치 무효화).
+   *
+   * **perPage가 키에 들어가는 이유**: 쪽 크기는 상수가 아니라 가용 높이에서 산출된 가변값이다.
+   * 키에서 빼면 창 크기가 바뀌어 perPage가 6→12가 돼도 키가 같아 캐시가 적중해 **낡은 6행이
+   * 그대로 나온다**(재조회 트리거도 없다 — react-query는 키 변화로만 다시 부르지, queryFn
+   * 클로저가 바뀐 건 모른다). query-core로 실측 재현함(2026-07-28).
+   */
+  teamMemberTasks: (
+    teamId: string,
+    scope: "open" | "overdue",
+    page: number,
+    perPage: number,
+    userId: string,
+  ) => ["team-member-tasks", teamId, scope, page, perPage, userId] as const,
+  /** 지표 팝업 전용 — 선택 팀 한정 미해결 이슈 **한 쪽**(서버 쪽 나눔). perPage 포함 이유는 위와 같다 */
+  teamMemberIssues: (
+    teamId: string,
+    page: number,
+    perPage: number,
+    userId: string,
+  ) => ["team-member-issues", teamId, page, perPage, userId] as const,
 
   // ── 타임시트 ─────────────────────────────────────────────────────────────
-  timesheets: (targetUserId: string) => ["timesheets", targetUserId] as const,
-  timesheet: (id: string) => ["timesheet", id] as const,
   /**
-   * 확정 전 preview. memberSummary와 키를 나누는 이유: preview는 member_summary 반환에
-   * 휴가·공휴일을 덧붙인 값이라 같은 키에 담으면 어느 쪽이 먼저 채우느냐에 따라
+   * 타임시트 화면 집계. memberSummary와 키를 나누는 이유: 이 값은 member_summary 반환에
+   * 휴가·공휴일을 덧붙인 것이라 같은 키에 담으면 어느 쪽이 먼저 채우느냐에 따라
    * leaveDates가 비는 경합이 생긴다.
    */
   timesheetPreview: (userId: string, from: string, to: string) =>
     ["timesheet-preview", userId, from, to] as const,
-  /** 확정 이력 — period는 "YYYY-MM-DD~YYYY-MM-DD" 등 기간 식별 문자열 */
-  timesheetHistory: (userId: string, period: string) =>
-    ["timesheet-history", userId, period] as const,
 
   // ── 근무 스케줄·회사 정책 ─────────────────────────────────────────────────
   /** 일별 근무 window — 대상자 id 마지막 자리(본인은 null) */

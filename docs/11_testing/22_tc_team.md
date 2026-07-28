@@ -6,6 +6,7 @@
 > **개정일**: 2026-07-26 — 지표 입력 자기 조작 차단(D-18). 컬럼 가드 잠금을 **4 → 6컬럼**(+ start_date · due_date)으로 넓혀 **TC-TEAM-11-N2를 반전**(기간 편집을 정상 통과에서 거부로)하고 TC-TEAM-11-S4·S5·N4 · TC-TEAM-09-E3을 신설했다. 도메인 에러 코드 11 → **12종**
 > **개정일**: 2026-07-26 — TC ID 채번 정정. 결정0726 웨이브가 남긴 **TC-TEAM-02-N1 중복**을 해소해 DELETE 허용 케이스를 **TC-TEAM-02-N4**로 분리하고, 규약 밖 채번 **TC-TEAM-02-S10b를 TC-TEAM-02-S13**으로 재채번했다. 도메인 TC 표기 161 → **167**(D-18 신설 4 + 채번 정정 2)이며 **행 수 = 유일 ID 수**가 됐다
 > **개정일**: 2026-07-26 — TC-TEAM-05-N1 진입 경로를 /team?member={userId} 제자리 패널로 개정
+> **개정일**: 2026-07-28 — 타임시트 내보내기를 인쇄 단일 경로로 축소한다(CSV 폐지). TC-TEAM-16-N3·TC-TEAM-17-X2의 CSV 서술을 인쇄로 고쳤다(TC 수 불변)
 > **원천**: [../02_features/14_team.md](../02_features/14_team.md) · [../03_requirements/17_team.md](../03_requirements/17_team.md) · [../05_database/08_rls_policies.md](../05_database/08_rls_policies.md) · [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md) · [../05_database/12_teams.md](../05_database/12_teams.md) · [../05_database/13_timesheets.md](../05_database/13_timesheets.md) · [../06_api/12_team.md](../06_api/12_team.md) · [../07_screen/12_team.md](../07_screen/12_team.md) · [../10_security/02_rls_owner_isolation.md](../10_security/02_rls_owner_isolation.md)(T-1~T-33 · 파생 8항 포함 41항) · [../10_security/06_threat_model.md](../10_security/06_threat_model.md)(G-1~G-15) · [../../0724_meet.md](../../0724_meet.md) 요구 11 · [01_test_strategy.md](./01_test_strategy.md)
 
 이 도메인이 **이 문서군에서 DB 대조가 가장 많이 필요한 곳**이다. 팀 기능의 실패는 화면에 나타나지 않는다 — 팀장이 팀원 기록을 조회했을 때 에러가 나면 즉시 알지만, 확장 정책이 없어 **0행**이 오면 화면은 그것을 "기록을 안 한 팀원"으로 그린다. 메모가 반환에 섞여도 화면은 평소처럼 렌더링된다. 확정자 계정 삭제가 롤백돼도 평소 조작에는 아무 이상이 없다. 그래서 전 케이스가 **정책 존재 여부·함수 반환 타입·감사 행 수·트리거 발화 조건**을 판정 기준으로 둔다.
@@ -310,7 +311,7 @@
 
 ## F-TEAM-16 타임시트 달력 화면  P1
 
-**근거 REQ**: REQ-TEAM-21(TEAM-TIMESHEET(/timesheet)을 **관리자 단독 라우트**로 달력 형태 제공 · 대상자·기간 선택 시 일자별 **점유 분**·**동시 진행 밀도**·휴가·공휴일 셀 표시(일자 단위 합산은 중복 없는 점유 분을 쓰고 업무별 투입 분은 기간 집계에서 본다) · 확정 전 미리보기·이력 조회·CSV·인쇄 · 팀장·팀원 403 + 네비 미노출 · 미리보기는 확정과 동일 산출 경로이며 메모 미포함 · 375px 가로 스크롤 컨테이너)
+**근거 REQ**: REQ-TEAM-21(TEAM-TIMESHEET(/timesheet)을 **관리자 단독 라우트**로 달력 형태 제공 · 대상자·기간 선택 시 일자별 **점유 분**·**동시 진행 밀도**·휴가·공휴일 셀 표시(일자 단위 합산은 중복 없는 점유 분을 쓰고 업무별 투입 분은 기간 집계에서 본다) · 확정 전 미리보기·이력 조회·인쇄 · 팀장·팀원 403 + 네비 미노출 · 미리보기는 확정과 동일 산출 경로이며 메모 미포함 · 375px 가로 스크롤 컨테이너)
 
 | TC ID | 유형 | 우선순위 | 선행조건 | 절차 | 기대 UI | 기대 DB / 검증 | 근거 |
 |-------|------|:---:|----------|------|---------|----------------|------|
@@ -319,7 +320,7 @@
 | TC-TEAM-16-S1 | 보안 | P0 | **L1(팀장) 세션** | /timesheet 접근 | 403 · 네비 미노출 | 관리자 단독 라우트다 — 팀장에게도 열리지 않는다 | REQ-TEAM-21·REQ-CMN-04 |
 | TC-TEAM-16-S2 | 보안 | P0 | M1 세션 | /timesheet 접근 | 403 | 위와 동일 | REQ-TEAM-21 |
 | TC-TEAM-16-S3 | 보안 | P0 | A1 세션 | 미리보기 응답 본문 확인 | 메모가 없다 | 미리보기도 **확정 스냅샷과 동일 산출 경로**를 쓰므로 memo가 없다(G-2 ③) | REQ-TEAM-21·REQ-TEAM-22 |
-| TC-TEAM-16-N3 | 정상 | P1 | 확정 이력 존재 | 이력 조회·CSV 내려받기·인쇄 | 같은 화면에서 처리 | export가 **스냅샷 기준**이다(조회 시점 재계산 0건) | REQ-TEAM-21 |
+| TC-TEAM-16-N3 | 정상 | P1 | 확정 이력 존재 | 이력 조회·인쇄 | 같은 화면에서 처리 | export가 **스냅샷 기준**이다(조회 시점 재계산 0건) | REQ-TEAM-21 |
 | TC-TEAM-16-X1 | 엣지 | P1 | 뷰포트 375px | /timesheet 진입 | 달력이 가로 스크롤 컨테이너 안에서만 스크롤 | 페이지 가로 오버플로 0 | REQ-TEAM-21·REQ-CMN-10 |
 | TC-TEAM-16-X2 | 엣지 | P1 | 대량 기간 | 달력 확인 | 영역 내부 스크롤 격리 | 헤더·필터 고정 · 페이지 스크롤 0 | REQ-TEAM-21·REQ-CMN-02 |
 
@@ -334,7 +335,7 @@
 | TC-TEAM-17-N1 | 정상 | P1 | A1 세션 | M1 대상 기간 확정 | 확정본 표시 | timesheets 1행 · data jsonb에 **네 가지**가 담긴다 — 카테고리별·태스크별 투입 분 합계 · 일자별 점유 분과 기록/근무 슬롯 수 · 동시 진행 밀도 · 휴가·공휴일 일자. created_by = A1 | F-TEAM-17·REQ-TEAM-22 |
 | TC-TEAM-17-S1 | 보안 | P0 | 위와 동일 | **timesheets.data의 키 전수 확인** | — | **memo 키가 없다**(G-2 ③). create_timesheet가 member_summary에 위임하므로 반환에 memo가 없고 유출 경로가 닫힌다 | REQ-TEAM-22·REQ-TEAM-08 |
 | TC-TEAM-17-N2 | 정상 | P1 | 병행 기록이 있는 기간 | data의 두 시간 축을 각각 검산 | 투입 분 합 = Σ(항목이 놓인 슬롯 수 × 30) · 점유 분 = 기록 슬롯 수 × 30 | 두 값이 **라벨로 구분돼** 담기고 동시 진행이면 투입 합이 점유를 넘는다 — 그것이 정상이다. **정산 근거로 읽는 값은 점유 분**이며 투입 분 합계를 근로 시간으로 읽는 표면을 만들지 않는다 | REQ-TEAM-22·REQ-GLB-06 |
-| TC-TEAM-17-X2 | 엣지 | P1 | 휴가 포함 기간 확정 | data 확인 | 휴가·공휴일 일자가 담긴다 | 담지 않으면 투입 0인 날이 미기록인지 휴무인지 구분되지 않아 CSV 표기가 불가능해진다 | REQ-TEAM-22 |
+| TC-TEAM-17-X2 | 엣지 | P1 | 휴가 포함 기간 확정 | data 확인 | 휴가·공휴일 일자가 담긴다 | 담지 않으면 투입 0인 날이 미기록인지 휴무인지 구분되지 않아 인쇄 표기가 불가능해진다 | REQ-TEAM-22 |
 | TC-TEAM-17-S2 | 보안 | P0 | L1(팀장) 세션 | create_timesheet 호출 | 접근 거부 | team.not_admin(403) — 초입 is_admin() 검증 | REQ-TEAM-22 |
 | TC-TEAM-17-T1 | 상태전이 | P1 | 현행 확정본 존재 | 같은 대상·기간 재확정 | 새 확정본이 현행이 되고 이전 것은 이력으로 | 기존 행에 **superseded_at 기록 + 새 행 INSERT**(덮어쓰기 아님) · 두 동작이 한 트랜잭션이라 부분 UNIQUE가 순간적으로 두 현행본을 허용하는 창이 열리지 않는다 | REQ-TEAM-23 |
 | TC-TEAM-17-C1 | 동시성·정합 | P0 | 위와 동일 | 유효 확정본 수 확인 | 항상 1건 | 부분 UNIQUE (target_user_id, period_start, period_end) WHERE superseded_at IS NULL | REQ-TEAM-23 |

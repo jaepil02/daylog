@@ -28,7 +28,6 @@ import { CategorySection } from "@/components/settings/CategorySection";
 import { CompanyPolicySection } from "@/components/settings/CompanyPolicySection";
 import { DisclosureSection } from "@/components/settings/DisclosureSection";
 import { MailSection } from "@/components/settings/MailSection";
-import { MyTimesheetSection } from "@/components/settings/MyTimesheetSection";
 import { NotificationSection } from "@/components/settings/NotificationSection";
 import { ProfileSection } from "@/components/settings/ProfileSection";
 import "./SettingsLayout.css";
@@ -53,12 +52,6 @@ const SECTIONS: SectionEntry[] = [
     render: () => <NotificationSection />,
   },
   { key: "mail", label: "메일 리포트", icon: "mail", render: () => <MailSection /> },
-  {
-    key: "timesheet",
-    label: "내 타임시트",
-    icon: "table_view",
-    render: () => <MyTimesheetSection />,
-  },
   {
     key: "disclosure",
     label: "열람 범위 고지",

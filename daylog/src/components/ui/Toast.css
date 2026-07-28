@@ -63,6 +63,23 @@
   min-width: 0;
 }
 
+/* 액션 버튼 — M3 스낵바 액션은 inverse-primary 텍스트 버튼이다(선택 인자로만 렌더된다) */
+.m3-toast__action {
+  flex-shrink: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  padding: 4px 8px;
+  margin: -4px 0;
+  border-radius: var(--radius-m3-xs);
+  color: var(--color-inverse-primary);
+  font-size: var(--text-label-lg);
+  font-weight: 600;
+}
+.m3-toast__action:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
 .m3-toast__close {
   border: none;
   background: none;

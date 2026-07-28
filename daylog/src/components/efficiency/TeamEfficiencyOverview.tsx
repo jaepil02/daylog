@@ -2,16 +2,17 @@
 
 // 팀 효율 개요 — 팀장(리딩 팀)·관리자(선택 팀) 전용 섹션 (F-EFF-11)
 //
-// **team_overview(p_team_id)를 1회 부른다.** 구성원마다 반복 호출하지 않는다
-// (docs/07_screen/10_efficiency.md 데이터 연동 절). useTeamOverview가 qk.teamOverview(teamId)
-// 키로 캐시하므로 /team 화면과도 호출이 합쳐지고, 호출 1회가 구성원 수만큼 감사 행을 남긴다.
+// **team_overview를 1회 부른다.** 구성원마다 반복 호출하지 않는다
+// (docs/07_screen/10_efficiency.md 데이터 연동 절). useTeamOverview가 (팀, 기간) 키로
+// 캐시하고, 호출 1회가 구성원 수만큼 감사 행을 남긴다.
 //
 // **팀원(비리더)에게는 이 섹션 자체를 렌더하지 않는다** — 호출부가 리더·admin 여부로 게이트한다.
 // 우회 호출은 함수 초입의 led_team_ids·is_admin 검증이 team.not_leader(403)로 막는다.
 //
-// **집계 창이 기간 피커와 다르다**: team_overview에는 기간 인자가 없고 대상자 시간대 기준
-// 당월 1일~오늘로 고정돼 있다(0420). 기간을 움직여도 이 표는 바뀌지 않으므로 그 사실을
-// 표 머리에 적는다 — 적지 않으면 기간을 바꿔도 값이 그대로인 것이 결함으로 읽힌다.
+// **효율 축은 위 기간 피커를 따른다**(0620). 종전에는 함수가 당월 1일~오늘로 고정해 기간을
+// 바꿔도 표가 그대로였다. 다만 표에 함께 있는 미완료·마감 초과·오늘 휴가는 기간 집계가 아니라
+// **현재 상태**라 기간과 무관하게 지금 기준으로 남는다 — 두 축이 한 표에 섞여 있으므로
+// 어느 쪽이 기간을 따르는지 표 머리에 적는다.
 //
 // **팀 평균은 산출 가능한 구성원만의 단순 평균이다.** 표본 부족(기록 슬롯 < 4)으로 점수가
 // NULL인 구성원을 0으로 채워 평균 내면 "기록이 적다"가 곧 팀 감점이 되므로 분모에서 뺀다.
@@ -30,6 +31,8 @@ interface TeamEfficiencyOverviewProps {
   /** null이면 로딩(useTeamOverview 계약) */
   rows: TeamOverviewRow[] | null;
   teamName: string | null;
+  /** 효율 축이 집계된 기간 — 표 머리에 그대로 적어 어느 구간의 값인지 남긴다 */
+  periodLabel?: string;
   /** 현재 대상자 — 본인 조회 중이면 뷰어 자신의 id */
   selectedUserId: string | null;
   /** 조회자 본인 id — 자기 행을 표시하고 클릭 시 본인 조회로 되돌리기 위해 필요하다 */
@@ -40,6 +43,7 @@ interface TeamEfficiencyOverviewProps {
 export function TeamEfficiencyOverview({
   rows,
   teamName,
+  periodLabel,
   selectedUserId,
   selfId,
   onSelect,
@@ -71,7 +75,8 @@ export function TeamEfficiencyOverview({
           )}
         </h2>
         <span className="text-body-sm text-on-surface-variant">
-          당월 1일~오늘 기준 · 위 기간 선택과 별개입니다
+          {periodLabel ? `${periodLabel} 기준` : "선택 기간 기준"} · 미완료·마감 초과·오늘
+          휴가는 현재 기준
         </span>
       </div>
 

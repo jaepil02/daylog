@@ -1,7 +1,7 @@
-/* TEAM-TIMESHEET 화면 레이아웃 — 툴바·선택 요약 스트립·본문 2단·확정 이력
+/* TEAM-TIMESHEET 화면 레이아웃 — 툴바·선택 요약 스트립·본문 2단
    (docs/07_screen/12_team.md:154 · 01_standards.md §5-4·§5-5)
 
-   레이아웃 계약(PC): 페이지는 스크롤하지 않는다. 페이지 헤더·툴바·선택 요약 스트립·확정
+   레이아웃 계약(PC): 페이지는 스크롤하지 않는다. 페이지 헤더·툴바·선택 요약 스트립은
    이력은 고정이고 **달력과 집계 미리보기만** 자기 영역에서 스크롤한다. 달력은 월 그리드라
    스크롤하지 않고 셀 내부에서 표식을 접는다. AppShell content가 overflow를 갖지 않으므로
    루트가 flex-1/min-height:0을 지켜야 잘리지 않는다.
@@ -28,13 +28,6 @@
 /* PageHeader의 기본 하단 여백은 이 화면의 gap과 겹쳐 세로를 두 번 먹는다 */
 .ts-page__top .page-header {
   margin-bottom: 0;
-}
-
-.ts-page__actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 
 /* ── 툴바 ─────────────────────────────────────────────────────────────────── */
@@ -111,6 +104,9 @@
 .ts-strip__cell {
   display: flex;
   flex-direction: column;
+  /* 중앙 정렬(2026-07-28 사용자 확정) — 라벨·값·근거 줄을 칸 가운데에 모은다 */
+  align-items: center;
+  text-align: center;
   gap: 1px;
   min-width: 0;
   padding: 8px 12px;
@@ -234,93 +230,6 @@
   color: var(--color-on-surface-variant);
 }
 
-/* 설정 '내 타임시트'가 공유하는 액션 바 — /timesheet는 페이지 헤더가 같은 역할을 한다 */
-.ts-panel__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-/* ── 확정 이력 ────────────────────────────────────────────────────────────── */
-
-/* 확정 이력은 고정 영역이다 — 세대가 쌓여도 페이지를 늘리지 않도록 자기 안에서 접는다 */
-.ts-history {
-  display: flex;
-  flex-shrink: 0;
-  flex-direction: column;
-  gap: 6px;
-  max-height: 20vh;
-}
-
-.ts-history__title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--text-title-md);
-  font-weight: 600;
-  color: var(--color-on-surface);
-}
-
-.ts-history__empty {
-  font-size: var(--text-body-sm);
-  color: var(--color-on-surface-variant);
-}
-
-.ts-history__list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.ts-history__row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 8px 14px;
-  border: 1px solid var(--color-outline-variant);
-  border-radius: var(--radius-m3-md);
-  background: var(--color-surface);
-  text-align: left;
-  cursor: pointer;
-}
-
-.ts-history__row--selected {
-  border-color: var(--color-primary);
-  background: var(--color-primary-container);
-}
-
-.ts-history__stamp {
-  font-size: var(--text-body-md);
-  color: var(--color-on-surface);
-  font-variant-numeric: tabular-nums;
-}
-
-.ts-history__by {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--text-body-sm);
-  color: var(--color-on-surface-variant);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ts-history__total {
-  font-size: var(--text-body-sm);
-  color: var(--color-on-surface-variant);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-/* ── 하단 고정 액션 바 — 768px 미만(12_team.md:154) ─────────────────────── */
-
-.ts-actionbar {
-  display: none;
-}
-
 /* ── 반응형 ──────────────────────────────────────────────────────────────── */
 
 @media (width < 1400px) {
@@ -331,10 +240,7 @@
 
 /* 세로가 짧은 PC — 고정 영역이 잔여 높이를 먹어 본문(달력)이 잘리지 않게 이력을 더 접는다 */
 @media (width >= 1024px) and (height < 900px) {
-  .ts-history {
-    max-height: 15vh;
   }
-}
 
 @media (width < 1024px) {
   /* 모바일 정본 — 콘텐츠 영역이 페이지 스크롤 소유자다. 데스크톱 수납 잠금을 푼다 */
@@ -344,20 +250,7 @@
     min-height: auto;
   }
 
-  .ts-history {
-    max-height: none;
-  }
-
-  .ts-history__list {
-    overflow: visible;
-  }
-
-  /* 확정 버튼은 하단 고정 액션 바로 옮긴다 — 스크롤로 화면 밖에 밀리지 않게 한다 */
-  .ts-page__confirm-desktop {
-    display: none;
-  }
-
-  .ts-actionbar {
+        .ts-actionbar {
     position: sticky;
     bottom: 0;
     z-index: 5;
@@ -383,32 +276,5 @@
   .ts-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
-  .ts-page__actions {
-    width: 100%;
-  }
-
-  .ts-panel__actions {
-    width: 100%;
-  }
 }
 
-/* 인쇄에서는 그리드만 남는다(규칙 본체는 TimesheetGrid.css) */
-@media print {
-  .ts-no-print {
-    display: none !important;
-  }
-
-  /* 인쇄 대상의 조상은 살아남는다 — 화면용 수납 제약이 남으면 종이에서 내용이 잘린다 */
-  .ts-page,
-  .ts-body,
-  .ts-body__agg {
-    display: block;
-    flex: none;
-    min-height: 0;
-    max-height: none;
-    overflow: visible;
-    padding: 0;
-    gap: 0;
-  }
-}

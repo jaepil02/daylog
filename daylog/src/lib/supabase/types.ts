@@ -329,6 +329,65 @@ export type Database = {
         }
         Relationships: []
       }
+      notifications: {
+        Row: {
+          actor_id: string | null
+          body: string | null
+          created_at: string
+          dedupe_key: string | null
+          id: string
+          item_count: number
+          kind: string
+          link_path: string
+          read_at: string | null
+          snooze_until: string | null
+          task_id: string | null
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          actor_id?: string | null
+          body?: string | null
+          created_at?: string
+          dedupe_key?: string | null
+          id?: string
+          item_count?: number
+          kind: string
+          link_path: string
+          read_at?: string | null
+          snooze_until?: string | null
+          task_id?: string | null
+          title: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          actor_id?: string | null
+          body?: string | null
+          created_at?: string
+          dedupe_key?: string | null
+          id?: string
+          item_count?: number
+          kind?: string
+          link_path?: string
+          read_at?: string | null
+          snooze_until?: string | null
+          task_id?: string | null
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notifications_task_fk"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           avatar_url: string | null
@@ -715,39 +774,6 @@ export type Database = {
         }
         Relationships: []
       }
-      timesheets: {
-        Row: {
-          created_at: string
-          created_by: string | null
-          data: Json
-          id: string
-          period_end: string
-          period_start: string
-          superseded_at: string | null
-          target_user_id: string
-        }
-        Insert: {
-          created_at?: string
-          created_by?: string | null
-          data: Json
-          id?: string
-          period_end: string
-          period_start: string
-          superseded_at?: string | null
-          target_user_id: string
-        }
-        Update: {
-          created_at?: string
-          created_by?: string | null
-          data?: Json
-          id?: string
-          period_end?: string
-          period_start?: string
-          superseded_at?: string | null
-          target_user_id?: string
-        }
-        Relationships: []
-      }
       work_log_entries: {
         Row: {
           category_id: string
@@ -880,14 +906,6 @@ export type Database = {
         Returns: undefined
       }
       copy_previous_slot: { Args: { p_logged_at: string }; Returns: string }
-      create_timesheet: {
-        Args: {
-          p_period_end: string
-          p_period_start: string
-          p_target_user_id: string
-        }
-        Returns: string
-      }
       dashboard_today: {
         Args: never
         Returns: {
@@ -984,7 +1002,7 @@ export type Database = {
         }[]
       }
       team_overview: {
-        Args: { p_team_id: string }
+        Args: { p_team_id: string; p_from?: string; p_to?: string }
         Returns: {
           avatar_url: string
           display_name: string

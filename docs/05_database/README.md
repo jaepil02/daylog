@@ -18,7 +18,7 @@
 | 기본(소유) | 전 업무 데이터는 소유자 본인(user_id = auth.uid())만 접근한다. 1:1 확장 테이블은 id = auth.uid()로 대조한다 |
 | 리더·admin 읽기 확장 | 리딩 팀 구성원(admin은 전사)의 **tasks · leaves · notification_settings · daily_work_schedules 4종**만 읽기 확장한다. work_logs·work_log_entries는 확장하지 않는다 |
 | 집계 노출 | 팀원 기록의 열람은 team_overview · member_summary · member_task_entries가 담당한다. 세 함수는 security definer이며 **반환 타입에 memo를 포함하지 않는다**. 호출 시 team_access_logs에 감사 행을 남긴다 |
-| 쓰기 예외 | tasks(**리더·admin의 생성·할당·수정·삭제** — 팀원은 생성도 삭제도 하지 않고, **난이도·제한 시간·담당자·팀·기간(start_date·due_date) 6컬럼**은 팀 태스크에서 리더·admin만 바꾼다. **타인 배정 시 team_id가 필수**라 개인 태스크는 본인 담당인 것만 존재한다) · task_issues(보고자 또는 리더·admin의 해결 처리 · **처리 내용 기록**) · **task_comments**(대상 태스크가 보이는 사람의 작성 — 수정·삭제 경로 없음) · **task_attachments**(리더·admin 업로드 · 업로더 본인 또는 리더·admin 삭제) · team_members(admin) · profiles(본인 또는 admin — is_admin 컬럼은 admin만) · timesheets(admin 생성) · teams(admin) · categories(admin) · app_settings(admin) |
+| 쓰기 예외 | tasks(**리더·admin의 생성·할당·수정·삭제** — 팀원은 생성도 삭제도 하지 않고, **난이도·제한 시간·담당자·팀·기간(start_date·due_date) 6컬럼**은 팀 태스크에서 리더·admin만 바꾼다. **타인 배정 시 team_id가 필수**라 개인 태스크는 본인 담당인 것만 존재한다) · task_issues(보고자 또는 리더·admin의 해결 처리 · **처리 내용 기록**) · **task_comments**(대상 태스크가 보이는 사람의 작성 — 수정·삭제 경로 없음) · **task_attachments**(리더·admin 업로드 · 업로더 본인 또는 리더·admin 삭제) · team_members(admin) · profiles(본인 또는 admin — is_admin 컬럼은 admin만) · teams(admin) · categories(admin) · app_settings(admin) |
 | 가시성 상속 | task_activities · task_comments · task_attachments는 소유자 컬럼이 아니라 **대상 태스크의 가시성을 EXISTS로 상속**한다. 부속 자원의 노출 폭은 대상이 정하고 부속이 스스로 넓히거나 좁히지 않는다 — 단 task_attachments의 **쓰기**는 상속이 아니라 is_my_member로 좁힌다 |
 | 공유·전역 자원 | categories(전원 읽기·admin 쓰기) · holidays(전원 읽기·쓰기 정책 없음) · app_settings(전원 읽기·admin 쓰기) · profiles(본인·같은 팀·admin 읽기) |
 | 강제 위치 | 애플리케이션 코드가 아니라 DB 계층 — RLS + private security definer 헬퍼 5종 + BEFORE 컬럼 가드(팀 태스크 **6컬럼**)다 |
@@ -35,8 +35,8 @@
 | **산출 코어(security definer)** | **1종** | **calc_efficiency_core** — 효율 6축 산식의 유일한 정의처 |
 | 팀 집계(security definer · 메모 미유출 · 감사 기록) | **4종** | team_overview · member_summary · **member_task_entries** · my_access_history |
 | private 헬퍼(security definer) | **5종** | led_team_ids · my_team_ids · is_admin · is_my_member · shares_team |
-| 트리거 함수 | **12종** | set_updated_at · sync_completed_at · auto_start_task · tasks_hierarchy_guard · tasks_column_guard · task_issues_guard · profiles_admin_guard · profiles_last_admin_guard · work_log_entries_limit_guard · timesheets_supersede_guard · team_members_cleanup · task_activity_log |
-| 앱 RPC(security invoker 원칙) | **14종** | complete_onboarding · upsert_work_log · copy_previous_slot · move_task · set_task_dates · add_subtask · reassign_task · promote_issue_to_task · set_leave · delete_leave · set_daily_schedule · claim_ai_usage · claim_mail_send · create_timesheet |
+| 트리거 함수 | **11종** | set_updated_at · sync_completed_at · auto_start_task · tasks_hierarchy_guard · tasks_column_guard · task_issues_guard · profiles_admin_guard · profiles_last_admin_guard · work_log_entries_limit_guard · team_members_cleanup · task_activity_log |
+| 앱 RPC(security invoker 원칙) | **13종** | complete_onboarding · upsert_work_log · copy_previous_slot · move_task · set_task_dates · add_subtask · reassign_task · promote_issue_to_task · set_leave · delete_leave · set_daily_schedule · claim_ai_usage · claim_mail_send |
 
 **security definer 전수는 17종으로 한정한다** — private 헬퍼 5종 · 산출 코어 1종 · **본인 조회 래퍼 1종(calc_efficiency)** · 팀 집계 4종 · 트리거 함수 5종(tasks_hierarchy_guard · profiles_admin_guard · profiles_last_admin_guard · team_members_cleanup · task_activity_log) · 앱 RPC 1종(reassign_task)이다. 그 밖의 함수·트리거는 전부 invoker이며, 컬럼 가드는 OLD·NEW 튜플만 비교하므로 definer로 둘 근거가 없다. 판정 기준은 "invoker면 판정이 틀리는가" 하나다 — **래퍼는 그 기준이 아니라 "invoker면 실행 자체가 불가능한가"로 등재된 예외이며**(코어 execute가 revoke돼 있다), 대상 지정 인자가 없어 권한이 넓어져도 타인을 고를 수 없다(D-19).
 
@@ -59,7 +59,7 @@
 
 NULL 열 표기: **N** = 필수(NOT NULL), **Y** = 선택(nullable). 키 표기: **PK**(기본키) / **FK → table.col (정책)**(외래키·ON DELETE 정책) / **UQ**(고유 제약). created_at·updated_at은 timestamptz NOT NULL DEFAULT now()가 기본이며, updated_at 보유 테이블은 set_updated_at() 트리거가 자동 갱신한다.
 
-**set_updated_at 대상 12개**: profiles · notification_settings · mail_settings · categories · work_logs · work_log_entries · tasks · ai_summaries · leaves · teams · daily_work_schedules · app_settings. **배제 10개**: append-only인 ai_usage_logs · mail_logs · task_activities · team_access_logs · **task_comments · task_attachments**, service role 갱신형 holidays, 관리 행위만 있는 team_members, 이력 보존인 task_issues · timesheets. 12 + 10 = 22로 전 테이블을 남김없이 분류한다([09_functions_triggers.md](./09_functions_triggers.md)).
+**set_updated_at 대상 12개**: profiles · notification_settings · mail_settings · categories · work_logs · work_log_entries · tasks · ai_summaries · leaves · teams · daily_work_schedules · app_settings. **배제 9개**: append-only인 ai_usage_logs · mail_logs · task_activities · team_access_logs · **task_comments · task_attachments**, service role 갱신형 holidays, 관리 행위만 있는 team_members, 이력 보존인 task_issues. 12 + 9 = 21로 전 테이블을 남김없이 분류한다([09_functions_triggers.md](./09_functions_triggers.md)).
 
 ### Storage 버킷
 
@@ -94,7 +94,6 @@ NULL 열 표기: **N** = 필수(NOT NULL), **Y** = 선택(nullable). 키 표기:
 | [06_mail.md](./06_mail.md) | 메일 발송 이력 | 1 (mail_logs) |
 | [11_calendar.md](./11_calendar.md) | 공휴일·휴가 | 2 (holidays · leaves) |
 | [12_teams.md](./12_teams.md) | 팀·역할(RBAC)·열람 감사 | 3 (teams · team_members · team_access_logs) |
-| [13_timesheets.md](./13_timesheets.md) | 타임시트(확정 스냅샷) | 1 (timesheets) |
 | [14_work_schedules_policy.md](./14_work_schedules_policy.md) | 자율출근제·회사 정책 | 2 (daily_work_schedules · app_settings) |
 | [07_constraints_integrity.md](./07_constraints_integrity.md) | enum·CHECK·UNIQUE·인덱스·FK ON DELETE·복합 FK | — |
 | [08_rls_policies.md](./08_rls_policies.md) | RLS 정책 정본(22테이블 전 정책 62개) | — |

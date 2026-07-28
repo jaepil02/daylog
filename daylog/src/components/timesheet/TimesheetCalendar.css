@@ -2,8 +2,18 @@
    (docs/07_screen/12_team.md:152·154)
 
    스크롤 계약: 달력은 스크롤하지 않는다. 주 행이 남은 높이를 1fr로 나눠 갖고,
-   셀이 짧아지면 보조 표식(투입·기록률 바)부터 접는다 — 셀 자체가 overflow:hidden이라
-   높이가 모자라도 격자가 늘어나 페이지 스크롤을 만들지 않는다(§5-4). */
+   셀이 짧아지면 보조 표식(기록률 % → 투입 → 기록률 바)부터 접는다 — 셀 자체가
+   overflow:hidden이라 높이가 모자라도 격자가 늘어나 페이지 스크롤을 만들지 않는다(§5-4).
+
+   ── 왜 셀 테두리가 아니라 헤어라인 격자인가 ────────────────────────────────
+   7열 격자의 열 폭은 대개 소수점이다(1424px 컨테이너 → 117.14px). 그 위에 셀마다
+   1px 테두리를 그리면 1x 디스플레이에서 좌측 세로선이 안티앨리어싱으로 흐려져 사라진
+   것처럼 보인다(실측). 그래서 선을 셀에서 걷어내고 **격자 컨테이너의 배경을 1px gap으로
+   내보이는** 방식으로 바꿨다 — 선의 정체가 "칠해진 배경"이라 소수점 폭에서도 반드시 남는다.
+
+   그 대가로 **셀에 개별 border·border-radius를 되살리면 안 된다**(아티팩트가 그대로
+   돌아온다). 테두리성 강조(선택 양끝·포커스)는 전부 inset box-shadow로 그리며,
+   서로 덮어쓰지 않도록 --tc-focus/--tc-ring 두 변수로 합성한다. */
 
 .tc {
   --tc-cell-min: 74px;
@@ -20,20 +30,34 @@
   color: var(--color-on-surface-variant);
 }
 
+/* ── 헤어라인 격자 ───────────────────────────────────────────────────────── */
+
+/* 배경이 곧 격자선이다 — 행 사이 1px, 열 사이 1px, 바깥 1px 테두리가 같은 색으로 이어진다.
+   overflow:hidden은 라운드 모서리에서 셀 배경을 잘라 주는 역할이라 필수다. */
 .tc__grid {
   display: flex;
   flex: 1;
   min-height: 0;
   flex-direction: column;
-  gap: 4px;
+  gap: 1px;
+  background: var(--color-outline-variant);
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-m3-md);
+  overflow: hidden;
   /* 드래그 선택 중 셀 텍스트가 블록 선택되지 않게 한다 */
   user-select: none;
+}
+
+/* 비활성 톤은 격자 통째로 낮춘다 — 셀에만 걸면 투명해진 셀 사이로 격자선 색이 배어나와
+   셀이 착색된 것처럼 보인다 */
+.tc--disabled .tc__grid {
+  opacity: 0.55;
 }
 
 .tc__row {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 4px;
+  gap: 1px;
   flex: 1 1 0;
   min-height: var(--tc-cell-min);
 }
@@ -43,12 +67,15 @@
   min-height: 0;
 }
 
+/* 요일 헤더도 같은 헤어라인 체계 안에 둔다 — 격자 밖에 띄우면 헤더와 첫 주 사이만
+   선이 끊겨 표가 두 덩어리로 읽힌다 */
 .tc__head {
-  padding: 2px 0 4px;
+  padding: 6px 0;
   text-align: center;
   font-size: var(--text-label-md);
   font-weight: 600;
   color: var(--color-on-surface-variant);
+  background: var(--color-surface-container-low);
 }
 
 .tc__head--weekend {
@@ -58,46 +85,48 @@
 /* ── 셀 ──────────────────────────────────────────────────────────────────── */
 
 .tc-cell {
+  /* 테두리성 강조 2종의 합성 슬롯. 클래스마다 box-shadow를 통째로 덮어쓰면 포커스와
+     선택 링이 서로를 지운다. box-shadow는 앞에 적힌 그림자가 위에 그려지므로
+     포커스 > 선택 링 순으로 둔다. */
+  --tc-focus: inset 0 0 0 0 transparent;
+  --tc-ring: inset 0 0 0 0 transparent;
   display: flex;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
   overflow: hidden;
   padding: 6px 8px;
-  border: 1px solid var(--color-outline-variant);
-  border-radius: var(--radius-m3-sm);
   background: var(--color-surface);
+  box-shadow: var(--tc-focus), var(--tc-ring);
   transition:
     background-color 120ms ease,
-    border-color 120ms ease;
+    box-shadow 120ms ease;
 }
 
-.tc-cell--interactive {
+/* 활성 셀은 읽기 전용 렌더에서도 눌린다 — 클릭이 기간 조작이 아니라 일자 상세 열기라
+   상호작용 여부와 무관하게 커서·호버 피드백을 준다 */
+.tc-cell--openable {
   cursor: pointer;
 }
 
-.tc-cell--interactive:hover {
-  background: var(--color-surface-container);
-}
-
+/* 격자가 overflow:hidden이라 바깥 outline은 모서리에서 잘린다 — 포커스 링도 inset으로
+   그린다. 투명 outline은 강제 색상 모드(고대비)에서 시스템 색으로 치환돼 링이 살아남는다. */
 .tc-cell:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 1px;
+  --tc-focus: inset 0 0 0 2px var(--color-primary);
+  outline: 2px solid transparent;
+  outline-offset: -2px;
 }
 
-/* 주말·타월 일자는 비활성 톤 — 선택은 표시 월 안에서만 성립한다 */
+/* 주말은 숫자 톤으로 가르고 배경도 한 단 낮춘다 */
 .tc-cell--weekend {
   background: var(--color-surface-container-low);
 }
 
+/* 바깥달·기간 밖 칸 — 배경을 비우지 않는다. 투명하게 두면 격자선 색이 셀 전체로
+   보여 "칠해진 칸"이 된다. 한 단 낮은 표면 + 숫자 outline 톤으로 접는다. */
 .tc-cell--outside {
-  border-color: transparent;
-  background: transparent;
+  background: var(--color-surface-container-low);
   color: var(--color-outline);
-}
-
-.tc--disabled .tc-cell {
-  opacity: 0.55;
 }
 
 .tc-cell__top {
@@ -171,11 +200,6 @@
   color: var(--color-on-tertiary-container);
 }
 
-.tc-flag--confirmed {
-  background: var(--color-success-container);
-  color: var(--color-on-success-container);
-}
-
 .tc-cell__body {
   display: flex;
   flex-direction: column;
@@ -219,11 +243,22 @@
   }
 }
 
-/* 기록률 마이크로 인디케이터 — 폭이 값이고, 정확한 수치는 aria-label·title이 담는다 */
+/* ── 기록률 — 바(대소)와 수치(값)를 함께 둔다 ────────────────────────────── */
+/* 바만 있으면 셀마다 눈으로 폭을 재야 하고, 수치만 있으면 한 달치의 높낮이가 한눈에
+   잡히지 않는다. 두 표현을 한 줄에 나란히 둬 서로의 약점을 메운다. 정확한 분모는
+   일자 상세 팝업이 담는다(여기서는 %까지만). */
 .tc-cell__rate {
-  display: block;
-  height: 3px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
   margin-top: 3px;
+}
+
+.tc-cell__rate-track {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 3px;
   border-radius: var(--radius-m3-full);
   background: var(--color-surface-container-highest);
   overflow: hidden;
@@ -236,10 +271,20 @@
   background: var(--color-primary);
 }
 
+.tc-cell__rate-pct {
+  flex: 0 0 auto;
+  /* line-height 1 — 셀 높이가 빠듯한 브레이크포인트에서 이 한 줄이 기본 행간만큼
+     자리를 먹으면 기록률 바가 통째로 밀려난다 */
+  line-height: 1;
+  font-size: var(--text-label-sm);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+
 /* ── 선택 범위 ───────────────────────────────────────────────────────────── */
 
 .tc-cell--selected {
-  border-color: var(--color-primary);
   background: var(--color-primary-container);
 }
 
@@ -248,35 +293,31 @@
   color: var(--color-on-primary-container);
 }
 
-.tc-cell--selected .tc-cell__worked {
+.tc-cell--selected .tc-cell__worked,
+.tc-cell--selected .tc-cell__rate-pct {
   color: var(--color-on-primary-container);
   opacity: 0.8;
+}
+
+/* 트랙은 표면색으로 되돌린다 — primary-container 위에 surface-container-highest를 깔면
+   두 톤이 붙어 바가 어디까지 찼는지 읽히지 않는다(라이트·다크 모두) */
+.tc-cell--selected .tc-cell__rate-track {
+  background: var(--color-surface);
 }
 
 .tc-cell--selected.tc-cell--today .tc-cell__num {
   color: var(--color-on-primary);
 }
 
-/* 범위의 양 끝을 굵게 — 색만으로 시작·끝을 구분하지 않는다 */
+/* 범위의 양 끝 — 색만으로 시작·끝을 구분하지 않는다. 개별 border를 되살릴 수 없으므로
+   (헤어라인 계약) 안쪽으로 파고드는 2px 링으로 형태 단서를 준다. */
 .tc-cell--sel-start,
 .tc-cell--sel-end {
-  border-width: 2px;
-}
-
-/* 클릭 1회로 정해진 시작일 — 종료일 클릭을 기다리는 중임을 형태로 알린다 */
-.tc-cell--anchor {
-  border-style: dashed;
-  border-width: 2px;
-  border-color: var(--color-primary);
-}
-
-/* 확정본 기간 — 값이 불변임을 왼쪽 굵은 선 + '확정' 뱃지 2단서로 표시한다 */
-.tc-cell--confirmed {
-  box-shadow: inset 3px 0 0 0 var(--color-success);
+  --tc-ring: inset 0 0 0 2px var(--color-primary);
 }
 
 /* 호버 피드백은 휴무 톤·선택 하이라이트보다 뒤에 둔다 — 앞에 두면 두 상태 위에서 사라진다 */
-.tc-cell--interactive:hover:not(.tc-cell--selected) {
+.tc-cell--openable:hover:not(.tc-cell--selected) {
   background: var(--color-surface-container-highest);
 }
 
@@ -286,7 +327,7 @@
   color: var(--color-on-surface-variant);
 }
 
-/* ── 반응형 — 폭이 줄면 보조 표식부터 접는다(12_team.md:154) ───────────── */
+/* ── 반응형 — 폭·높이가 줄면 보조 표식부터 접는다(12_team.md:154) ────────── */
 
 @media (width < 1400px) {
   .tc {
@@ -316,7 +357,11 @@
     padding: 4px 6px;
   }
 
-  /* 안내는 지우지 않는다 — 시작일만 잡힌 중간 상태를 알리는 유일한 문안이다 */
+  /* 바보다 수치를 먼저 접는다 — 바는 3px이라 사실상 공짜지만 수치는 한 줄을 차지한다 */
+  .tc-cell__rate-pct {
+    display: none;
+  }
+
   .tc__hint {
     font-size: var(--text-label-sm);
     font-weight: 400;
@@ -329,6 +374,11 @@
   }
 
   .tc-cell__worked {
+    display: none;
+  }
+
+  /* 셀 폭이 좁아지면 %가 바를 밀어내 바가 의미 없는 길이가 된다 */
+  .tc-cell__rate-pct {
     display: none;
   }
 }
@@ -360,9 +410,13 @@
   }
 }
 
-/* 인쇄에서는 달력을 내지 않는다 — 정산 근거는 전량 일자별 표로 출력한다(12_team.md:154) */
-@media print {
-  .tc {
-    display: none !important;
-  }
-}
+/* ── 인쇄 ────────────────────────────────────────────────────────────────── */
+/* 달력을 인쇄에서 감추지 않는다 — 정산 근거 출력이 일자별 표에서 읽기 전용 달력으로
+   바뀌었다. 종이에서 지켜야 할 것은 셋이다.
+     1. 헤어라인·톤이 실제로 인쇄될 것 — 브라우저 기본값은 배경을 버리므로
+        print-color-adjust: exact를 격자·셀·바에 전부 건다.
+     2. 흑백에서도 구분될 것 — 화면 토큰(보라 계열)은 그레이스케일로 뭉개지므로
+        인쇄에서만 하드코딩 무채색으로 갈아끼운다(디자인 토큰 예외 구간).
+     3. 주 행이 페이지 경계에서 반으로 잘리지 않을 것 — break-inside: avoid.
+   A4 폭(≈794px)은 (width < 1024px) 규칙에 걸리므로, 거기서 접힌 표식(투입·기록률 %)을
+   여기서 되살린다. 이 블록이 파일 맨 끝이라 같은 특이도에서 마지막 선언이 이긴다. */

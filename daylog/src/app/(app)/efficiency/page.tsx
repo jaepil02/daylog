@@ -126,11 +126,19 @@ export default function EfficiencyPage() {
   const memberRows = useTeamMembers(activeTeamId);
   const [targetId, setTargetId] = useState<string>(SELF_OPTION);
   /**
-   * 팀 효율 개요(F-EFF-11) — team_overview(p_team_id) **1회 호출**이다.
+   * 팀 효율 개요(F-EFF-11) — team_overview **1회 호출**이다.
    * 리더·admin일 때만 훅을 켠다(팀원 세션에는 호출 자체를 만들지 않는다). 호출 1회가
-   * 구성원 수만큼 감사 행을 남기므로 teamId 단위 캐시 키에 합쳐 반복 호출을 막는다.
+   * 구성원 수만큼 감사 행을 남기므로 (팀, 기간) 캐시 키에 합쳐 반복 호출을 막는다.
+   *
+   * **위 기간 피커를 그대로 넘긴다**(0620) — 종전에는 함수가 당월 1일~오늘로 고정해
+   * 기간을 바꿔도 표가 그대로였다. 효율 축만 이 기간을 따르고 미완료·마감 초과·오늘 휴가
+   * 같은 상태 축은 RPC 안에서 현재 기준으로 남는다.
    */
-  const teamOverview = useTeamOverview(canSelectTarget ? activeTeamId : null);
+  const teamOverview = useTeamOverview(
+    canSelectTarget ? activeTeamId : null,
+    from,
+    to,
+  );
 
   function selectPreset(next: EffPreset) {
     setPreset(next);
@@ -449,6 +457,7 @@ export default function EfficiencyPage() {
               teamName={
                 selectableTeams.find((t) => t.id === activeTeamId)?.name ?? null
               }
+              periodLabel={`${from} ~ ${to}`}
               selectedUserId={viewingSelf ? selfId : targetId}
               selfId={selfId}
               onSelect={(userId) =>

@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { logout } from "@/lib/data/mutations/auth";
-import { useProfile } from "@/lib/data/queries";
+import { useProfile, useUnreadNotificationCount } from "@/lib/data/queries";
 import { useTeamRole } from "@/components/team/useTeamRole";
 import type { UserRole } from "@/lib/types";
 import { Icon } from "@/components/ui/Icon";
@@ -28,10 +28,20 @@ export interface NavItem {
   minRole?: UserRole;
 }
 
+/** 알림센터 경로 — 미읽음 배지를 붙일 항목을 이 상수 하나로 판별한다(사이드바·드로어 공용) */
+export const NOTIFICATIONS_HREF = "/notifications";
+
 /** 사이드바·하단 탭 공용 메뉴 정의 (docs/07_screen/01_standards.md §4) */
 export const NAV_ITEMS: NavItem[] = [
   // 업무
   { href: "/dashboard", label: "대시보드", icon: "dashboard", section: "업무" },
+  // 알림센터는 대시보드 다음이다(계약 §4) — 역할 게이트 없음(사적 수신함이라 전원 노출)
+  {
+    href: NOTIFICATIONS_HREF,
+    label: "알림",
+    icon: "notifications",
+    section: "업무",
+  },
   {
     href: "/timetable",
     label: "타임테이블",
@@ -117,6 +127,28 @@ export function visibleNavItems(
     (item) =>
       item.section === section &&
       (roleLoading ? !item.minRole : isNavVisible(item, role)),
+  );
+}
+
+/**
+ * 알림 항목 우측 미읽음 배지 (계약 §4) — 사이드바와 모바일 드로어가 공유한다.
+ *
+ * 조회 훅을 항목 안에서 직접 부른다. 배지를 다는 항목이 하나뿐이라 호출도 트리당 한 번이고
+ * (TanStack Query 캐시가 사이드바·드로어 동시 마운트를 하나로 합친다), 상위에서 값을
+ * 내리면 배지와 무관한 네비 전체가 카운트 변화마다 리렌더된다.
+ *
+ * **0이면 아무것도 렌더하지 않는다** — 빈 배지는 "0건이 있다"처럼 읽힌다. 로딩(null)도 같다.
+ * 상한 99+는 자리 폭을 고정해 항목 라벨이 밀리지 않게 하는 장치다.
+ */
+export function NavUnreadBadge() {
+  const count = useUnreadNotificationCount();
+  if (count === null || count <= 0) return null;
+  return (
+    // aria-label만 둔다 — 링크 이름 계산에 "읽지 않은 알림 n건"이 실린다. 라이브 리전
+    // (role="status")은 두지 않는다: 도착 알림은 토스트 뷰포트(aria-live)가 이미 읽는다.
+    <span className="app-nav-badge" aria-label={`읽지 않은 알림 ${count}건`}>
+      {count > 99 ? "99+" : count}
+    </span>
   );
 }
 
@@ -234,6 +266,7 @@ export function Sidebar() {
                       >
                         <Icon name={item.icon} size={22} fill={active} />
                         {item.label}
+                        {item.href === NOTIFICATIONS_HREF && <NavUnreadBadge />}
                       </Link>
                     );
                   })}

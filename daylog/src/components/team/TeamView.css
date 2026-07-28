@@ -246,6 +246,143 @@
   cursor: progress;
 }
 
+/* ── 수치 셀 — 클릭 가능(지표 상세 팝업, MetricDialog.tsx) ─────────────────
+   지금 뱃지·숫자로 그려지는 셀의 겉모습(우측 정렬·뱃지 표기)은 그대로 두고
+   눌리는 느낌(hover/focus-visible)만 얹는다. */
+
+.team-table__metric {
+  display: inline-flex;
+  align-items: center;
+  border: none;
+  background: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border-radius: var(--radius-m3-full);
+}
+
+.team-table__metric:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--color-primary);
+}
+
+/* 뱃지형 셀(미해결 이슈·마감 초과) — 뱃지 자체 모양은 유지하고 hover만 어둡게 */
+.team-table__metric--badge:hover {
+  filter: brightness(0.94);
+}
+
+/* 숫자형 셀(미완료 태스크·휴가) — 우측 정렬을 유지하며 밑줄로 눌림 신호를 낸다 */
+.team-table__metric--plain {
+  justify-content: flex-end;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-on-surface);
+  text-decoration-line: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
+  transition: text-decoration-color 0.12s ease;
+}
+
+.team-table__metric--plain:hover,
+.team-table__metric--plain:focus-visible {
+  text-decoration-color: var(--color-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .team-table__metric--plain {
+    transition: none;
+  }
+}
+
+/* ── 지표 상세 팝업(MetricDialog.tsx) ──────────────────────────────────────
+   표·캡션·휴가 목록 마크업은 team-drawer가 세운 클래스(team-drawer__table·
+   team-drawer__caption·team-leaves 등)를 그대로 재사용한다 — 같은 파일 안에서
+   드로어와 팝업이 같은 표·목록 스타일을 갖도록(복제 금지). 다이얼로그 자체가
+   overflow:hidden(Dialog.css)이라 드로어처럼 별도 flex/overflow 손잡이는
+   필요 없다. */
+
+.team-metric__pane {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* SectionPager 기본 좌우 패딩(20px)은 좌우 패딩 없는 다이얼로그 본문 기준이라, 이미
+   24px 좌우 패딩을 가진 m3-dialog__body 안에서는 겹친다 — team-drawer__pane과 같은
+   이유로 여기서 스코프 안에서만 되돌린다. */
+.team-metric__pane .section-pager {
+  flex-shrink: 0;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+/* 마감 초과 팝업의 지연 일수 — 색만으로 구분하지 않도록 숫자 + "일 지남" 문구를 함께 쓴다 */
+.team-metric__delay {
+  color: var(--color-error);
+  font-weight: 600;
+}
+
+/* 이슈·태스크 팝업의 행 — 태스크 보드로 이어지는 링크다(F-TEAM-12, 계약 문서 참조).
+   team-table__row와 같은 hover/focus-visible 규약을 쓴다(표 안에서 눌리는 느낌). */
+.team-metric__row--link {
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.team-metric__row--link:hover,
+.team-metric__row--link:focus-visible {
+  background: var(--color-surface-container);
+  outline: none;
+}
+
+.team-metric__row--link:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--color-primary);
+}
+
+/* 쪽 전환 중(isFetching) 잠금 — SectionPager 자체엔 busy 개념이 없어(공용 파일이라
+   손대지 않는다) 호출부에서 이 클래스로 시각적으로 잠근다. 클릭 자체는 호출부의
+   handlePageChange가 한 번 더 무시하므로(키보드 활성화는 pointer-events로 못 막는다)
+   이중 방어다. */
+.team-metric__pager--busy {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+/* 광폭 화면(4K 등)에서 size="md" 프리셋(Dialog.css:62 `.m3-dialog--md { max-width: 560px }`)이
+   좁고, 그 상한(Dialog.css:43 `.m3-dialog { max-height: min(85dvh, 720px) }`)은 화면이
+   커져도 720px에서 멈춘다(3차 계약 — team-metric-responsive.md). 실측(2026-07-28,
+   Playwright)에서 FHD 1920×1080·QHD 2560×1440·4K 3840×2160 세 해상도가 전부 720×720px
+   팝업으로 나왔다 — 85dvh는 QHD 1224px·4K 1836px로 720px보다 훨씬 큰데 min()이 항상
+   720px을 골랐기 때문이다(4K 세로 여백 1452px).
+
+   공용 Dialog.css는 건드리지 않는다 — 앱 전체 팝업(태스크 상세·확인 다이얼로그 등)이
+   함께 길어지면 안 된다(Dialog.css:1-11 무스크롤 계약 — "각 다이얼로그 소유 팀이 자기
+   콘텐츠를 조정한다"). 대신 Dialog.tsx의 옵셔널 className prop(3차 계약으로 이번에
+   추가)으로 MetricDialog에만 team-metric-dialog 클래스를 얹고, `.m3-dialog`와 결합한
+   복합 셀렉터로만 상한을 조정한다 — 두 클래스를 합쳐야 특이도가 `.m3-dialog--md`(단일
+   클래스)보다 확실히 높아져 스타일시트 로드 순서와 무관하게 이 규칙이 이긴다.
+
+   높이 — 720px 캡을 걷어내고 85dvh만 남긴다. Dialog.css의 "상한은 유지하되 스크롤로
+   덮지 않는다"는 취지와 충돌하지 않는다고 판단한 근거: overflow:hidden(Dialog.css)은
+   그대로 상속되고, 이 팝업은 MetricDialog.tsx의 MAX_ROWS_PER_PAGE(30)가 쪽당 행 수의
+   실질 상한이다 — 85dvh가 아무리 커도(4K 1836px) 우리 쪽 산출 로직이 30행 이상은
+   절대 요청하지 않으므로 팝업이 화면을 뒤덮도록 무한정 길어지지 않는다. 즉 720px
+   고정값은 "이 다이얼로그가 알아서 콘텐츠를 수납한다"는 계약 취지를 위해 다른(더 단순한,
+   자기 콘텐츠 크기를 스스로 조절하지 않는) 다이얼로그들에 필요한 안전망이었을 뿐, 이미
+   행 수 상한으로 스스로 수납하는 이 팝업에는 오히려 병목이었다.
+
+   폭 — 표가 4~5열(제목·상태·우선순위·마감일·지연)이라 720px도 광폭에서 좁다. 960px은
+   기존 md 프리셋(560px)의 약 1.7배로, FHD(1920px)에서도 화면 절반 수준이라 과하게
+   넓어지지 않으면서 열이 여유 있게 들어온다. min()으로 화면 폭의 92%를 넘지 않게 막아
+   좁은 화면(태블릿·모바일)에서는 지금 동작과 사실상 같다(예: 375px 뷰포트 → 92vw=345px,
+   기존 min(560px,뷰포트폭)=343px와 2px 차이뿐). */
+.m3-dialog.team-metric-dialog {
+  max-width: min(960px, 92vw);
+  max-height: 85dvh;
+}
+
 /* ── 드릴다운 드로어 ───────────────────────────────────────────────────── */
 
 .team-drawer__scrim {

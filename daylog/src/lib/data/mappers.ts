@@ -17,6 +17,7 @@ import { addDays } from "@/lib/time";
 import type {
   AiSummary,
   AiSummaryContent,
+  AppNotification,
   AppSettings,
   Category,
   CategoryMinutes,
@@ -29,6 +30,7 @@ import type {
   LeaveType,
   MailLog,
   MailSettings,
+  NotificationKind,
   NotificationSettings,
   Profile,
   SnapshotCategory,
@@ -46,7 +48,6 @@ import type {
   Team,
   TeamMember,
   TimeRange,
-  Timesheet,
   TimesheetSnapshot,
   WorkLog,
 } from "@/lib/types";
@@ -205,6 +206,28 @@ export function dbToNotificationSettings(
   };
 }
 
+/**
+ * notifications → AppNotification.
+ * kind는 DB에서 text+CHECK(enum 봉인 관례 회피, 0002 헤더)라 생성 타입이 string으로 온다 —
+ * 카탈로그 18종 밖 값은 DB CHECK가 막으므로 여기서는 단순 단언으로 좁힌다.
+ */
+export function dbToNotification(row: Tables<"notifications">): AppNotification {
+  return {
+    id: row.id,
+    kind: row.kind as NotificationKind,
+    actorId: row.actor_id,
+    taskId: row.task_id,
+    title: row.title,
+    body: row.body,
+    linkPath: row.link_path,
+    itemCount: row.item_count,
+    readAt: row.read_at,
+    snoozeUntil: row.snooze_until,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
 export function dbToMailSettings(row: Tables<"mail_settings">): MailSettings {
   return {
     receiveEnabled: row.receive_enabled,
@@ -288,22 +311,6 @@ export function dbToHoliday(row: Tables<"holidays">): Holiday {
     holidayDate: row.holiday_date,
     name: row.name,
     source: row.source,
-  };
-}
-
-export function dbToTimesheet(row: Tables<"timesheets">): Timesheet {
-  return {
-    id: row.id,
-    targetUserId: row.target_user_id,
-    periodStart: row.period_start,
-    periodEnd: row.period_end,
-    data: parseTimesheetSnapshot(row.data, {
-      from: row.period_start,
-      to: row.period_end,
-    }),
-    createdBy: row.created_by,
-    supersededAt: row.superseded_at,
-    createdAt: row.created_at,
   };
 }
 

@@ -3,9 +3,10 @@
    원칙 4 — **네비게이션 바 자체 스크롤 금지**.
    overflow-y:auto를 두지 않는다. 대신 브랜드·섹션 헤더·항목 높이를 clamp(…, dvh, …)로
    유동화해 낮은 뷰포트에서도 전 섹션을 펼친 채 수납한다.
-   수납 검산(항목 최대 9개 = ADMIN, 전 섹션 펼침 기준 — 섹션 헤더는 항목과 동일 규격):
-     700dvh → 패딩 28 + 브랜드 50 + 섹션헤더 3×38 + 항목 9×38 + gap 18 + 푸터 49 ≈ 601px
-     900dvh → 패딩 28 + 브랜드 58 + 섹션헤더 3×52 + 항목 9×45 + gap 32 + 푸터 57 ≈ 736px
+   수납 검산(항목 최대 10개 = ADMIN, 전 섹션 펼침 기준 — 섹션 헤더는 항목과 동일 규격.
+   2026-07-28 알림센터 항목 추가로 9 → 10):
+     700dvh → 패딩 28 + 브랜드 50 + 섹션헤더 3×38 + 항목 10×38 + gap 20 + 푸터 49 ≈ 641px
+     900dvh → 패딩 28 + 브랜드 58 + 섹션헤더 3×52 + 항목 10×45 + gap 36 + 푸터 57 ≈ 785px
    항목이 더 늘어 이 여유를 먹으면 clamp 하한을 낮추는 것이 아니라 2 depth 접힘 기본값을
    손보는 쪽이 맞다 — 스크롤을 되살리는 것은 계약 위반이다. */
 .app-sidebar {
@@ -132,6 +133,29 @@
   background: var(--color-secondary-container);
   color: var(--color-on-secondary-container);
   font-weight: 600;
+}
+
+/* ── 알림 미읽음 배지 (M3 numbered badge) ──────────────────────────────────
+   사이드바 항목과 모바일 드로어 항목이 **같은 클래스**를 쓴다 — NavDrawer.tsx가
+   Sidebar.tsx를 임포트하므로 이 파일은 드로어 경로에서도 항상 번들에 실린다.
+   error 톤을 쓰는 이유는 M3 규범(알림 배지 = error container 축)이며, 숫자를 함께
+   적어 색만으로 정보를 전달하지 않는다. */
+.app-nav-badge {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-m3-full);
+  background: var(--color-error);
+  color: var(--color-on-error);
+  font-size: var(--text-label-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
 }
 
 .app-sidebar__footer {

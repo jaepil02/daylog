@@ -22,6 +22,15 @@ interface DialogProps {
   actions?: ReactNode;
   /** 헤더 우측 닫기 버튼 표시 */
   showClose?: boolean;
+  /**
+   * 패널(.m3-dialog)에 추가로 붙는 클래스 — 옵셔널이라 기존 호출부는 그대로 동작한다.
+   * 공용 사이즈 프리셋(sm/md/lg)을 건드리지 않고 **특정 다이얼로그 하나만** 예외적으로
+   * 상한을 조정해야 할 때 쓴다(예: 팀 지표 팝업 — team-metric-pagination.md 3차 계약).
+   * 소비처 CSS에서 `.m3-dialog.<그 클래스>` 형태의 복합 셀렉터로 덮어써야 소스 순서와
+   * 무관하게 `.m3-dialog--md` 같은 프리셋을 확실히 이긴다(단일 클래스는 동률 특이도라
+   * 스타일시트 로드 순서에 좌우된다).
+   */
+  className?: string;
   children: ReactNode;
 }
 
@@ -34,6 +43,7 @@ export function Dialog({
   size = "md",
   actions,
   showClose = false,
+  className,
   children,
 }: DialogProps) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -140,7 +150,7 @@ export function Dialog({
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        className={cn("m3-dialog", `m3-dialog--${size}`)}
+        className={cn("m3-dialog", `m3-dialog--${size}`, className)}
       >
         <div className="m3-dialog__header">
           {icon && <Icon name={icon} size={24} className="m3-dialog__icon" />}

@@ -14,9 +14,16 @@
 // 주 행이 1fr로 나눠 갖고, 셀이 짧아지면 CSS가 보조 표식(투입·기록률 바)부터 접는다.
 //
 // ── 두 소비처가 같은 렌더러를 쓴다 ─────────────────────────────────────────
-//   · /timesheet(ADMIN) — interactive: 클릭 2회·드래그로 기간 선택
-//   · 설정 '내 타임시트' / 인쇄 전 미리보기 — 읽기 전용(선택 UI 없음)
+//   · /timesheet(ADMIN) — interactive: 드래그로 기간 선택 + 상세 팝업에서 시작·종료 지정
+//   · 설정 '내 타임시트' / 인쇄 — 읽기 전용(선택 UI 없음, 상세 팝업은 열린다)
 // 같은 확정본이 화면마다 다르게 보이면 확정의 의미가 깎이므로 렌더러를 나누지 않는다.
+//
+// ── 상호작용 모델: 클릭 = 읽기, 드래그 = 기간 ───────────────────────────────
+// 구 anchor 모델(클릭 2회로 시작·종료)을 버렸다. 첫 클릭 뒤 화면이 "시작일만 잡힌" 중간
+// 상태로 매달려 사용자가 그 상태를 기억해야 했고, 그 사이 다른 날의 값을 확인할 방법이
+// 없었기 때문이다. 셀 값은 자리가 없어 압축 표기라 어차피 펼쳐 볼 자리가 필요하므로,
+// **클릭을 일자 상세 팝업으로 돌리고** 기간 지정은 드래그와 그 팝업의 명시적 액션이 맡는다.
+// 상세는 읽기 전용 렌더에서도 열린다 — 설정 '내 타임시트'에서도 근거를 보는 값은 같다.
 
 import { useEffect, useRef, useState } from "react";
 import { monthEnd as monthEndOf, monthStart, type DateRange } from "@/components/team/period";
@@ -32,45 +39,30 @@ import {
 import { cn } from "@/lib/utils";
 import { LEAVE_TYPE_LABEL, type TimesheetSnapshot } from "@/lib/types";
 import { buildDayRows, dayKindLabel, type TimesheetDayRow } from "./timesheet-export";
+import { TimesheetDayDialog } from "./TimesheetDayDialog";
 import "./TimesheetCalendar.css";
 
 /** 월요일 시작 — 플랫폼 전역 주 시작 규약(lib/time.mondayOf)과 일치시킨다 */
 const WEEKDAY_HEAD = ["월", "화", "수", "목", "금", "토", "일"];
 
-/** 확정본 오버레이 — 이 기간의 셀은 **불변 스냅샷 값**으로 덮고 확정 표식을 단다 */
-export interface TimesheetCalendarConfirmed {
-  from: string;
-  to: string;
-  snapshot: TimesheetSnapshot;
-}
-
 export interface TimesheetCalendarProps {
   /**
    * 표시 월 앵커 — 그 달의 아무 일자여도 되며 내부에서 1일로 정규화한다.
    *
-   * **소비처는 key={month}로 마운트를 갈아야 한다.** 진행 중이던 선택 조작(1회 클릭으로 잡힌
-   * 시작일·드래그·포커스 일자)이 다른 달로 넘어가면 사용자가 의도하지 않은 기간이 만들어진다.
-   * 그 초기화를 이펙트로 하면 렌더 연쇄가 생기므로 마운트 경계로 처리한다.
+   * **소비처는 key={month}로 마운트를 갈아야 한다.** 진행 중이던 조작(드래그·열린 일자 상세·
+   * 포커스 일자)이 다른 달로 넘어가면 사용자가 의도하지 않은 기간이 만들어지거나 격자 밖
+   * 일자의 상세가 열린 채 남는다. 그 초기화를 이펙트로 하면 렌더 연쇄가 생기므로 마운트
+   * 경계로 처리한다.
    */
   month: string;
   /** 셀 페인트 원천(표시 월 범위 집계). null = 로딩 → 셀 표식만 스켈레톤 */
   snapshot: TimesheetSnapshot | null;
-  /** 확정본 열람 중이면 그 기간을 불변 값으로 덮는다 */
-  confirmed?: TimesheetCalendarConfirmed | null;
-  /**
-   * 유효 일자 범위. 지정하면 이 범위 밖의 셀은 표시 월 안이어도 비활성으로 그린다 —
-   * 확정본이 달 일부만 덮을 때(예: 7/1~7/15) 나머지 날을 0으로 칠하면 "기록이 없는 날"로
-   * 읽혀 스냅샷이 담지 않은 사실을 그리게 된다.
-   */
-  bounds?: DateRange | null;
   /** 선택 범위 하이라이트. null이면 하이라이트 없음 */
   selection?: DateRange | null;
-  /** 지정하면 상호작용 모드(클릭 2회·드래그 선택). 없으면 읽기 전용 렌더 */
+  /** 지정하면 상호작용 모드(드래그 선택 + 상세 팝업의 기간 액션). 없으면 읽기 전용 렌더 */
   onSelectionChange?: (range: DateRange) => void;
   /** 대상자 미선택 등 — 달력 골격은 유지하고 비활성 톤으로 둔다(12_team.md:161) */
   disabled?: boolean;
-  /** 읽기 전용 렌더의 캡션(설정 화면에서 월을 구분한다) */
-  caption?: string;
   className?: string;
 }
 
@@ -90,21 +82,6 @@ function compactHours(minutes: number): string {
 
 function normalize(a: string, b: string): DateRange {
   return a <= b ? { from: a, to: b } : { from: b, to: a };
-}
-
-/** 확정본 오버레이 행 — 격자와 겹치는 구간만 확정 시점 값으로 만든다 */
-function buildConfirmedRows(
-  confirmed: TimesheetCalendarConfirmed | null,
-  gridStart: string,
-  gridEnd: string,
-): Map<string, TimesheetDayRow> | null {
-  if (!confirmed) return null;
-  const from = confirmed.from > gridStart ? confirmed.from : gridStart;
-  const to = confirmed.to < gridEnd ? confirmed.to : gridEnd;
-  if (from > to) return null;
-  return new Map(
-    buildDayRows(confirmed.snapshot, from, to).map((r) => [r.date, r]),
-  );
 }
 
 /** 빈 스냅샷 — 로딩 중에도 달력 골격과 일자 행 구조를 그대로 유지한다(12_team.md:160) */
@@ -135,12 +112,9 @@ const EMPTY_SNAPSHOT: TimesheetSnapshot = {
 export function TimesheetCalendar({
   month,
   snapshot,
-  confirmed = null,
-  bounds = null,
   selection = null,
   onSelectionChange,
   disabled = false,
-  caption,
   className,
 }: TimesheetCalendarProps) {
   const interactive = Boolean(onSelectionChange) && !disabled;
@@ -152,15 +126,15 @@ export function TimesheetCalendar({
   const gridEnd = addDays(gridStart, weeks * 7 - 1);
 
   // 드래그는 마우스 전용이다 — 터치에서 pointermove를 잡으면 모바일 페이지 스크롤을
-  // 가로채므로(§5-4 모바일 페이지 스크롤 정본) 터치는 탭 2회 경로만 쓴다.
+  // 가로채므로(§5-4 모바일 페이지 스크롤 정본) 터치는 탭(상세 팝업) 경로만 쓴다.
   const dragRef = useRef<{ anchor: string; moved: boolean } | null>(null);
-  /** 드래그 확정 직후 따라오는 click 1건을 흘린다 — 안 그러면 시작일이 다시 잡힌다 */
+  /** 드래그 확정 직후 따라오는 click 1건을 흘린다 — 안 그러면 놓은 자리의 상세가 열린다 */
   const suppressClickRef = useRef(false);
   /** dragRange의 최신값 거울 — window pointerup은 이벤트 핸들러라 상태 최신값을 ref로 읽는다 */
   const dragRangeRef = useRef<DateRange | null>(null);
   const [dragRange, setDragRange] = useState<DateRange | null>(null);
-  /** 클릭 1회로 정해진 시작일 — 2회째 클릭이 종료일이 된다 */
-  const [anchor, setAnchor] = useState<string | null>(null);
+  /** 상세 팝업이 열린 일자. null이면 닫힘 — 소비처 API를 늘리지 않으려 내부에 둔다 */
+  const [dayDialogDate, setDayDialogDate] = useState<string | null>(null);
   const [focusDate, setFocusDate] = useState<string | null>(null);
 
   const gridRef = useRef<HTMLDivElement>(null);
@@ -188,7 +162,6 @@ export function TimesheetCalendar({
       if (drag.moved && picked) {
         suppressClickRef.current = true;
         onSelectionChangeRef.current?.(picked);
-        setAnchor(null);
       }
     }
     window.addEventListener("pointerup", handleUp);
@@ -208,37 +181,35 @@ export function TimesheetCalendar({
     ]),
   );
 
-  // 확정본 기간의 셀은 확정 시점 값으로 덮는다 — 확정본을 보는 동안 그 기간이
-  // "지금 다시 계산한 값"으로 보이면 스냅샷의 의미가 사라진다(12_team.md:169~170).
-  const confirmedRows = buildConfirmedRows(confirmed, gridStart, gridEnd);
-
   const shownSelection = dragRange ?? selection;
   const today = todayStr();
   const monthPrefix = first.slice(0, 7);
   const loading = snapshot === null && !disabled;
 
-  function commitClick(date: string) {
+  /**
+   * 클릭 경로의 상세 열기 — 드래그로 기간을 확정한 직후 따라오는 click 1건은 흘린다.
+   * 키보드(Enter·Space)는 이 억제를 거치지 않는다: 드래그가 격자 밖에서 끝나면 뒤따르는
+   * click이 아예 없어 플래그가 남는데, 그 잔재가 다음 키 조작을 먹으면 안 되기 때문이다.
+   */
+  function handleCellClick(date: string) {
     if (suppressClickRef.current) {
       suppressClickRef.current = false;
       return;
     }
-    if (anchor === null) {
-      setAnchor(date);
-      return;
-    }
-    onSelectionChangeRef.current?.(normalize(anchor, date));
-    setAnchor(null);
+    setDayDialogDate(date);
   }
 
   /**
-   * 표시 월 안에서만 이동한다 — 달을 넘는 이동은 월 내비게이션의 몫이다.
-   * 앞뒤 달 칸은 선택 대상이 아니라 포커스도 받지 않으므로(tabIndex 없음) 그 칸으로
-   * 옮기면 포커스가 갈 곳을 잃는다. 그래서 격자가 아니라 **달** 경계로 자른다.
+   * 포커스가 머물 수 있는 구간 — 표시 월 전체다. 앞뒤 달 칸은 tabIndex가 없어 포커스를
+   * 받지 못하므로 이동·로빙 기준을 이 구간으로 잡는다.
    */
+  const activeFrom = first;
+  const activeTo = last;
+
   function moveFocusTo(date: string) {
     let next = date;
-    if (next < first) next = first;
-    if (next > last) next = last;
+    if (next < activeFrom) next = activeFrom;
+    if (next > activeTo) next = activeTo;
     setFocusDate(next);
     gridRef.current
       ?.querySelector<HTMLElement>(`[data-date="${next}"]`)
@@ -259,27 +230,21 @@ export function TimesheetCalendar({
     }
     if (e.key === "Home" || e.key === "End") {
       e.preventDefault();
-      moveFocusTo(e.key === "Home" ? first : last);
+      moveFocusTo(e.key === "Home" ? activeFrom : activeTo);
       return;
     }
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      commitClick(date);
-      return;
-    }
-    if (e.key === "Escape" && anchor !== null) {
-      e.preventDefault();
-      setAnchor(null);
+      setDayDialogDate(date);
     }
   }
 
   // 로빙 tabindex — 격자 전체가 탭 정지 1개를 갖는다(APG grid). 기준은 포커스 이력 →
-  // 선택 시작일 → 그 달 1일 순이며, 격자 밖 값이면 1일로 되돌린다.
+  // 선택 시작일 → 포커스 가능 구간의 첫 일자 순이며, 구간 밖 값은 버린다.
+  const inFocusRange = (d: string | null | undefined) =>
+    d != null && d >= activeFrom && d <= activeTo ? d : null;
   const roving =
-    (focusDate && focusDate >= first && focusDate <= last && focusDate) ||
-    (selection && selection.from >= first && selection.from <= last
-      ? selection.from
-      : first);
+    inFocusRange(focusDate) ?? inFocusRange(selection?.from) ?? activeFrom;
 
   const weekRows = Array.from({ length: weeks }, (_, w) =>
     Array.from({ length: 7 }, (_, d) => addDays(gridStart, w * 7 + d)),
@@ -287,11 +252,13 @@ export function TimesheetCalendar({
 
   return (
     <div className={cn("tc", disabled && "tc--disabled", className)}>
-      {caption && <p className="tc__caption">{caption}</p>}
+      {/* 읽기 전용 렌더에서도 role은 grid다 — 셀이 상세 팝업을 여는 조작 대상이라 포커스를
+          받는데, role="table"의 셀은 포커스를 받을 수 없다(APG). 격자로 선언해야
+          로빙 tabindex·화살표 이동이 보조기기에 같은 의미로 전달된다. */}
       <div
         ref={gridRef}
         className="tc__grid"
-        role={interactive ? "grid" : "table"}
+        role="grid"
         aria-label={`${first.slice(0, 4)}년 ${Number(first.slice(5, 7))}월 타임시트 달력`}
         aria-rowcount={weeks + 1}
         aria-colcount={7}
@@ -315,13 +282,8 @@ export function TimesheetCalendar({
           <div key={week[0]} className="tc__row" role="row">
             {week.map((date) => {
               const inMonth = date.slice(0, 7) === monthPrefix;
-              const active =
-                inMonth &&
-                (bounds === null ||
-                  (date >= bounds.from && date <= bounds.to));
-              const isConfirmed = Boolean(confirmedRows?.has(date));
-              const row = (isConfirmed ? confirmedRows!.get(date) : undefined) ??
-                rowByDate.get(date) ?? null;
+              const active = inMonth;
+              const row = rowByDate.get(date) ?? null;
               const selected =
                 active &&
                 shownSelection !== null &&
@@ -332,7 +294,11 @@ export function TimesheetCalendar({
               const occupied = row?.occupiedMinutes ?? 0;
               const worked = row?.workedMinutes ?? 0;
               const rate = row?.logRate ?? null;
+              const ratePct = rate === null ? null : Math.round(rate * 100);
               const cellDisabled = !active || disabled;
+              // 상세 팝업은 상호작용 여부와 무관하게 활성 셀에서 열린다 — 읽기 전용
+              // 렌더(설정 '내 타임시트')에서도 그날의 근거를 볼 값은 같다
+              const openable = !cellDisabled;
 
               const label = active
                 ? [
@@ -340,10 +306,10 @@ export function TimesheetCalendar({
                     date === today ? "오늘" : null,
                     `점유 ${formatMinutes(occupied)}`,
                     worked !== occupied ? `투입 ${formatMinutes(worked)}` : null,
-                    rate !== null ? `기록률 ${Math.round(rate * 100)}%` : null,
+                    ratePct !== null ? `기록률 ${ratePct}%` : null,
                     row ? dayKindLabel(row) : null,
-                    isConfirmed ? "확정본 값" : null,
                     selected ? "선택됨" : null,
+                    openable ? "선택하면 일자 상세 열림" : null,
                   ]
                     .filter(Boolean)
                     .join(" · ")
@@ -353,17 +319,11 @@ export function TimesheetCalendar({
                 <div
                   key={date}
                   data-date={date}
-                  role={interactive ? "gridcell" : "cell"}
+                  role="gridcell"
                   aria-label={label}
                   aria-selected={interactive ? selected : undefined}
-                  aria-disabled={interactive && cellDisabled ? true : undefined}
-                  tabIndex={
-                    interactive && !cellDisabled
-                      ? date === roving
-                        ? 0
-                        : -1
-                      : undefined
-                  }
+                  aria-disabled={cellDisabled ? true : undefined}
+                  tabIndex={openable ? (date === roving ? 0 : -1) : undefined}
                   title={label}
                   className={cn(
                     "tc-cell",
@@ -377,9 +337,7 @@ export function TimesheetCalendar({
                     selected && "tc-cell--selected",
                     selStart && "tc-cell--sel-start",
                     selEnd && "tc-cell--sel-end",
-                    anchor === date && "tc-cell--anchor",
-                    isConfirmed && "tc-cell--confirmed",
-                    interactive && !cellDisabled && "tc-cell--interactive",
+                    openable && "tc-cell--openable",
                   )}
                   onPointerDown={
                     interactive && !cellDisabled
@@ -407,21 +365,9 @@ export function TimesheetCalendar({
                         }
                       : undefined
                   }
-                  onClick={
-                    interactive && !cellDisabled
-                      ? () => commitClick(date)
-                      : undefined
-                  }
-                  onFocus={
-                    interactive && !cellDisabled
-                      ? () => setFocusDate(date)
-                      : undefined
-                  }
-                  onKeyDown={
-                    interactive && !cellDisabled
-                      ? (e) => handleKeyDown(e, date)
-                      : undefined
-                  }
+                  onClick={openable ? () => handleCellClick(date) : undefined}
+                  onFocus={openable ? () => setFocusDate(date) : undefined}
+                  onKeyDown={openable ? (e) => handleKeyDown(e, date) : undefined}
                 >
                   <span className="tc-cell__top">
                     <span className="tc-cell__num">
@@ -437,9 +383,6 @@ export function TimesheetCalendar({
                           <span className="tc-flag tc-flag--leave">
                             {LEAVE_TYPE_LABEL[row.leaveType]}
                           </span>
-                        )}
-                        {isConfirmed && (
-                          <span className="tc-flag tc-flag--confirmed">확정</span>
                         )}
                       </span>
                     )}
@@ -466,12 +409,18 @@ export function TimesheetCalendar({
                     </span>
                   )}
 
-                  {active && !loading && rate !== null && (
+                  {/* 기록률 — 바는 한 달치의 높낮이를, %는 그 날의 값을 담당한다. 폭이
+                      좁아지면 CSS가 %부터 접고 바만 남긴다. 정확한 분모는 상세 팝업의 몫이라
+                      여기서는 두 표현 모두 aria-hidden으로 두고 aria-label에 맡긴다 */}
+                  {active && !loading && ratePct !== null && (
                     <span className="tc-cell__rate" aria-hidden>
-                      <span
-                        className="tc-cell__rate-bar"
-                        style={{ width: `${Math.round(rate * 100)}%` }}
-                      />
+                      <span className="tc-cell__rate-track">
+                        <span
+                          className="tc-cell__rate-bar"
+                          style={{ width: `${ratePct}%` }}
+                        />
+                      </span>
+                      <span className="tc-cell__rate-pct">{ratePct}%</span>
                     </span>
                   )}
                 </div>
@@ -482,11 +431,35 @@ export function TimesheetCalendar({
       </div>
 
       {interactive && (
-        <p className="tc__hint" aria-live="polite">
-          {anchor
-            ? `시작일 ${anchor} 선택됨 — 종료일을 클릭하세요. Esc로 취소합니다.`
-            : "날짜를 클릭해 시작일·종료일을 고르거나 드래그해 기간을 선택하세요."}
+        <p className="tc__hint">
+          날짜를 클릭하면 일자 상세가 열리고, 드래그하면 기간이 선택됩니다. 상세에서
+          시작일·종료일 지정도 가능합니다.
         </p>
+      )}
+
+      {/* 상세는 활성 셀에서만 열리므로 여기 오는 일자는 격자 안이 보장된다.
+          팝업이 상호작용 모드일 때만 기간 액션을 내도록 onSelect를 조건부로 넘긴다 */}
+      {dayDialogDate !== null && (
+        <TimesheetDayDialog
+          open
+          onClose={() => setDayDialogDate(null)}
+          date={dayDialogDate}
+          row={
+            rowByDate.get(dayDialogDate) ??
+            null
+          }
+          loading={loading}
+          today={today}
+          selection={selection}
+          onSelect={
+            interactive
+              ? (range) => {
+                  onSelectionChangeRef.current?.(range);
+                  setDayDialogDate(null);
+                }
+              : undefined
+          }
+        />
       )}
     </div>
   );

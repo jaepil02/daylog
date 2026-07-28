@@ -22,6 +22,8 @@ import { Icon } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
 import {
   NAV_SECTIONS,
+  NOTIFICATIONS_HREF,
+  NavUnreadBadge,
   isNavActive,
   useNavRole,
   visibleNavItems,
@@ -168,6 +170,7 @@ export function NavDrawer({ open, onClose }: NavDrawerProps) {
                       >
                         <Icon name={item.icon} size={22} fill={active} />
                         {item.label}
+                        {item.href === NOTIFICATIONS_HREF && <NavUnreadBadge />}
                       </Link>
                     );
                   })}

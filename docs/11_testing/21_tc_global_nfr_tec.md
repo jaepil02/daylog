@@ -5,6 +5,7 @@
 > **개정일**: 2026-07-26 — 배분 분 폐기(동시 진행 전환)에 따라 REQ-GLB-06 절을 **동시 진행 시간 축 검증**으로, REQ-GLB-18 절을 **두 시간 축의 integer 검증**으로 재작성하고 member_task_entries 반환 컬럼을 engaged_minutes로 바꿨다(D-17)
 > **원천**: [../03_requirements/01_global_rules.md](../03_requirements/01_global_rules.md) · [../03_requirements/13_nonfunctional.md](../03_requirements/13_nonfunctional.md) · [../README.md](../README.md)(전역 불변식) · [../05_database/07_constraints_integrity.md](../05_database/07_constraints_integrity.md) · [../05_database/08_rls_policies.md](../05_database/08_rls_policies.md) · [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md) · [../05_database/10_migrations_seed.md](../05_database/10_migrations_seed.md) · [../10_security](../10_security/README.md) · [../04_architecture/08_deployment_topology.md](../04_architecture/08_deployment_topology.md) · [01_test_strategy.md](./01_test_strategy.md)
 > **개정일**: 2026-07-27 — stats_task_minutes 반환에 allocated_minutes(integer)가 더해져 TC-GLB-18-C1의 정수 축 열거에 넣는다(효율 산식 v5)
+> **개정일**: 2026-07-28 — 타임시트 CSV 내보내기 폐지(인쇄 단일 경로)에 따라 TC-NFR-04-N1의 진행 표시 대상 작업을 5종 → 4종으로 정합
 
 기능ID가 없는 횡단 요구사항이므로 **H2가 REQ 단위**이고 TC ID는 기능번호 자리에 REQ 번호를 쓴다(예 TC-GLB-07-S1). 이 파일은 **DB·형상 계층 검증의 본진**이다 — 판정 대상이 화면이 아니라 카탈로그 조회 결과·정책 정의 문자열·권한 부여 상태·빌드 산출물·마이그레이션 실행 결과다. 여기서 통과하지 못하면 도메인 파일의 케이스가 전부 성립하지 않는다. 상위 게이트 **G-1**(스키마 계약 실증)과 **G-2**(기록 비확장 강제 지점 5개)의 형상 축이 이 파일에 있다.
 
@@ -290,7 +291,7 @@
 
 | TC ID | 유형 | 우선순위 | 선행조건 | 절차 | 기대 UI | 기대 DB / 검증 | 근거 |
 |-------|------|:---:|----------|------|---------|----------------|------|
-| TC-NFR-04-N1 | 정상 | P1 | 대상 작업 5종 | 각각 실행 | 진행 표시 | AI·메일·타임시트 확정·인수인계·CSV | REQ-NFR-04·REQ-CMN-08 |
+| TC-NFR-04-N1 | 정상 | P1 | 대상 작업 4종 | 각각 실행 | 진행 표시 | AI·메일·타임시트 확정·인수인계 | REQ-NFR-04·REQ-CMN-08 |
 | TC-NFR-04-C1 | 동시성·정합 | P0 | 진행 중 | 버튼 연타 | 요청 1회 | **중복 실행 차단** — 상한을 두 배 소모하지 않는다 | REQ-NFR-04·REQ-CMN-08 |
 | TC-NFR-04-X1 | 엣지 | P1 | 작업 실패 | 확인 | 진행 표시 해제 · 재실행 가능 | 잠김이 남지 않는다 | REQ-NFR-04 |
 

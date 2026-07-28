@@ -186,7 +186,7 @@ erDiagram
 ## 특이사항
 
 - **역할은 team_members.role이되 LEADER·MEMBER 둘뿐이다**: 팀별 역할 부여라는 설계는 유지하되 admin은 profiles.is_admin이 담는다. 판정 축이 둘이지만 **한 축은 팀별·한 축은 전역**이라 겹치지 않는다.
-- **admin의 권한 범위는 전역이다**: is_admin()은 팀 인자를 받지 않는다. admin이면 teams·team_members·profiles·categories·app_settings·timesheets 전반에 관리 권한을 갖고, is_my_member의 전역 true를 통해 리더 읽기 확장 4종도 전사로 열린다. 조직 관리자를 최고 신뢰 역할로 두는 의도된 설계이며, **admin 계정 탈취는 전사 데이터 노출로 이어진다** — 잔여 위험으로 등재한다.
+- **admin의 권한 범위는 전역이다**: is_admin()은 팀 인자를 받지 않는다. admin이면 teams·team_members·profiles·categories·app_settings 전반에 관리 권한을 갖고, is_my_member의 전역 true를 통해 리더 읽기 확장 4종도 전사로 열린다. 조직 관리자를 최고 신뢰 역할로 두는 의도된 설계이며, **admin 계정 탈취는 전사 데이터 노출로 이어진다** — 잔여 위험으로 등재한다.
 - **다만 admin도 memo 원문은 보지 못한다**: work_logs·work_log_entries에는 어떤 확장 정책도 없고 is_my_member 분기조차 없다. admin의 전사 권한이 미치지 않는 유일한 데이터이며, 이것이 D-04를 admin에게까지 적용한 결과다([03_work_logs.md](./03_work_logs.md)).
 - **무한 재귀 방지**: team_members를 참조하는 정책이 team_members를 직접 서브쿼리하면 정책 평가가 재귀한다. private 헬퍼 5종이 멤버십을 definer 권한으로 조회해 재귀를 끊으며, 반환이 id 집합·boolean뿐이라 행 내용이 새지 않는다. 헬퍼가 레코드를 반환하도록 확장하면 이 논증이 깨지므로 금지한다.
 - **복합 PK**: 대리 키 없이 (team_id, user_id)를 정체성으로 쓴다. PK 선두가 team_id라 사용자 기준 조회를 위한 역순 보조 인덱스가 필수다.
@@ -201,5 +201,4 @@ erDiagram
 - private 헬퍼 5종·팀 집계 함수·team_members_cleanup 정의 → [09_functions_triggers.md](./09_functions_triggers.md)
 - RLS 정책 전수 → [08_rls_policies.md](./08_rls_policies.md)
 - 제약·복합 PK·인덱스 → [07_constraints_integrity.md](./07_constraints_integrity.md)
-- 타임시트(admin 확정 산출물) → [13_timesheets.md](./13_timesheets.md)
 - 조직 시드(최초 팀·최초 admin) → [10_migrations_seed.md](./10_migrations_seed.md)

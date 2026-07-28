@@ -3,6 +3,7 @@
 > **대상**: TEAM 도메인 — team_overview · member_summary · my_access_history, 팀 관리(생성·배정·역할 변경·제명), 담당자 재지정, 타임시트 확정·조회·내보내기
 > **작성일**: 2026-07-25
 > **개정일**: 2026-07-26 — create_timesheet 처리 순서에 ③′(leave_dates·holiday_dates 2키 추가 — data 7키)를 명문화(F-TEAM-17 이행 방식) · team_overview 기간 인자 부재 정합
+> **개정일**: 2026-07-28 — #16 타임시트 내보내기를 인쇄 단일 경로로 축소한다(CSV 폐지)
 > **원천**: [../02_features/14_team.md](../02_features/14_team.md)(F-TEAM-01~18) · .omc/handoffs/design_contract.md(D-02 하이브리드 RBAC · D-04 팀장 열람 범위 · D-12 열람 감사) · [../05_database/12_teams.md](../05_database/12_teams.md) · [../05_database/13_timesheets.md](../05_database/13_timesheets.md) · [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md)(팀 집계 4종 · reassign_task · create_timesheet) · [../../0724_meet.md](../../0724_meet.md)(11번 타임시트 달력)
 
 **이 문서가 팀 화면 데이터 조회의 정의처다.** work_logs·work_log_entries에는 팀 읽기 확장 정책이 없으므로(D-04) 팀장·관리자가 팀원 기록을 직접 select하면 오류가 아니라 **0행**이 돌아온다. 팀원 데이터를 여는 유일한 수단은 **팀 집계 definer 4종**이며, 그중 감사 행을 남기는 셋(team_overview · member_summary · member_task_entries)이 팀원 데이터를 반환한다. 넷 모두 **반환 타입에 memo가 없다.**
@@ -52,7 +53,7 @@
 | 13 | 조회 | 팀원 휴가·근무 스케줄 — 리더 읽기 확장 | 팀장·관리자 | 범위 쿼리 | F-TEAM-07·08 |
 | 14 | **RPC** | **create_timesheet**(p_target_user_id, p_period_start, p_period_end) | **관리자** | — | F-TEAM-17 |
 | 15 | 조회 | useTimesheets — 타임시트 목록·상세 | 관리자·대상 본인 | 오프셋 | F-TEAM-16·18 |
-| 16 | 조회(파생) | 타임시트 CSV·인쇄 내보내기 | 관리자·대상 본인 | — | F-TEAM-17 |
+| 16 | 조회(파생) | 타임시트 인쇄 내보내기 | 관리자·대상 본인 | — | F-TEAM-17 |
 | 17 | 조회(파생) | 실시간 팀 동기화 구독 | 팀장·관리자 | — | F-TEAM-15 |
 
 - 표면 17개 중 조회 7 · 변이 5 · RPC 5(definer 4 · invoker 1)이며 Route Handler는 없다.
@@ -295,16 +296,16 @@ create_timesheet(p_target_user_id uuid, p_period_start date, p_period_end date) 
 - **화면은 달력 형태다**(F-TEAM-16 · 미팅 11): 관리자가 대상자를 고르고 달력에서 기간을 선택하면 일자별 기록 슬롯 수·근무 슬롯 수와 휴가·공휴일 표기가 그려지고, 미리보기 후 확정한다. **미리보기는 member_summary를 직접 호출**하며 그 호출도 감사에 남는다.
 - **내 타임시트 확정본 확인(F-TEAM-18)** 은 같은 조회를 target_user_id = 본인으로 쓴다. 대상자 본인은 자기 확정본을 읽을 수 있으나 만들 수는 없다.
 
-### 16. 타임시트 CSV·인쇄 내보내기 (파생 · F-TEAM-17)
+### 16. 타임시트 인쇄 내보내기 (파생 · F-TEAM-17)
 
 | 항목 | 내용 |
 |------|------|
 | 계층 | 조회(파생) — **클라이언트에서 생성한다.** 서버 엔드포인트를 두지 않는다 |
-| 원천 | #15가 반환한 data jsonb. **다시 집계하지 않는다** — 확정 스냅샷을 그대로 직렬화해야 내보낸 파일과 화면이 같은 값을 갖는다 |
-| 형식 | 일자별 행(일자 · 기록 슬롯 수 · 근무 슬롯 수 · 휴가·공휴일 표기)과 카테고리별·태스크별 합계 블록 |
-| 인코딩 | UTF-8. 한글 열 값이 깨지지 않도록 BOM을 붙인다 |
+| 원천 | #15가 반환한 data jsonb. **다시 집계하지 않는다** — 확정 스냅샷을 그대로 직렬화해야 인쇄물과 화면이 같은 값을 갖는다 |
+| 형식 | 읽기 전용 월 달력 그리드(화면과 같은 표현) + 선택 요약 스트립 + 카테고리별·태스크별 합계 표 |
+| 매체 | 브라우저 인쇄(@media print). CSV 등 별도 파일 내보내기 형식은 두지 않는다 |
 | 권한 | 조회 권한과 같다(관리자·대상 본인) |
-| memo | **내보내기에도 memo가 없다** — 원천 data에 애초에 없다 |
+| memo | **인쇄물에도 memo가 없다** — 원천 data에 애초에 없다 |
 
 - **서버 내보내기 표면을 두지 않는 이유**: 스냅샷이 이미 클라이언트에 와 있고, 서버에서 다시 만들면 두 경로의 집계가 갈릴 수 있으며 그 경로가 새로운 감사 사각이 된다.
 

@@ -45,5 +45,23 @@ export async function POST(request: NextRequest) {
     return errorResponse("common.unknown", 500, "재활성화에 실패했습니다.");
   }
 
+  // NTF-ACC-01(alarm.md §3.2) — 재활성화 성공 후 대상자에게 통지.
+  // 공통 억제 규칙(계약 §1 "actor==수신자 무발송")을 따라 자기 자신을 재활성화한 경우는 건너뛴다
+  // (통상 발생하지 않는다 — 비활성 계정은 로그인해 자신을 조작할 수 없다). 알림 삽입 실패는
+  // 재활성화 자체의 성공 응답을 막지 않는다(기존 응답·에러 흐름 불변 — 계약 §3).
+  if (guard.userId !== userId) {
+    const { error: notifyErr } = await admin.from("notifications").insert({
+      user_id: userId,
+      kind: "ACCOUNT_REACTIVATED",
+      actor_id: guard.userId,
+      title: "계정이 다시 활성화되었습니다",
+      body: "문의: 관리자",
+      link_path: "/dashboard",
+    });
+    if (notifyErr) {
+      console.error("[admin/reactivate] notification insert failed", notifyErr);
+    }
+  }
+
   return okResponse({ userId, reactivated: true });
 }

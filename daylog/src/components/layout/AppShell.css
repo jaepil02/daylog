@@ -103,6 +103,36 @@
   text-decoration: none;
 }
 
+/* 알림 벨 — 앱바 우측 끝(브랜드와 벨 사이 남는 폭을 margin-left:auto가 먹는다).
+   배지는 버튼 위에 절대 배치한다 — 흐름에 넣으면 좁은 앱바에서 브랜드가 밀린다. */
+.app-topbar__bell {
+  position: relative;
+  display: inline-flex;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.app-topbar__bell-count {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--radius-m3-full);
+  background: var(--color-error);
+  color: var(--color-on-error);
+  font-size: var(--text-label-sm);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  /* 버튼 위에 얹혀 있을 뿐이라 클릭은 항상 버튼이 받는다 */
+  pointer-events: none;
+}
+
 .app-topbar__mark {
   display: flex;
   align-items: center;

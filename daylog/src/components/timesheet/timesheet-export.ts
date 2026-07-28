@@ -1,18 +1,16 @@
-// 타임시트 스냅샷 → 표시용 일자 행 파생 + CSV 변환 (F-TEAM-16·17).
+// 집계 스냅샷 → 표시용 일자 행 파생 (F-TEAM-16).
 //
-// **export는 스냅샷 기준이다**(07_screen/12_team.md 비고) — 여기서 원본을 다시 읽지 않는다.
-// 확정본은 timesheets.data를, 미확정 preview는 buildTimesheetSnapshot 산출물을 넣으며 둘 다
-// 같은 TimesheetSnapshot 형태라 렌더러·CSV 변환기가 하나로 통일된다(설정 화면 '내 타임시트'도
-// 같은 함수를 재사용한다).
+// **표시는 집계 스냅샷 기준이다** — 여기서 원본 기록을 다시 읽지 않는다. 달력·집계 표가
+// 같은 TimesheetSnapshot을 받아 파생하므로 두 표면의 일자 값이 갈릴 여지가 없다.
 //
 // ── 점유 분과 투입 분은 다른 축이다(D-17) ──────────────────────────────────
 //   점유 분 = 기록 슬롯 수 × 30 (totals.occupied_minutes) — 그 시간에 자리를 지켰는가.
 //   투입 분 = 기록 항목 수 × 30 (Σ by_day.entry_count × 30) — 무엇에 얼마를 썼는가.
 // 한 슬롯에 항목이 여럿이면(동시 진행) 투입 합계가 점유 분을 넘는다. 두 값을 하나로 합치면
-// 정산 근거(점유)와 진행 내역(투입)이 뒤섞이므로 화면·CSV 모두 **별도 라벨로 병기**한다.
+// 정산 근거(점유)와 진행 내역(투입)이 뒤섞이므로 화면에서 **별도 라벨로 병기**한다.
 //
 // ── 휴가·공휴일 열을 싣는 이유 ─────────────────────────────────────────────
-// 투입 0분인 날이 미기록인지 정당한 휴무인지 CSV만 보고 구분되지 않으면 정산 근거로 쓸 수 없다.
+// 투입 0분인 날이 미기록인지 정당한 휴무인지 표만 보고 구분되지 않으면 정산 근거로 쓸 수 없다.
 // 종일·반차는 leave_type **한 축**으로 합쳐졌으므로(구 dayPart 폐기) 열도 하나다.
 
 import { addDays, weekdayKo } from "@/lib/time";
@@ -27,15 +25,12 @@ import {
 export const SLOT_MINUTES = 30;
 
 /**
- * 카테고리 행의 표시명 — 그리드와 CSV가 공유한다.
+ * 카테고리 행의 표시명 — 그리드가 쓴다.
  *
- * 스냅샷은 확정 시점의 이름을 **자기 안에** 담는다(member_summary가 name·color를 함께 굳힌다).
- * 확정본은 불변이라 표시 계층에서 원본 categories를 다시 조인하지 않는다 — 나중에 이름이
- * 바뀌어도 "확정한 그 시점의 표"가 유지되어야 정산 근거가 된다.
- *
+ * 스냅샷은 이름을 **자기 안에** 담는다(member_summary가 name·color를 함께 반환한다).
  * 그래서 이 함수는 이름을 **해석하지 않고**, 이름이 비어 있는 경우에만 자리를 메운다.
  * 정상 스냅샷에서는 발현하지 않는 방어다 — 다만 셀이 빈 값으로 남으면 그 행의 투입 시간이
- * 무엇에 대한 것인지 표만 보고 알 수 없어, 정산 문서로서는 빈칸보다 사유가 낫다.
+ * 무엇에 대한 것인지 표만 보고 알 수 없어, 빈칸보다 사유가 낫다.
  * (by_category에는 미분류(category_id NULL) 항목이 애초에 들어오지 않는다 — 카테고리 join이
  *  그 축에서 빼는 것이 member_summary의 집계 정의다.)
  */
@@ -62,12 +57,21 @@ export function totalLeaveDays(snapshot: TimesheetSnapshot): number {
   );
 }
 
+/**
+ * 휴가일수 표시 — 항상 소수 첫째 자리까지 적는다("1.5일"·"0.0일"). 반차 0.5 가중 때문에
+ * 정수로 보이는 값(예: 1일)도 반차가 섞였는지 그 자리에서는 구분되지 않는다 — 자리 고정
+ * 표기로 "가중이 반영된 값"임을 항상 드러낸다.
+ */
+export function formatLeaveDays(days: number): string {
+  return `${days.toFixed(1)}일`;
+}
+
 /** 0~1 비중 → 표시 문자열. 산출 불가(null)는 대시로 둔다 — 0%로 적으면 "0이다"가 된다 */
 export function formatShare(share: number | null): string {
   return share === null ? "—" : `${(share * 100).toFixed(1)}%`;
 }
 
-/** 일자 행 — 그리드와 CSV가 공유하는 파생 단위 */
+/** 일자 행 — 그리드가 쓰는 파생 단위 */
 export interface TimesheetDayRow {
   /** YYYY-MM-DD */
   date: string;
@@ -149,175 +153,4 @@ export function dayKindLabel(row: TimesheetDayRow): string {
   if (row.leaveType) parts.push(`휴가(${LEAVE_TYPE_LABEL[row.leaveType]})`);
   if (parts.length > 0) return parts.join(" · ");
   return row.unlogged ? "미기록" : "근무";
-}
-
-/**
- * 확정 일시 표시 — timesheets.created_at은 timestamptz(UTC ISO)라 그대로 찍으면 UTC가 샌다.
- * 브라우저 로컬로 환산한다(확정 시각은 슬롯이 아니라 감사용 타임스탬프이므로 profiles.timezone
- * 축이 아니라 열람자의 로컬 시계가 맞다 — lib/time의 슬롯 유틸 대상이 아니다).
- */
-export function formatConfirmedAt(iso: string): string {
-  const d = new Date(iso);
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-}
-
-// ── CSV ─────────────────────────────────────────────────────────────────────
-
-/**
- * RFC 4180 이스케이프. 콤마·따옴표·개행이 있으면 감싸고 내부 따옴표는 두 번 쓴다.
- * 선행 =·+·-·@ 는 스프레드시트가 수식으로 해석하므로 앞에 작은따옴표를 붙여 무력화한다
- * (CSV 인젝션 — 태스크 제목·카테고리명·공휴일명이 전부 사용자 입력이다).
- */
-function csvCell(value: string | number | null): string {
-  if (value === null) return "";
-  let s = String(value);
-  if (/^[=+\-@]/.test(s)) s = `'${s}`;
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
-function csvRow(cells: (string | number | null)[]): string {
-  return cells.map(csvCell).join(",");
-}
-
-export interface TimesheetCsvMeta {
-  targetName: string;
-  periodStart: string;
-  periodEnd: string;
-  /** 확정본이면 확정 일시, 미확정 preview면 null */
-  confirmedAt: string | null;
-  /** 확정본이면 확정자 표시명(timesheets.created_by 기준) */
-  createdByName: string | null;
-  /** 재확정으로 대체된 세대면 true */
-  superseded: boolean;
-}
-
-/**
- * 스냅샷 → CSV 문자열. 3개 섹션(일자별·카테고리별·태스크별)을 빈 줄로 구분해 한 파일에 담는다.
- * 섹션을 파일로 쪼개면 "이 CSV가 어느 기간 누구 것인지"가 흩어져 정산 근거로 쓰기 나쁘다.
- *
- * 일자별 섹션은 점유·투입·밀도 3개 수치 열과 **구분·휴가 종류·공휴일명** 3개 사유 열을 갖는다.
- * (구 "반차 구분" 열은 leave_type 단일 축으로 합쳐져 사라졌다.)
- */
-export function snapshotToCsv(
-  meta: TimesheetCsvMeta,
-  snapshot: TimesheetSnapshot,
-): string {
-  const rows = buildDayRows(snapshot, meta.periodStart, meta.periodEnd);
-  const occupied = totalOccupiedMinutes(snapshot);
-  const worked = totalWorkedMinutes(snapshot);
-  const t = snapshot.totals;
-  // 태스크 비중의 분모는 **총 투입 분**이다 — 점유 분으로 나누면 동시 진행 기간에 합이 100%를 넘는다
-  const taskShare = (m: number) => (worked > 0 ? m / worked : null);
-
-  const lines: string[] = [];
-
-  lines.push(csvRow(["타임시트"]));
-  lines.push(csvRow(["대상자", meta.targetName]));
-  lines.push(csvRow(["기간", `${meta.periodStart} ~ ${meta.periodEnd}`]));
-  lines.push(
-    csvRow([
-      "상태",
-      meta.confirmedAt === null
-        ? "미확정(온디맨드 집계)"
-        : meta.superseded
-          ? "대체됨(재확정으로 무효화된 이력)"
-          : "현행 확정본",
-    ]),
-  );
-  lines.push(csvRow(["확정 일시", meta.confirmedAt ?? ""]));
-  lines.push(csvRow(["확정자", meta.createdByName ?? ""]));
-  lines.push(csvRow(["총 점유 시간(분)", occupied]));
-  lines.push(csvRow(["총 투입 시간(분)", worked]));
-  lines.push(
-    csvRow(["평균 동시 진행 밀도", t.concurrency === null ? "" : t.concurrency]),
-  );
-  lines.push(csvRow(["기록 슬롯", t.loggedSlots]));
-  lines.push(csvRow(["건너뜀 슬롯", t.skippedSlots]));
-  lines.push(csvRow(["근무 슬롯(분모)", t.totalSlots]));
-  lines.push(csvRow(["휴가 일수(반차 0.5)", totalLeaveDays(snapshot)]));
-  lines.push(csvRow(["공휴일 수", snapshot.holidayDates.length]));
-  lines.push(csvRow(["효율 점수", t.score ?? ""]));
-  lines.push(csvRow(["효율 등급", t.grade ?? ""]));
-  lines.push("");
-
-  lines.push(csvRow(["[일자별 점유·투입 시간]"]));
-  lines.push(
-    csvRow([
-      "날짜",
-      "요일",
-      "점유 시간(분)",
-      "투입 시간(분)",
-      "항목 수",
-      "동시 진행 밀도",
-      "구분",
-      "휴가 종류",
-      "공휴일명",
-    ]),
-  );
-  for (const r of rows) {
-    lines.push(
-      csvRow([
-        r.date,
-        r.weekday,
-        r.occupiedMinutes,
-        r.workedMinutes,
-        r.entryCount,
-        r.concurrency === null ? "" : r.concurrency.toFixed(2),
-        dayKindLabel(r),
-        r.leaveType ? LEAVE_TYPE_LABEL[r.leaveType] : "",
-        r.holidayName ?? "",
-      ]),
-    );
-  }
-  lines.push("");
-
-  lines.push(csvRow(["[카테고리별 투입 시간]"]));
-  lines.push(csvRow(["카테고리", "투입 시간(분)", "비중"]));
-  for (const c of snapshot.byCategory) {
-    // 비중은 서버 산출값(share)을 그대로 쓴다 — 화면과 CSV가 다시 나눠 값이 갈리지 않게 한다
-    lines.push(csvRow([categoryLabel(c), c.minutes, formatShare(c.share)]));
-  }
-  if (snapshot.byCategory.length === 0) lines.push(csvRow(["(기록 없음)", 0, "—"]));
-  lines.push("");
-
-  lines.push(csvRow(["[태스크별 투입 시간]"]));
-  lines.push(csvRow(["태스크", "제한 시간(분)", "실투입(분)", "비중"]));
-  for (const t2 of snapshot.byTask) {
-    lines.push(
-      csvRow([
-        t2.title,
-        t2.estimatedMinutes ?? "",
-        t2.actualMinutes,
-        formatShare(taskShare(t2.actualMinutes)),
-      ]),
-    );
-  }
-  if (snapshot.byTask.length === 0) lines.push(csvRow(["(기록 없음)", "", 0, "—"]));
-
-  return lines.join("\r\n");
-}
-
-/**
- * 브라우저 다운로드. **BOM을 앞에 붙인다** — 없으면 Excel이 UTF-8을 로케일 인코딩으로 읽어
- * 한글 헤더가 전부 깨진다(정산 담당자가 실제로 여는 도구가 Excel이다).
- */
-export function downloadCsv(fileName: string, csv: string): void {
-  const blob = new Blob([`﻿${csv}`], {
-    type: "text/csv;charset=utf-8;",
-  });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-}
-
-/** 파일명 — 대상자 표시명에 경로 구분자·제어문자가 섞여도 안전하도록 좁힌다 */
-export function timesheetFileName(meta: TimesheetCsvMeta): string {
-  const safeName = meta.targetName.replace(/[^\p{L}\p{N}_-]+/gu, "_").slice(0, 40);
-  return `timesheet_${safeName}_${meta.periodStart}_${meta.periodEnd}.csv`;
 }

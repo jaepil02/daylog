@@ -3,7 +3,8 @@
 // 명시 필드로 갖는다(팀 열람·타임시트 등).
 //
 // 이 파일의 정합 기준은 **DB 스키마 정본**이다(테이블 22 · RPC 24 · enum 10).
-// 범위 밖 도메인(채팅·공지·알림함·프로젝트·보고)은 스키마에 대응 테이블이 없어 제거했다.
+// 범위 밖 도메인(채팅·공지·프로젝트·보고)은 스키마에 대응 테이블이 없어 제거했다.
+// 알림(notifications)은 2026-07-28 이벤트 알림 도입으로 재편입됐다(alarm.md · .omc/handoffs/notifications_contract.md).
 
 /** 도메인은 "PLANNED"를 쓰고 DB는 "TODO"를 쓴다 — 변환은 mappers.taskStatusToDb/FromDb 전담 */
 export type TaskStatus = "BACKLOG" | "PLANNED" | "IN_PROGRESS" | "DONE";
@@ -361,11 +362,20 @@ export interface TeamMemberRow extends TeamMember {
   lastLoggedOn: string | null;
   openIssueCount: number;
   openTaskCount: number;
+  /**
+   * IANA 타임존 — 마감 초과 판정의 '오늘' 기준(team_overview의 `timezone(pr.timezone, now())`와
+   * 같은 규약). 표의 카운트와 팝업 필터가 같은 값을 써야 "1을 눌렀는데 목록이 빈다"가 안 생긴다.
+   */
+  timezone: string;
   /** team_overview 기준 현재 점수 — 산출 불가면 null */
   score: number | null;
   /** team_overview 기준 등급 */
   grade: EfficiencyGrade | null;
-  /** 마감 지난 미완료 태스크 수 */
+  /**
+   * **선택 팀 한정** · 마감 지난 미완료 태스크 수.
+   * team_overview.overdue_task_count(팀 무관)가 아니라 클라이언트 축1에서 센 값이다 —
+   * 미해결 이슈·미완료 태스크 열과 기준을 맞추기 위함(useTeamMembers 주석 참조).
+   */
   overdueTaskCount: number;
   /** 오늘 휴가 여부 */
   onLeaveToday: boolean;
@@ -412,12 +422,12 @@ export interface Holiday {
   source: HolidaySource;
 }
 
-// ── 타임시트 스냅샷 (member_summary jsonb 5키 + 휴가·공휴일 확장) ────────────
+// ── 집계 스냅샷 (member_summary jsonb 5키 + 휴가·공휴일 확장) ────────────────
 //
-// 확정본(timesheets.data)의 산출 정본은 create_timesheet → member_summary다.
-// preview도 같은 RPC를 호출하므로 두 경로의 값이 갈릴 여지가 없다.
-// leave_dates·holiday_dates는 확장 마이그레이션(0550)이 담을 6·7번째 키이며,
-// 그 전에는 preview가 클라이언트 조회로 채우고 확정본에서는 빈 배열로 읽힌다.
+// 산출 정본은 member_summary(definer) 하나다 — 타임시트 화면의 집계와 팀 집계가
+// 같은 함수를 부르므로 두 경로의 값이 갈릴 여지가 없다.
+// leaveDates·holidayDates는 투입 0인 날이 미기록인지 휴무인지 가르는 6·7번째 키로,
+// 화면이 휴가·공휴일 조회로 채운다.
 
 export interface SnapshotTotals {
   loggedSlots: number;
@@ -489,19 +499,6 @@ export interface TimesheetSnapshot {
   holidayDates: SnapshotHolidayDate[];
 }
 
-export interface Timesheet {
-  id: string;
-  targetUserId: string;
-  /** YYYY-MM-DD */
-  periodStart: string;
-  periodEnd: string;
-  data: TimesheetSnapshot;
-  /** 확정한 admin */
-  createdBy: string | null;
-  /** null이면 현행본, 값이 있으면 재확정으로 대체된 이력 */
-  supersededAt: string | null;
-  createdAt: string;
-}
 
 // ── 첨부 ────────────────────────────────────────────────────────────────────
 
@@ -546,6 +543,96 @@ export interface AppSettings {
   gradeCMin: number;
   /** 슬롯 1건에 허용하는 최대 항목 수 — upsert_work_log가 강제한다 */
   maxEntriesPerSlot: number;
+}
+
+// ── 알림 ────────────────────────────────────────────────────────────────────
+//
+// notifications — 이벤트 알림(태스크 배정·이슈·타임시트 확정 등) + 서버 영속 스누즈.
+// 정본: .omc/handoffs/notifications_contract.md §1(카탈로그)·§3(시그니처). 배경 설계: 루트 alarm.md.
+
+/** 알림 종류 18종 — 계약 §1 표 정본(트리거/RPC 발화 지점은 alarm.md §3 참조) */
+export type NotificationKind =
+  | "TASK_ASSIGNED"
+  | "TASK_UNASSIGNED"
+  | "TASK_DUE_CHANGED"
+  | "TASK_STATUS_CHANGED"
+  | "HANDOVER_RECEIVED"
+  | "ISSUE_REPORTED"
+  | "ISSUE_RESOLVED"
+  | "COMMENT_ADDED"
+  | "ATTACHMENT_ADDED"
+  | "TEAM_ASSIGNED"
+  | "TEAM_MEMBER_JOINED"
+  | "TEAM_REMOVED"
+  | "ROLE_CHANGED"
+  | "MEMBER_ONBOARDED"
+  | "ACCOUNT_REACTIVATED"
+  | "LEAVE_REGISTERED"
+  | "LEAVE_CANCELED";
+
+/** 알림 그룹 — 화면 필터 칩 축(전체/업무/이슈·댓글/팀·계정/휴가) */
+export type NotificationGroup = "task" | "issue_comment" | "team_account" | "leave";
+
+/** 알림 목록 조회 탭 — 판정식은 useNotifications 주석 참조 */
+export type NotificationTab = "all" | "unread" | "snoozed";
+
+/** 그룹 → kind 매핑(계약 §1 표 그대로) — 그룹 필터·meta 모듈이 공유하는 단일 정본 */
+export const NOTIFICATION_GROUP_KINDS: Record<NotificationGroup, NotificationKind[]> = {
+  task: [
+    "TASK_ASSIGNED",
+    "TASK_UNASSIGNED",
+    "TASK_DUE_CHANGED",
+    "TASK_STATUS_CHANGED",
+    "HANDOVER_RECEIVED",
+  ],
+  issue_comment: [
+    "ISSUE_REPORTED",
+    "ISSUE_RESOLVED",
+    "COMMENT_ADDED",
+    "ATTACHMENT_ADDED",
+  ],
+  team_account: [
+    "TEAM_ASSIGNED",
+    "TEAM_MEMBER_JOINED",
+    "TEAM_REMOVED",
+    "ROLE_CHANGED",
+    "MEMBER_ONBOARDED",
+    "ACCOUNT_REACTIVATED",
+  ],
+  leave: ["LEAVE_REGISTERED", "LEAVE_CANCELED"],
+};
+
+/** 스누즈 가능 kind 4종(계약 §1 표의 O — 행동 요구형만) */
+export const SNOOZABLE_KINDS: ReadonlySet<NotificationKind> = new Set<NotificationKind>([
+  "TASK_ASSIGNED",
+  "TASK_DUE_CHANGED",
+  "HANDOVER_RECEIVED",
+  "ISSUE_REPORTED",
+]);
+
+/**
+ * notifications 1행. DOM 전역 `Notification`과 이름이 충돌해 App 접두를 둔다.
+ * body는 memo·요약 원문을 담지 않는다(제약 — push 시점에 1줄 스냅샷만 저장).
+ */
+export interface AppNotification {
+  id: string;
+  kind: NotificationKind;
+  /** 행위자 — 크론형은 null. push 시점 표시명 스냅샷은 title/body에 이미 반영돼 있다 */
+  actorId: string | null;
+  /** 태스크 축 알림의 원본 참조(정리·재검증용) — 그 외 kind는 null */
+  taskId: string | null;
+  title: string;
+  body: string | null;
+  /** '/board?task={id}' 형식 — 기존 딥링크 규약 재사용 */
+  linkPath: string;
+  /** 코얼레싱 누적 건수("새 댓글 N건") — 기본 1 */
+  itemCount: number;
+  /** ISO — null이면 미읽음 */
+  readAt: string | null;
+  /** ISO — 알림 스누즈(서버 영속, 슬롯 기록 스누즈와 별개 축) */
+  snoozeUntil: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 /** 공통 에러 — {domain}.{snake_case} 코드 체계 */

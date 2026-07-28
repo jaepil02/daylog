@@ -2,29 +2,32 @@
 
 // TEAM-TIMESHEET 화면 본체 (docs/07_screen/12_team.md TEAM-TIMESHEET).
 //
-// 흐름: 대상자 선택 → **달력에서 기간 선택** → 집계 미리보기 확인 → 확인 단계 → 확정 → 이력 → export.
+// 흐름: 대상자 선택 → **달력에서 기간 선택** → 일자별·카테고리별·태스크별 집계 조회.
 //
-// **접근 자체는 proxy 가드가 ADMIN으로 좁힌다**. 화면 내 timesheet.admin_only 표시는 "가드를
-// 통과한 뒤 세션 역할이 강등된 경우"에만 발현하며(12_team.md 권한거부 행), 최종 강제는 RLS다 —
+// **조회 전용 화면이다.** 확정·재확정·확정 이력·인쇄를 두지 않는다 — 확정은 원본 기록을
+// 잠그지 못하면서 스냅샷과 원본이 갈리는 상태만 만들었고, 그 괴리를 감지할 수단도 없었다.
+// 값은 언제나 **지금 기록 기준 온디맨드 집계**이며, 화면이 보여주는 것과 DB가 가진 것이
+// 같다는 성질을 단일 경로로 보장한다.
+//
+// **접근 자체는 proxy 가드가 ADMIN으로 좁힌다**. 화면 내 역할 분기는 "가드를 통과한 뒤 세션
+// 역할이 강등된 경우"에만 발현하며(12_team.md 권한거부 행), 최종 강제는 RLS다 —
 // 여기 역할 분기는 UX 보조이지 신뢰 경계가 아니다.
 //
 // ── 집계 정의는 DB에 하나뿐이다 ─────────────────────────────────────────────
-// preview(useTimesheetPreview)와 확정(create_timesheet)이 **같은 member_summary(definer)**를
-// 부른다. 그래서 "화면에서 본 값과 확정된 값이 다른" 사고가 구조적으로 생기지 않는다.
-// 달력 셀 페인트도 같은 함수를 월 범위로 부른다(useTimesheetMonthSnapshot) — 달력과 표가
-// 다른 경로로 산출되면 같은 일자가 두 값으로 보인다.
+// 집계 표와 달력 셀이 **같은 member_summary(definer)** 를 부른다(useTimesheetPreview /
+// useTimesheetMonthSnapshot). 달력과 표가 다른 경로로 산출되면 같은 일자가 두 값으로 보인다.
 // 대상자 셀렉트를 팀 → 팀원 2단으로 두는 것은 목록을 좁히는 UX다. admin은 팀 소속 의무가
 // 없어 리딩 팀이 0개일 수 있으므로 전체 팀(useAdminTeams)으로 채운다.
 //
-// ── 기간 선택이 달력인 이유(12_team.md:142·176) ────────────────────────────
-// "기간 피커 두 칸으로는 그 기간에 휴가·공휴일이 몇 일 끼는지 보이지 않아 정산 근거를 판단할
-// 수 없다." 시작일·종료일 TextField 2개를 걷어내고 달력이 그 자리를 대신한다. 선택이 달력
-// 셀로만 만들어지므로 from ≤ to 불변식이 검증이 아니라 **구조**로 보장된다.
+// ── 기간 선택이 달력인 이유(12_team.md) ────────────────────────────────────
+// "기간 피커 두 칸으로는 그 기간에 휴가·공휴일이 몇 일 끼는지 보이지 않아 집계 근거를 판단할
+// 수 없다." 선택이 달력 셀로만 만들어지므로 from ≤ to 불변식이 검증이 아니라 **구조**로
+// 보장된다.
 //
-// ── 레이아웃(12_team.md:154 · §5-4) ───────────────────────────────────────
-// 페이지 헤더·대상자 컨트롤·선택 요약 스트립·확정 이력은 고정이고 달력과 집계 미리보기만
-// 자기 영역에서 스크롤한다. 달력은 월 그리드라 스크롤하지 않는다. 광폭에서는 달력과 집계
-// 미리보기를 2단으로 나란히 놓아 남는 폭을 정보 밀도로 쓴다(§5-5).
+// ── 레이아웃(§5-4) ─────────────────────────────────────────────────────────
+// 페이지 헤더·대상자 컨트롤·선택 요약 스트립은 고정이고 달력과 집계 표만 자기 영역에서
+// 스크롤한다. 달력은 월 그리드라 스크롤하지 않는다. 광폭에서는 달력과 집계를 2단으로
+// 나란히 놓아 남는 폭을 정보 밀도로 쓴다(§5-5).
 
 import { useMemo, useState } from "react";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -35,15 +38,12 @@ import { Icon } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
 import { Select } from "@/components/ui/Select";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { useToast } from "@/components/ui/Toast";
-import { useProfile, useTeamMembers } from "@/lib/data/queries";
+import { useTeamMembers } from "@/lib/data/queries";
 import { useAdminTeams } from "@/lib/data/admin";
 import {
-  useTimesheetHistory,
   useTimesheetMonthSnapshot,
   useTimesheetPreview,
 } from "@/lib/data/timesheets";
-import { createTimesheet } from "@/lib/data/mutations/timesheets";
 import {
   currentMonthRange,
   formatRangeLabel,
@@ -53,23 +53,19 @@ import {
 } from "@/components/team/period";
 import { useTeamRole, type LedTeam } from "@/components/team/useTeamRole";
 import { formatMinutes, fromDateStr } from "@/lib/time";
-import type { Timesheet, TimesheetSnapshot, UserRole } from "@/lib/types";
+import type { UserRole } from "@/lib/types";
 import { TimesheetCalendar } from "./TimesheetCalendar";
-import { TimesheetConfirmDialog } from "./TimesheetConfirmDialog";
 import { TimesheetGrid } from "./TimesheetGrid";
-import { TimesheetHistoryList } from "./TimesheetHistoryList";
 import {
   buildDayRows,
-  downloadCsv,
-  formatConfirmedAt,
-  snapshotToCsv,
-  timesheetFileName,
+  formatLeaveDays,
   totalLeaveDays,
   totalOccupiedMinutes,
   totalWorkedMinutes,
-  type TimesheetCsvMeta,
 } from "./timesheet-export";
 import "./TimesheetView.css";
+
+const PAGE_DESCRIPTION = "대상자를 고르고 달력에서 기간을 선택해 집계를 조회합니다.";
 
 export function TimesheetView() {
   const { isAdmin, loading } = useTeamRole();
@@ -94,10 +90,7 @@ export function TimesheetView() {
     // ADMIN인데 팀이 0개인 경우는 권한 문제가 아니라 편성 미완이므로 사유를 갈라 적는다.
     return (
       <div className="ts-page">
-        <PageHeader
-          title="타임시트"
-          description="대상자를 고르고 달력에서 기간을 선택해 집계를 확정합니다."
-        />
+        <PageHeader title="타임시트" description={PAGE_DESCRIPTION} />
         {isAdmin ? (
           <EmptyState
             icon="groups"
@@ -107,8 +100,8 @@ export function TimesheetView() {
         ) : (
           <EmptyState
             icon="lock"
-            title="타임시트 관리 권한이 없습니다"
-            description="타임시트 생성·열람은 관리자 전용입니다. 역할이 변경되었다면 다시 로그인해 주세요. (timesheet.admin_only)"
+            title="타임시트 열람 권한이 없습니다"
+            description="타임시트 열람은 관리자 전용입니다. 역할이 변경되었다면 다시 로그인해 주세요."
           />
         )}
       </div>
@@ -147,16 +140,14 @@ function sameRange(a: DateRange, b: DateRange): boolean {
 }
 
 /**
- * 팀이 정해진 뒤의 본체 — 팀 전환 시 key로 리마운트해 대상자·이력 선택 상태를 초기화한다.
- * 팀을 바꿨는데 이전 팀원이 선택된 채 남으면 남의 팀 타임시트를 확정할 수 있다.
+ * 팀이 정해진 뒤의 본체 — 팀 전환 시 key로 리마운트해 대상자 선택 상태를 초기화한다.
+ * 팀을 바꿨는데 이전 팀원이 선택된 채 남으면 남의 팀 집계를 보고 있게 된다.
  */
 function TimesheetPanel({
   ledTeams,
   activeTeam,
   onTeamChange,
 }: TimesheetPanelProps) {
-  const toast = useToast();
-  const profile = useProfile();
   const members = useTeamMembers(activeTeam.id);
 
   const [targetId, setTargetId] = useState<string | null>(null);
@@ -164,11 +155,6 @@ function TimesheetPanel({
   // 만들어지고, 월을 옮기면 선택을 그 달 전체로 되돌린다(2026-07-27 확정 설계).
   const [month, setMonth] = useState<string>(() => currentMonthRange().from);
   const [range, setRange] = useState<DateRange>(() => currentMonthRange());
-  // 확정본이 있어도 "지금 기록으로 다시 계산하면 얼마인지"를 볼 수 있어야 재확정 여부를 판단한다.
-  const [showPreview, setShowPreview] = useState(false);
-  const [viewId, setViewId] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const target =
     members?.find((m) => m.userId === targetId) ?? members?.[0] ?? null;
@@ -178,87 +164,54 @@ function TimesheetPanel({
     [month],
   );
 
-  const history = useTimesheetHistory(target?.userId, range.from, range.to);
-  const current = history?.find((t) => t.supersededAt === null) ?? null;
-  // 이력에서 고른 세대가 있으면 그것을, 없으면 현행본을 본다.
-  const viewing: Timesheet | null =
-    history?.find((t) => t.id === viewId) ?? current;
+  // 선택 기간 집계 — 조회 전용 화면이라 언제나 지금 기록 기준이다.
+  const snapshot = useTimesheetPreview(target?.userId, range.from, range.to);
 
-  // 확정본이 없거나 사용자가 재계산을 요청했을 때만 온디맨드 집계를 돌린다 —
-  // 확정본을 보고 있는 동안 매번 원본을 다시 읽으면 스냅샷의 의미가 흐려진다.
-  // 확인 단계는 "지금 확정하면 무엇이 저장되는지"를 보여야 하므로 예외로 켠다.
-  const previewNeeded = !viewing || showPreview || confirmOpen;
-  const preview = useTimesheetPreview(
-    previewNeeded ? target?.userId : null,
-    range.from,
-    range.to,
-  );
-
-  // 달력 셀 페인트 — 표시 월 범위 1회 집계(12_team.md:167 "일자별 개별 조회를 하지 않는다").
-  // 선택이 그 달 전체(기본값)면 preview와 캐시 키가 같아 조회도 1건으로 합쳐진다.
+  // 달력 셀 페인트 — 표시 월 범위 1회 집계(12_team.md "일자별 개별 조회를 하지 않는다").
+  // 선택이 그 달 전체(기본값)면 위 조회와 캐시 키가 같아 조회도 1건으로 합쳐진다.
   const monthSnapshot = useTimesheetMonthSnapshot(
     target?.userId,
     monthRange.from,
     monthRange.to,
   );
 
-  /** 확정자 표시명 — 팀원 목록 + 본인 프로필로 uuid를 사람 이름으로 바꾼다 */
-  const nameById = useMemo(() => {
-    const map = new Map<string, string>();
-    (members ?? []).forEach((m) => map.set(m.userId, m.displayName));
-    if (profile) map.set(profile.id, profile.displayName);
-    return map;
-  }, [members, profile]);
+  const noTarget = members !== null && members.length === 0;
+  const isEmptyPeriod =
+    snapshot !== null &&
+    snapshot.totals.occupiedMinutes === 0 &&
+    snapshot.leaveDates.length === 0 &&
+    snapshot.holidayDates.length === 0;
 
-  // 화면에 실제로 그려지는 스냅샷 — CSV·인쇄가 이 값을 그대로 쓴다(export는 스냅샷 기준).
-  const shownSnapshot: TimesheetSnapshot | null = showPreview
-    ? preview
-    : (viewing?.data ?? preview);
-  const shownIsPreview = showPreview || !viewing;
-
-  const meta: TimesheetCsvMeta | null =
-    target && shownSnapshot
-      ? {
-          targetName: target.displayName,
-          periodStart: range.from,
-          periodEnd: range.to,
-          confirmedAt: shownIsPreview
-            ? null
-            : formatConfirmedAt(viewing!.createdAt),
-          // 확정자는 timesheets.created_by다(구 generated_by 컬럼은 폐기됐다).
-          // 확정 ADMIN이 다른 팀이면 profiles_select 범위 밖이라 이름이 없다 — 역할 표기로 갈음한다.
-          createdByName: shownIsPreview
-            ? null
-            : ((viewing!.createdBy ? nameById.get(viewing!.createdBy) : null) ??
-              "관리자"),
-          superseded: !shownIsPreview && viewing!.supersededAt !== null,
-        }
-      : null;
-
-  const statusLabel = shownIsPreview
-    ? "미확정(온디맨드 집계)"
-    : viewing!.supersededAt !== null
-      ? "대체됨(재확정으로 무효화된 이력)"
-      : "현행 확정본";
-
-  // ── 선택 요약 스트립(12_team.md:152) ──────────────────────────────────────
-  // 선택 일수·근무일수·휴가일수·총 점유·총 투입·평균 동시 진행 밀도. 점유(정산 근거)와
-  // 투입(진행 내역)을 **별도 라벨로 병기**한다 — 하나로 합치면 두 축이 뒤섞인다(D-17).
+  // ── 선택 요약 스트립 ──────────────────────────────────────────────────────
+  // 선택 일수·근무일수·휴가일수·총 점유·총 투입·평균 동시 진행 밀도. 점유(소비한 시간)와
+  // 투입(업무별 소요)을 **별도 라벨로 병기**한다 — 하나로 합치면 두 축이 뒤섞인다(D-17).
   const workedDays = useMemo(() => {
-    if (!shownSnapshot) return null;
-    return buildDayRows(shownSnapshot, range.from, range.to).filter(
+    if (!snapshot) return null;
+    return buildDayRows(snapshot, range.from, range.to).filter(
       (r) => r.occupiedMinutes > 0,
     ).length;
-  }, [shownSnapshot, range.from, range.to]);
+  }, [snapshot, range.from, range.to]);
+
+  /**
+   * 휴가 내역 — 종일·반차 **건수**다. 보조 줄에 "반차 0.5일" 같은 가중치 설명을 두면 값처럼
+   * 읽혀서, 휴가가 0건인데도 "반차가 0.5일 있다"로 오독된다. 설명 대신 실제 구성을 싣는다.
+   */
+  const leaveBreakdown = useMemo(() => {
+    if (!snapshot) return null;
+    let full = 0;
+    let half = 0;
+    for (const l of snapshot.leaveDates) {
+      if (l.leaveType === "FULL") full += 1;
+      else half += 1;
+    }
+    return { full, half };
+  }, [snapshot]);
 
   const selectedDays = dayCountOf(range);
   const isWholeMonth = sameRange(range, monthRange);
 
-  /** 달력에서 만든 선택 — 새 기간은 새 이력 축이라 열람 중이던 세대를 놓는다 */
   function applySelection(next: DateRange) {
     setRange(next);
-    setViewId(null);
-    setShowPreview(false);
   }
 
   function goMonth(offset: number) {
@@ -275,95 +228,14 @@ function TimesheetPanel({
     applySelection(next);
   }
 
-  async function handleConfirm() {
-    if (!target) return;
-    setSaving(true);
-    try {
-      const created = await createTimesheet({
-        targetUserId: target.userId,
-        periodStart: range.from,
-        periodEnd: range.to,
-      });
-      // 새 확정본으로 시선을 옮긴다 — 방금 확정한 것이 아니라 과거 세대를 계속 보고 있으면
-      // "확정했는데 화면이 그대로"로 읽힌다.
-      setViewId(created.id);
-      setShowPreview(false);
-      setConfirmOpen(false);
-      toast.success(
-        current
-          ? "타임시트를 재확정했습니다. 이전 확정본은 이력으로 보존됩니다."
-          : "타임시트를 확정했습니다.",
-      );
-    } catch (e) {
-      toast.apiError(e, "타임시트를 확정하지 못했습니다.");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  function handleCsv() {
-    if (!meta || !shownSnapshot) return;
-    downloadCsv(timesheetFileName(meta), snapshotToCsv(meta, shownSnapshot));
-  }
-
-  const noTarget = members !== null && members.length === 0;
-  const isEmptyPeriod =
-    shownSnapshot !== null &&
-    shownSnapshot.totals.occupiedMinutes === 0 &&
-    shownSnapshot.leaveDates.length === 0 &&
-    shownSnapshot.holidayDates.length === 0;
-
-  const confirmButton = (
-    <Button
-      icon={current ? "restart_alt" : "check_circle"}
-      disabled={!target || saving}
-      onClick={() => setConfirmOpen(true)}
-    >
-      {current ? "재확정" : "타임시트 생성"}
-    </Button>
-  );
-
   return (
-    /* 수납형 루트(§5-4) — 헤더·툴바·요약 스트립·확정 이력은 고정, 달력과 집계 미리보기만
-       자기 영역에서 스크롤한다 */
+    /* 수납형 루트(§5-4) — 헤더·툴바·요약 스트립은 고정, 달력과 집계 표만 자기 영역에서
+       스크롤한다 */
     <div className="ts-page">
       <div className="ts-page__top">
-        <PageHeader
-          title="타임시트"
-          description="대상자를 고르고 달력에서 기간을 선택해 집계를 확정합니다."
-          actions={
-            <div className="ts-page__actions ts-no-print">
-              {viewing && (
-                <Button
-                  variant="text"
-                  icon={showPreview ? "history" : "refresh"}
-                  onClick={() => setShowPreview((v) => !v)}
-                >
-                  {showPreview ? "확정본 보기" : "최신 기록으로 재계산"}
-                </Button>
-              )}
-              <Button
-                variant="outlined"
-                icon="download"
-                disabled={!shownSnapshot}
-                onClick={handleCsv}
-              >
-                CSV
-              </Button>
-              <Button
-                variant="outlined"
-                icon="print"
-                disabled={!shownSnapshot}
-                onClick={() => window.print()}
-              >
-                인쇄
-              </Button>
-              <span className="ts-page__confirm-desktop">{confirmButton}</span>
-            </div>
-          }
-        />
+        <PageHeader title="타임시트" description={PAGE_DESCRIPTION} />
 
-        <Card variant="outlined" padded={false} className="ts-toolbar ts-no-print">
+        <Card variant="outlined" padded={false} className="ts-toolbar">
           {ledTeams.length > 1 && (
             <Select
               label="팀"
@@ -384,11 +256,7 @@ function TimesheetPanel({
             className="ts-toolbar__field"
             value={target?.userId ?? ""}
             disabled={!members || members.length === 0}
-            onChange={(e) => {
-              setTargetId(e.target.value);
-              setViewId(null);
-              setShowPreview(false);
-            }}
+            onChange={(e) => setTargetId(e.target.value)}
           >
             {members === null ? (
               <option value="">불러오는 중…</option>
@@ -446,8 +314,8 @@ function TimesheetPanel({
           </div>
         </Card>
 
-        {/* 선택 요약 스트립 — 고정 영역이다(12_team.md:154) */}
-        <div className="ts-strip ts-no-print">
+        {/* 선택 요약 스트립 — 고정 영역이다 */}
+        <div className="ts-strip">
           <StripCell
             label="선택 일수"
             value={`${selectedDays}일`}
@@ -461,48 +329,48 @@ function TimesheetPanel({
           <StripCell
             label="휴가일수"
             value={
-              shownSnapshot === null
-                ? "—"
-                : formatDays(totalLeaveDays(shownSnapshot))
+              snapshot === null ? "—" : formatLeaveDays(totalLeaveDays(snapshot))
             }
             sub={
-              shownSnapshot === null
-                ? "반차 0.5일"
-                : `반차 0.5일 · 공휴일 ${shownSnapshot.holidayDates.length}일`
+              leaveBreakdown === null
+                ? "종일 1 · 반차 0.5 가중"
+                : leaveBreakdown.full === 0 && leaveBreakdown.half === 0
+                  ? `휴가 없음 · 공휴일 ${snapshot!.holidayDates.length}일`
+                  : `종일 ${leaveBreakdown.full}건 · 반차 ${leaveBreakdown.half}건 · 공휴일 ${snapshot!.holidayDates.length}일`
             }
           />
           <StripCell
             label="총 점유 시간"
             value={
-              shownSnapshot === null
+              snapshot === null
                 ? "—"
-                : formatMinutes(totalOccupiedMinutes(shownSnapshot))
+                : formatMinutes(totalOccupiedMinutes(snapshot))
             }
             sub={
-              shownSnapshot === null
-                ? "정산 근거"
-                : `기록 ${shownSnapshot.totals.loggedSlots}/${shownSnapshot.totals.totalSlots} 슬롯`
+              snapshot === null
+                ? "자리를 지킨 시간"
+                : `기록 ${snapshot.totals.loggedSlots}/${snapshot.totals.totalSlots} 슬롯`
             }
           />
           <StripCell
             label="총 투입 시간"
             value={
-              shownSnapshot === null
+              snapshot === null
                 ? "—"
-                : formatMinutes(totalWorkedMinutes(shownSnapshot))
+                : formatMinutes(totalWorkedMinutes(snapshot))
             }
             sub="항목 기준 · 동시 진행 포함"
           />
           <StripCell
             label="평균 동시 진행 밀도"
             value={
-              shownSnapshot === null || shownSnapshot.totals.concurrency === null
+              snapshot === null || snapshot.totals.concurrency === null
                 ? "—"
-                : `${shownSnapshot.totals.concurrency.toFixed(2)}배`
+                : `${snapshot.totals.concurrency.toFixed(2)}배`
             }
             sub={
-              shownSnapshot?.totals.score != null
-                ? `효율 ${shownSnapshot.totals.score}점${shownSnapshot.totals.grade ? ` · ${shownSnapshot.totals.grade}등급` : ""}`
+              snapshot?.totals.score != null
+                ? `효율 ${snapshot.totals.score}점${snapshot.totals.grade ? ` · ${snapshot.totals.grade}등급` : ""}`
                 : "항목 수 ÷ 기록 슬롯"
             }
           />
@@ -510,14 +378,14 @@ function TimesheetPanel({
       </div>
 
       <div className="ts-body">
-        <Card variant="outlined" padded={false} className="ts-body__cal ts-no-print">
+        <Card variant="outlined" padded={false} className="ts-body__cal">
           <div className="ts-body__head">
             <h2 className="text-title-md">
               {target ? target.displayName : "대상자 미선택"} ·{" "}
               {formatRangeLabel(range)}
             </h2>
             <p className="ts-panel__status">
-              {noTarget ? "대상자를 선택하세요" : statusLabel}
+              {noTarget ? "대상자를 선택하세요" : "지금 기록 기준 집계"}
             </p>
           </div>
 
@@ -537,28 +405,15 @@ function TimesheetPanel({
               snapshot={monthSnapshot}
               selection={range}
               onSelectionChange={applySelection}
-              // 확정본을 보는 중이면 그 기간 셀은 **확정 시점 값**을 그리고 시각적으로 가른다 —
-              // 지금 다시 계산한 값이 확정본 자리에 보이면 스냅샷의 의미가 사라진다.
-              confirmed={
-                !shownIsPreview && viewing
-                  ? {
-                      from: viewing.periodStart,
-                      to: viewing.periodEnd,
-                      snapshot: viewing.data,
-                    }
-                  : null
-              }
             />
           )}
         </Card>
 
         <Card variant="outlined" padded={false} className="ts-body__agg">
-          <h2 className="ts-body__agg-title ts-no-print">
+          <h2 className="ts-body__agg-title">
             <Icon name="table_view" size={18} />
-            집계 미리보기
-            <span className="ts-body__agg-sub">
-              {shownIsPreview ? "선택 기간 재계산 값" : "확정 스냅샷 값"}
-            </span>
+            집계
+            <span className="ts-body__agg-sub">선택 기간 · 지금 기록 기준</span>
           </h2>
 
           {noTarget ? (
@@ -567,67 +422,25 @@ function TimesheetPanel({
               title="대상자가 없습니다"
               description="이 팀에 배정된 팀원이 없습니다. 팀 관리 화면에서 팀원을 배정해 주세요."
             />
-          ) : shownSnapshot === null ? (
+          ) : snapshot === null ? (
             <GridSkeleton />
           ) : (
             <>
               {/* 빈 기간이어도 표를 감추지 않는다 — 0으로 표시하고 사유를 함께 적는다.
-                  휴가·공휴일은 그대로 보여 결근과 구분한다(12_team.md:161) */}
+                  휴가·공휴일은 그대로 보여 결근과 구분한다(12_team.md) */}
               {isEmptyPeriod && (
-                <p className="ts-body__notice ts-no-print">
+                <p className="ts-body__notice">
                   <Icon name="event_note" size={16} />
-                  선택한 기간에 업무 기록·휴가·공휴일이 모두 없습니다. 이대로 확정하면 빈
-                  스냅샷이 저장됩니다.
+                  선택한 기간에 업무 기록·휴가·공휴일이 모두 없습니다.
                 </p>
               )}
-              <TimesheetGrid
-                snapshot={shownSnapshot}
-                from={range.from}
-                to={range.to}
-                targetName={target!.displayName}
-                statusLabel={statusLabel}
-                confirmedAt={meta?.confirmedAt ?? null}
-                createdByName={meta?.createdByName ?? null}
-                variant="aggregates"
-              />
+              <TimesheetGrid snapshot={snapshot} />
             </>
           )}
         </Card>
       </div>
-
-      <TimesheetHistoryList
-        history={history}
-        selectedId={viewing?.id ?? null}
-        nameById={nameById}
-        onSelect={(id) => {
-          setViewId(id);
-          setShowPreview(false);
-        }}
-      />
-
-      {/* 768px 미만 하단 고정 액션 바(12_team.md:154) — 확정 버튼이 스크롤 밖으로 밀리지 않게 한다 */}
-      <div className="ts-actionbar ts-no-print">{confirmButton}</div>
-
-      <TimesheetConfirmDialog
-        open={confirmOpen}
-        onClose={() => setConfirmOpen(false)}
-        onConfirm={handleConfirm}
-        saving={saving}
-        targetName={target?.displayName ?? ""}
-        range={range}
-        snapshot={preview}
-        supersedes={current}
-        supersedesByName={
-          current?.createdBy ? (nameById.get(current.createdBy) ?? null) : null
-        }
-        dayCount={selectedDays}
-      />
     </div>
   );
-}
-
-function formatDays(days: number): string {
-  return `${Number.isInteger(days) ? days : days.toFixed(1)}일`;
 }
 
 interface StripCellProps {
@@ -650,10 +463,7 @@ function StripCell({ label, value, sub }: StripCellProps) {
 function TimesheetSkeleton() {
   return (
     <div className="ts-page">
-      <PageHeader
-        title="타임시트"
-        description="대상자를 고르고 달력에서 기간을 선택해 집계를 확정합니다."
-      />
+      <PageHeader title="타임시트" description={PAGE_DESCRIPTION} />
       <Skeleton className="h-24 w-full rounded-xl" />
       <GridSkeleton />
     </div>

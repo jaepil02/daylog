@@ -18,14 +18,37 @@ import "./Toast.css";
 
 type ToastVariant = "info" | "success" | "error";
 
+/**
+ * 토스트 안의 단일 액션(선택). 알림 도착 토스트의 "보기"처럼 **토스트를 닫는 것 말고
+ * 할 일이 하나 더 있을 때만** 쓴다 — 누르면 실행 후 토스트가 닫힌다.
+ */
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
+interface ToastOptions {
+  action?: ToastAction;
+}
+
 interface ToastEntry {
   id: number;
   message: string;
   variant: ToastVariant;
+  action?: ToastAction;
 }
 
+/** 기본 표시 시간. 액션이 있으면 누를 시간이 필요해 조금 길게 잡는다 */
+const AUTO_DISMISS_MS = 4000;
+const AUTO_DISMISS_WITH_ACTION_MS = 6000;
+
 interface ToastApi {
-  show: (message: string, variant?: ToastVariant) => void;
+  /** options는 뒤에 붙은 선택 인자다 — 기존 호출부(show(msg) · show(msg, "error"))는 그대로 동작한다 */
+  show: (
+    message: string,
+    variant?: ToastVariant,
+    options?: ToastOptions,
+  ) => void;
   success: (message: string) => void;
   error: (message: string) => void;
   /** ApiError면 메시지·코드를, 그 외는 기본 문구를 토스트로 표시 */
@@ -49,11 +72,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const show = useCallback(
-    (message: string, variant: ToastVariant = "info") => {
+    (message: string, variant: ToastVariant = "info", options?: ToastOptions) => {
       seq.current += 1;
       const id = seq.current;
-      setToasts((prev) => [...prev.slice(-2), { id, message, variant }]);
-      window.setTimeout(() => dismiss(id), 4000);
+      const action = options?.action;
+      setToasts((prev) => [...prev.slice(-2), { id, message, variant, action }]);
+      window.setTimeout(
+        () => dismiss(id),
+        action ? AUTO_DISMISS_WITH_ACTION_MS : AUTO_DISMISS_MS,
+      );
     },
     [dismiss],
   );
@@ -82,6 +109,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div key={t.id} className={`m3-toast m3-toast--${t.variant}`}>
             <Icon name={VARIANT_ICON[t.variant]} size={20} className="m3-toast__icon" />
             <span className="m3-toast__message">{t.message}</span>
+            {t.action && (
+              <button
+                type="button"
+                className="m3-toast__action"
+                onClick={() => {
+                  dismiss(t.id);
+                  t.action?.onClick();
+                }}
+              >
+                {t.action.label}
+              </button>
+            )}
             <button
               type="button"
               aria-label="닫기"

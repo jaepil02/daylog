@@ -9,13 +9,14 @@
 //  - 효율 본인 경로는 calc_efficiency(p_from, p_to) 2인자 래퍼이고, 팀원 대상 조회는
 //    member_summary(p_user_id, …) jsonb 경로다. 대상 지정 인자를 가진 효율 함수는 없다.
 
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { formatInTimeZone } from "date-fns-tz";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { addDays, inRange, todayStr } from "@/lib/time";
 import type {
   AiSummary,
+  AppNotification,
   Category,
   CategoryMinutes,
   EfficiencyGrade,
@@ -23,7 +24,9 @@ import type {
   Leave,
   MailLog,
   MailSettings,
+  NotificationGroup,
   NotificationSettings,
+  NotificationTab,
   Profile,
   Task,
   TaskIssue,
@@ -36,13 +39,14 @@ import type {
   UserRole,
   WorkLog,
 } from "@/lib/types";
-import { LEAVE_TYPE_WEIGHT } from "@/lib/types";
+import { LEAVE_TYPE_WEIGHT, NOTIFICATION_GROUP_KINDS } from "@/lib/types";
 import {
   dbToAiSummary,
   dbToCategory,
   dbToLeave,
   dbToMailLog,
   dbToMailSettings,
+  dbToNotification,
   dbToNotificationSettings,
   dbToProfile,
   dbToTask,
@@ -56,6 +60,7 @@ import {
   rpcToEfficiencySummary,
   rpcToTaskMinutes,
   snapshotToEfficiencySummary,
+  todayInTz,
   utcToLocalSlot,
 } from "./mappers";
 import type { WorkLogRow } from "./mappers";
@@ -513,17 +518,131 @@ export function useMailQuota(): { used: number; limit: number } | null {
   return query.data ?? null;
 }
 
+// ── 알림 ─────────────────────────────────────────────────────────────────
+//
+// 정본: .omc/handoffs/notifications_contract.md §3. tab·group·페이지는 서버측에서 좁힌다
+// (클라 필터가 아니다 — 배지 카운트와 목록이 다른 판정을 쓰면 "1을 눌렀는데 목록이 빈다" 류
+// 사고가 난다는 게 이 코드베이스의 반복된 교훈이다: useTeamMembers 축1 주석 참조).
+
+export interface NotificationPage {
+  rows: AppNotification[];
+  total: number;
+}
+
+/** offset/limit 경계 — PostgREST `.range(from, to)`는 양끝 포함이라 -1 (team-metrics.ts rangeBounds와 동일 관례) */
+function notificationRangeBounds(page: number, perPage: number): [number, number] {
+  const from = page * perPage;
+  return [from, from + perPage - 1];
+}
+
+/** PGRST103(요청 offset이 총건수를 초과) — team-metrics.ts isRangeNotSatisfiable과 동일 판정 */
+function isRangeNotSatisfiable(error: { code?: string } | null): boolean {
+  return error?.code === "PGRST103";
+}
+
+/**
+ * 알림 목록 — 서버측 필터·range(F-NTF `/notifications` 화면). null=로딩.
+ *
+ * tab 판정식(계약 §3 그대로):
+ *   unread  = read_at IS NULL AND (snooze_until IS NULL OR snooze_until <= now())
+ *   snoozed = read_at IS NULL AND snooze_until > now()
+ *   all     = 전체(탭 필터 없음)
+ * group이 있으면 kind in NOTIFICATION_GROUP_KINDS[group]로 좁힌다. 정렬 created_at desc(+id 동률 tie-break).
+ *
+ * **PGRST103 방어**: 목록이 줄어 현재 page가 범위를 벗어나면 PostgREST가 200 빈 배열이 아니라
+ * 416을 준다(team-metrics.ts에서 실측). 그 경우 총건수만 재조회해 소비처가 다음 렌더에서
+ * 스스로 마지막 쪽으로 접히게 한다 — 정상 경로는 여전히 왕복 1회다.
+ */
+export function useNotifications(
+  tab: NotificationTab,
+  group: NotificationGroup | null,
+  page: number,
+  perPage: number,
+): NotificationPage | null {
+  const profile = useProfile();
+  const uid = profile?.id ?? null;
+  const query = useQuery({
+    queryKey: qk.notifications(tab, group, page, perPage),
+    enabled: Boolean(uid),
+    // 쪽을 넘길 때 목록이 비워지며 깜빡이지 않게 이전 쪽을 유지한다.
+    placeholderData: keepPreviousData,
+    queryFn: async (): Promise<NotificationPage> => {
+      const [from, to] = notificationRangeBounds(page, perPage);
+      const nowIso = new Date().toISOString();
+      // 쪽 질의와 총건수 재조회(PGRST103 복구)가 같은 필터를 쓰도록 한 곳에서 만든다.
+      const build = (head: boolean) => {
+        let q = sb()
+          .from("notifications")
+          .select("*", { count: "exact", head })
+          .eq("user_id", uid!);
+        if (tab === "unread") {
+          q = q
+            .is("read_at", null)
+            .or(`snooze_until.is.null,snooze_until.lte.${nowIso}`);
+        } else if (tab === "snoozed") {
+          q = q.is("read_at", null).gt("snooze_until", nowIso);
+        }
+        if (group) q = q.in("kind", NOTIFICATION_GROUP_KINDS[group]);
+        return q;
+      };
+      const { data, error, count } = await build(false)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, to);
+      if (error) {
+        if (!isRangeNotSatisfiable(error)) throw error;
+        const { count: total, error: countError } = await build(true);
+        if (countError) throw countError;
+        return { rows: [], total: total ?? 0 };
+      }
+      return { rows: (data ?? []).map(dbToNotification), total: count ?? 0 };
+    },
+  });
+  return query.data ?? null;
+}
+
+/**
+ * 벨·네비 배지 미읽음 수 — head:true count exact. null=로딩.
+ * 판정식은 useNotifications(tab="unread")와 동일 축이다(배지·목록 불일치 방지).
+ */
+export function useUnreadNotificationCount(): number | null {
+  const profile = useProfile();
+  const uid = profile?.id ?? null;
+  const query = useQuery({
+    queryKey: qk.notificationUnreadCount,
+    enabled: Boolean(uid),
+    queryFn: async () => {
+      const nowIso = new Date().toISOString();
+      const { count, error } = await sb()
+        .from("notifications")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", uid!)
+        .is("read_at", null)
+        .or(`snooze_until.is.null,snooze_until.lte.${nowIso}`);
+      if (error) throw error;
+      return count ?? 0;
+    },
+  });
+  return query.data ?? null;
+}
+
 // ── 팀·권한 ────────────────────────────────────────────────────────────────
 //
 // 파생 열 집계는 **PostgREST GROUP BY 집계**로 얻는다(`?select=user_id,logged_at.max()` 형태 —
 // pgrst.db_aggregates_enabled 활성 전제). 집계가 꺼져 있으면 PGRST123으로 즉시 실패하므로
 // 조용한 오작동은 없다. 팀원마다 호출하는 N+1은 어느 경로로도 만들지 않는다.
+// 예외는 미완료 태스크 축이다 — 미완료 수와 마감 초과 수를 **한 번의 왕복에서 함께** 내야 하고
+// 마감 초과 판정 기준일이 팀원마다(프로필 timezone) 다르므로 집계 대신 (user_id, due_date)
+// 행을 읽어 클라이언트에서 센다. 행 수는 "이 팀의 미완료 태스크" 규모라 집계와 차이가 미미하다.
 //
 // team_members ↔ profiles 사이에는 FK가 없다(user_id → auth.users). PostgREST 임베드가
 // 성립하지 않으므로 profiles는 별도 조회로 붙이되 같은 병렬 파동에 실어 지연을 늘리지 않는다.
 
 /** 멤버 테이블 기간 의존 열(휴가 일수)의 기본 기간 — 오늘 포함 최근 30일 */
 export const TEAM_PERIOD_DAYS = 30;
+
+/** 프로필을 못 읽었을 때의 시간대 폴백 — 일자 환산(최근 기록일·마감 초과)이 같은 값을 쓴다 */
+const FALLBACK_TIMEZONE = "Asia/Seoul";
 
 /** 기간 선택 컨트롤은 드릴다운 소유다 — 멤버 테이블은 기본 기간을 쓴다 */
 export function defaultTeamPeriod(): { from: string; to: string } {
@@ -621,7 +740,14 @@ type TeamOverviewRpcRow = Omit<
   avatar_url: string | null;
 };
 
-/** team_overview RPC 1행 — 기간 인자 없는 **현재 스냅샷**이다(당월 1일~오늘 기준) */
+/**
+ * team_overview RPC 1행.
+ *
+ * **두 축이 섞여 있다**(0620): 효율 축(loggedSlots·totalSlots·logRate·score·grade)은 호출 시
+ * 넘긴 기간을 따르고, 상태 축(openTaskCount·overdueTaskCount·openIssueCount·onLeaveToday)은
+ * 기간과 무관하게 **항상 현재 기준**이다 — 상태를 기간에 묶으면 "지난달 기준 오늘 휴가" 같은
+ * 값이 나온다.
+ */
 export interface TeamOverviewRow {
   userId: string;
   displayName: string;
@@ -632,27 +758,41 @@ export interface TeamOverviewRow {
   score: number | null;
   grade: EfficiencyGrade | null;
   openTaskCount: number;
+  /**
+   * **팀 무관 총합**이다 — RPC에 팀 필터가 없다(`t.user_id = m.uid and t.status <> 'DONE'
+   * and t.due_date < today`). 그래서 팀 관리 표는 이 값을 쓰지 않고 축1(선택 팀 한정)에서
+   * 다시 센다(useTeamMembers 주석). RPC 반환의 충실한 매핑으로만 남겨 둔다.
+   */
   overdueTaskCount: number;
   openIssueCount: number;
   onLeaveToday: boolean;
 }
 
 /**
- * 팀 구성원 현재 스냅샷(team_overview).
+ * 팀 구성원 개요(team_overview).
  *
- * **기간 인자가 없다** — 함수가 대상자 시간대 기준 당월 1일~오늘로 집계 창을 고정한다(0420).
- * 그래서 기간 피커와 연동하지 않으며, 기간별 효율은 드릴다운(member_summary)이 담당한다.
- * VOLATILE 함수이고 호출마다 구성원 수만큼 감사 행을 남기므로 키를 팀 단위로 고정해 호출을 합친다.
+ * **기간은 선택이다**(0620) — from·to를 주면 효율 축이 그 기간으로 집계되고, 생략하면 함수가
+ * 대상자 시간대 기준 당월 1일~오늘을 쓴다. 효율 화면은 기간 피커 값을 넘기고, 팀 관리 표는
+ * 기간 피커가 없는 것이 설계 전제라 생략한다. 둘 중 하나만 주면 RPC가 거부한다.
+ *
+ * VOLATILE 함수이고 호출마다 구성원 수만큼 감사 행을 남기므로 **기간까지 캐시 키에 넣어**
+ * 같은 (팀, 기간) 조회가 한 번으로 합쳐지게 한다.
  */
 export function useTeamOverview(
   teamId: string | null | undefined,
+  from?: string,
+  to?: string,
 ): TeamOverviewRow[] | null {
+  // 한쪽만 있는 상태는 RPC가 거부하므로 조회 자체를 만들지 않는다(입력 중 깜빡임 방지).
+  const hasPeriod = Boolean(from) && Boolean(to);
+  const periodValid = !hasPeriod || from! <= to!;
   const query = useQuery({
-    queryKey: qk.teamOverview(teamId ?? ""),
-    enabled: Boolean(teamId),
+    queryKey: qk.teamOverview(teamId ?? "", hasPeriod ? from : undefined, hasPeriod ? to : undefined),
+    enabled: Boolean(teamId) && periodValid,
     queryFn: async (): Promise<TeamOverviewRow[]> => {
       const { data, error } = await sb().rpc("team_overview", {
         p_team_id: teamId!,
+        ...(hasPeriod ? { p_from: from!, p_to: to! } : {}),
       });
       if (error) throw error;
       return ((data ?? []) as TeamOverviewRpcRow[]).map((r) => ({
@@ -684,19 +824,30 @@ interface TeamMemberBase {
   lastLoggedOn: string | null;
   openIssueCount: number;
   openTaskCount: number;
+  /** 선택 팀 한정 · 대상자 시간대 기준 오늘보다 마감이 이른 미완료 태스크 수 */
+  overdueTaskCount: number;
+  /** 프로필 IANA 타임존(없으면 "Asia/Seoul") — 마감 초과 기준일의 근거 */
+  timezone: string;
 }
 
 /**
  * 팀원 목록 + 관리 테이블(F-TEAM-02·09).
  *
  * **캐시 축을 셋으로 나눈다.**
- *   · 기간 무관(프로필·역할·최근 기록일·이슈·미완료 태스크) → qk.teamMembers(teamId) · GROUP BY 4종
- *   · 현재 스냅샷(점수·등급·연체·오늘 휴가)                  → qk.teamOverview(teamId) · RPC 1회
- *   · 기간 의존(기간 내 휴가 일수)                            → qk.teamLeaveDays(from, to, ids)
+ *   · 기간 무관(프로필·역할·최근 기록일·이슈·미완료 태스크·마감 초과)
+ *       → qk.teamMembers(teamId) · 조회 4종 1파동(프로필 행 · 최근 기록일 집계 · 이슈 집계 · 태스크 행)
+ *   · 현재 스냅샷(점수·등급·오늘 휴가)  → qk.teamOverview(teamId) · RPC 1회
+ *   · 기간 의존(기간 내 휴가 일수)      → qk.teamLeaveDays(from, to, ids)
  * 점수·등급이 기간 축이 아닌 이유는 team_overview에 기간 인자가 없기 때문이다 — 기간 피커를
  * 움직여도 이 열은 바뀌지 않으며, 기간별 값은 드릴다운에서 본다.
  *
- * 왕복은 팀원 수와 무관한 고정 횟수다(GROUP BY 4종 1파동 + RPC 1 + 휴가 집계 1).
+ * **마감 초과는 축2(RPC)가 아니라 축1에서 낸다.** team_overview.overdue_task_count에는 팀
+ * 필터가 없어(`t.user_id = m.uid and t.status <> 'DONE' and t.due_date < today`) 여러 팀에
+ * 속한 팀원의 타 팀 태스크까지 세고, 그러면 같은 행에서 "미완료 2건인데 마감 초과 1건"이
+ * 나오거나 그 수치를 눌러 연 팝업이 비는 모순이 생긴다(실측 2026-07-28). 축1은 이 팀 태스크만
+ * 읽으므로 4종 지표가 모두 "선택 팀 한정"으로 일치한다.
+ *
+ * 왕복은 팀원 수와 무관한 고정 횟수다(조회 4종 1파동 + RPC 1 + 휴가 집계 1).
  */
 export function useTeamMembers(
   teamId: string | null | undefined,
@@ -740,10 +891,12 @@ export function useTeamMembers(
           .in("user_id", ids)
           .eq("status", "OPEN")
           .eq("tasks.team_id", teamId!),
-        // 미완료 태스크 수 — GROUP BY user_id + count(이 팀 소속 · status != DONE)
+        // 미완료 태스크 — 이 팀 소속 · status != DONE. **집계가 아니라 행 조회다.**
+        // 마감 초과 기준일이 팀원 시간대마다 달라 DB 집계 하나로 두 카운트를 낼 수 없다
+        // (담당자별 today가 필요). 같은 파동의 profiles에서 tz를 얻어 클라이언트에서 센다.
         sb()
           .from("tasks")
-          .select("user_id, open_count:id.count()")
+          .select("user_id, due_date")
           .in("user_id", ids)
           .eq("team_id", teamId!)
           .neq("status", "DONE"),
@@ -760,15 +913,40 @@ export function useTeamMembers(
         const lastLogged = row.last_logged as unknown as string | null;
         if (lastLogged) lastLogUtcById.set(row.user_id, lastLogged);
       }
-      const toCountMap = (
-        rows: { user_id: string; open_count: number }[] | null,
-      ) => new Map((rows ?? []).map((r) => [r.user_id, r.open_count]));
-      const issueCountById = toCountMap(issueRes.data);
-      const taskCountById = toCountMap(taskRes.data);
+      const issueCountById = new Map(
+        (issueRes.data ?? []).map((r) => [r.user_id, r.open_count]),
+      );
+
+      // 프로필이 없으면 팀 표준시(FALLBACK_TIMEZONE)로 흡수한다 — 기존 lastLoggedOn 환산과 같은 폴백.
+      const tzById = new Map(
+        members.map((m) => [
+          m.userId,
+          profileById.get(m.userId)?.timezone ?? FALLBACK_TIMEZONE,
+        ]),
+      );
+      // 마감 초과 기준일 = **담당자 시간대 기준 오늘**. team_overview의
+      // `timezone(pr.timezone, now())::date`와 같은 규약이며, 팝업 필터(todayInTimezone)도
+      // 같은 값을 쓰므로 표의 수치와 팝업 목록 길이가 어긋나지 않는다.
+      const todayById = new Map(
+        [...tzById].map(([uid, tz]) => [uid, todayInTz(tz)] as const),
+      );
+      // 미완료 태스크 행 → 담당자별 (미완료 수, 마감 초과 수). due_date가 null이면 초과가 아니다.
+      const taskCountById = new Map<string, { open: number; overdue: number }>();
+      for (const row of taskRes.data ?? []) {
+        const acc = taskCountById.get(row.user_id) ?? { open: 0, overdue: 0 };
+        acc.open += 1;
+        const today = todayById.get(row.user_id);
+        if (row.due_date !== null && today && row.due_date < today) {
+          acc.overdue += 1;
+        }
+        taskCountById.set(row.user_id, acc);
+      }
 
       return members.map<TeamMemberBase>((m) => {
         const p = profileById.get(m.userId);
         const lastUtc = lastLogUtcById.get(m.userId);
+        const tz = tzById.get(m.userId) ?? FALLBACK_TIMEZONE;
+        const taskCount = taskCountById.get(m.userId);
         return {
           member: m,
           displayName: p?.display_name ?? "(알 수 없음)",
@@ -776,11 +954,11 @@ export function useTeamMembers(
           workStart: p?.work_start?.slice(0, 5) ?? "09:00",
           workEnd: p?.work_end?.slice(0, 5) ?? "18:00",
           // 기록 소유자 본인의 시간대로 환산한다 — 일자 경계가 갈리면 "최근 기록일"이 어긋난다
-          lastLoggedOn: lastUtc
-            ? utcToLocalSlot(lastUtc, p?.timezone ?? "Asia/Seoul").slice(0, 10)
-            : null,
+          lastLoggedOn: lastUtc ? utcToLocalSlot(lastUtc, tz).slice(0, 10) : null,
           openIssueCount: issueCountById.get(m.userId) ?? 0,
-          openTaskCount: taskCountById.get(m.userId) ?? 0,
+          openTaskCount: taskCount?.open ?? 0,
+          overdueTaskCount: taskCount?.overdue ?? 0,
+          timezone: tz,
         };
       });
     },
@@ -838,9 +1016,14 @@ export function useTeamMembers(
           lastLoggedOn: b.lastLoggedOn,
           openIssueCount: b.openIssueCount,
           openTaskCount: b.openTaskCount,
+          timezone: b.timezone,
           score: o?.score ?? null,
           grade: o?.grade ?? null,
-          overdueTaskCount: o?.overdueTaskCount ?? 0,
+          // **축2(RPC)의 overdueTaskCount를 쓰지 않는다.** team_overview에는 팀 필터가 없어
+          // 타 팀 태스크까지 세므로 같은 행의 미완료·미해결 이슈(선택 팀 한정)와 기준이 어긋난다.
+          // 축1 값은 이 팀 태스크만 센 값이다. TeamOverviewRow.overdueTaskCount는 RPC 반환의
+          // 충실한 매핑으로 남겨 둔다(다른 소비처가 팀 무관 총합을 필요로 할 수 있다).
+          overdueTaskCount: b.overdueTaskCount,
           onLeaveToday: o?.onLeaveToday ?? false,
           leaveDays: leaveDaysById[b.member.userId] ?? 0,
         };

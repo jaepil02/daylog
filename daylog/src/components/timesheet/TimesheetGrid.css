@@ -1,18 +1,14 @@
-/* 타임시트 집계 그리드 — 화면 + 인쇄(PDF) 레이아웃 공용 */
+/* 타임시트 집계 표 — 카테고리별·태스크별 두 표 */
 
-/* 화면에서는 그리드만 스크롤을 소유한다(UI/UX 원칙 2) — 인쇄에서는 아래 @media print가 푼다 */
+/* 표마다 자기 스크롤을 소유한다(§5-4) — 조상에 스크롤 축을 두면 소유자가 겹친다 */
 .ts-grid {
   display: flex;
   flex-direction: column;
   gap: 24px;
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
 }
 
-/* /timesheet 변형 — 화면에는 카테고리·태스크 두 표만 남고 각 표가 자기 스크롤을 소유한다
-   (12_team.md:154 "집계 미리보기의 세 표는 각각 자체 스크롤 컨테이너를 갖고 … sticky").
-   그래서 조상(.ts-grid)의 스크롤 축을 지운다 — 스크롤 소유자를 겹치지 않는다(§5-4). */
 .ts-grid--aggregates {
   overflow: hidden;
   gap: 16px;
@@ -27,74 +23,6 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-}
-
-/* 인쇄 머리글은 화면에서 숨긴다 — 툴바가 같은 정보를 이미 담고 있다 */
-.ts-grid__print-head {
-  display: none;
-}
-
-/* 화면/인쇄 전용 구획 — display 값이 요소마다 달라 한 클래스로 되돌리지 않고 짝을 명시한다.
-   기본 규칙(.ts-summary·.ts-section)이 파일 뒤쪽에 있어 같은 특이도로 덮이므로
-   베이스 클래스를 겹쳐 특이도를 올린다(선언 순서에 기대지 않는다). */
-.ts-summary.ts-summary--print-only,
-.ts-section.ts-section--print-only {
-  display: none;
-}
-
-/* 여러 달에 걸친 확정본 — 달을 나눠 세로로 쌓는다 */
-.ts-cal-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  min-height: 0;
-}
-
-/* 요약 6칸 — 점유·투입·밀도·기록일수·휴가·공휴일 */
-.ts-summary {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 12px;
-}
-
-@media (width < 1100px) {
-  .ts-summary {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (width < 640px) {
-  .ts-summary {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-.ts-summary__cell {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 12px 14px;
-  border: 1px solid var(--color-outline-variant);
-  border-radius: var(--radius-m3-md, 12px);
-  background: var(--color-surface-container-low);
-}
-
-.ts-summary__label {
-  font-size: var(--text-label-md);
-  color: var(--color-on-surface-variant);
-}
-
-.ts-summary__value {
-  font-size: var(--text-title-md);
-  font-weight: 600;
-  color: var(--color-on-surface);
-  font-variant-numeric: tabular-nums;
-}
-
-/* 값의 근거(분모·기준)를 한 줄로 붙인다 — 점유와 투입이 왜 다른지 표만 보고 알게 한다 */
-.ts-summary__sub {
-  font-size: var(--text-label-sm);
-  color: var(--color-on-surface-variant);
 }
 
 .ts-section {
@@ -118,17 +46,18 @@
 
 .ts-table {
   width: 100%;
-  /* 일자 표가 7열(날짜·요일·점유·투입·항목·밀도·구분)이라 이보다 좁으면 셀이 겹친다 */
+  /* 태스크 표가 4열(태스크·제한·실투입·비중)이라 이보다 좁으면 셀이 겹친다 */
   min-width: 640px;
   border-collapse: collapse;
 }
 
-/* 헤더 행은 sticky — 표가 자기 컨테이너 안에서 스크롤해도 열 이름이 남는다(§5-4 고정 요소) */
+/* 헤더 행은 sticky — 표가 자기 컨테이너 안에서 스크롤해도 열 이름이 남는다(§5-4 고정 요소).
+   열 정렬은 전부 중앙(2026-07-28 사용자 확정) — 숫자 열은 tabular-nums가 자릿수 흔들림을 막는다 */
 .ts-table th {
   position: sticky;
   top: 0;
   z-index: 1;
-  text-align: left;
+  text-align: center;
   font-size: var(--text-label-md);
   font-weight: 600;
   color: var(--color-on-surface-variant);
@@ -140,6 +69,7 @@
 
 .ts-table td {
   padding: 8px 12px;
+  text-align: center;
   font-size: var(--text-body-md);
   color: var(--color-on-surface);
   border-bottom: 1px solid var(--color-outline-variant);
@@ -147,18 +77,8 @@
 }
 
 .ts-table__num {
-  text-align: right;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-/* 휴가·공휴일 행은 근무일과 시각적으로 갈라 둔다 — 0분의 사유가 한눈에 들어와야 한다 */
-.ts-table__row--off td {
-  background: var(--color-surface-container-low);
-}
-
-.ts-table__muted {
-  color: var(--color-on-surface-variant);
 }
 
 .ts-table tfoot td {
@@ -219,94 +139,3 @@
    대신 :has()로 "인쇄 대상의 조상"을 골라 남긴다 — display:none은 조상 체인을 끊어
    자손을 되살릴 수 없으므로, 조상만 살리고 그 형제들을 지우는 방식이어야 한다.
    앱 셸의 클래스 이름에 의존하지 않아 레이아웃이 바뀌어도 따라 깨지지 않는다. */
-@media print {
-  body
-    *:not(:has(.ts-print-area)):not(.ts-print-area):not(.ts-print-area *) {
-    display: none !important;
-  }
-
-  /* 인쇄에는 요약·일자별 표가 전량 나간다 — 화면 변형과 무관하게 정산 근거를 종이에 남긴다.
-     화면 숨김 규칙이 베이스 클래스를 겹친 이중 특이도라 여기서도 같은 형태로 맞춘다. */
-  .ts-summary.ts-summary--print-only {
-    display: grid;
-  }
-
-  .ts-section.ts-section--print-only {
-    display: flex;
-  }
-
-  /* 화면 전용 달력은 종이에 내지 않는다(TimesheetCalendar.css가 .tc를 숨긴다) */
-  .ts-section--screen-only {
-    display: none !important;
-  }
-
-  /* sticky 헤더는 종이에서 의미가 없고 페이지 경계에서 겹쳐 찍힌다 */
-  .ts-table th {
-    position: static;
-  }
-
-  .ts-grid--aggregates {
-    overflow: visible;
-  }
-
-  .ts-grid--aggregates > .ts-section,
-  .ts-grid--aggregates .ts-scroll {
-    flex: none;
-    min-height: 0;
-    overflow: visible;
-  }
-
-  /* 인쇄에서는 화면용 스크롤 컨테이너를 푼다 — 잘린 그리드가 아니라 전량이 페이지 분할로 나가야 한다 */
-  .ts-print-area {
-    width: 100%;
-    padding: 0;
-    gap: 16px;
-    flex: none;
-    min-height: 0;
-    max-height: none;
-    overflow: visible;
-  }
-
-  .ts-grid__print-head {
-    display: block;
-    margin-bottom: 8px;
-  }
-
-  .ts-grid__print-head h2 {
-    font-size: 16pt;
-    font-weight: 700;
-  }
-
-  .ts-grid__print-head p {
-    font-size: 9pt;
-    color: #444;
-  }
-
-  .ts-scroll {
-    overflow: visible;
-  }
-
-  .ts-table {
-    min-width: 0;
-    font-size: 9pt;
-  }
-
-  /* 표가 페이지를 넘어갈 때 행 중간이 잘리지 않게 한다 */
-  .ts-table tr {
-    break-inside: avoid;
-  }
-
-  .ts-section {
-    break-inside: auto;
-  }
-
-  .ts-summary {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .ts-table__row--off td {
-    background: #f2f2f2;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-  }
-}

@@ -1,0 +1,117 @@
+/* 타임시트 일자 상세 팝업 — 달력 셀 1칸의 근거를 펼친다.
+
+   무스크롤 계약(Dialog.css 원칙 1·2): 내용이 뱃지 1줄 + 지표 4칸(2열) + 사유 1줄로
+   **고정**이라 상한(85dvh, 720px) 안에 그대로 들어온다. 따라서 여기에는 overflow-y도
+   페이지네이션도 두지 않는다 — 행이 늘어날 여지가 없으니 수납 장치 자체가 불필요하다.
+
+   뱃지 색 계열은 달력 셀의 .tc-flag와 같은 것을 쓴다(공휴일=secondary, 휴가=tertiary,
+   확정=success). 팝업이 셀의 확대판이므로 두 표면에서 같은 사실이 다른 색으로 보이면
+   대응 관계가 끊긴다. */
+
+.tdd__flags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.tdd-flag {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: var(--radius-m3-full);
+  font-size: var(--text-label-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  /* 기본형(근무·미기록·로딩) — 중립 톤 */
+  background: var(--color-surface-container-highest);
+  color: var(--color-on-surface-variant);
+}
+
+.tdd-flag--today {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.tdd-flag--holiday {
+  background: var(--color-secondary-container);
+  color: var(--color-on-secondary-container);
+}
+
+.tdd-flag--leave {
+  background: var(--color-tertiary-container);
+  color: var(--color-on-tertiary-container);
+}
+
+.tdd-flag--confirmed {
+  background: var(--color-success-container);
+  color: var(--color-on-success-container);
+}
+
+/* 지표 4칸 — sm 폭(400px)에서 2열이 한계다. 3열로 벌리면 "동시 진행 밀도" 라벨이
+   말줄임으로 잘려 무엇의 값인지 사라진다 */
+.tdd__metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.tdd__metric {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.tdd__label {
+  font-size: var(--text-label-md);
+  color: var(--color-on-surface-variant);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tdd__value {
+  font-size: var(--text-title-md);
+  font-weight: 700;
+  color: var(--color-on-surface);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tdd__sub {
+  font-size: var(--text-label-sm);
+  font-weight: 400;
+  color: var(--color-on-surface-variant);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 사유 줄 — 점유 0분이 미기록인지 휴무인지가 정산 판단의 갈림길이라 값과 분리해 못 박는다 */
+.tdd__note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 14px;
+  padding: 8px 10px;
+  border-radius: var(--radius-m3-sm);
+  background: var(--color-surface-container-low);
+  font-size: var(--text-body-sm);
+  line-height: var(--text-body-sm--line-height);
+  color: var(--color-on-surface-variant);
+}
+
+.tdd__note-icon {
+  flex-shrink: 0;
+  color: var(--color-secondary);
+}
+
+/* 액션 3개가 sm 폭을 넘으면 줄바꿈으로 수납한다 — 가로 스크롤도 잘림도 만들지 않는다
+   (Dialog.css 원칙 2). 공용 프리셋(.m3-dialog--sm)과 특이도를 맞추려면 복합 셀렉터가
+   필요하다 — 단일 클래스는 동률이라 스타일시트 로드 순서에 좌우된다(Dialog.tsx 주석). */
+.m3-dialog.tdd .m3-dialog__actions {
+  flex-wrap: wrap;
+}

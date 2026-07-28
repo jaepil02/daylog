@@ -32,6 +32,7 @@ import {
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { teamErrorMessage } from "./errors";
+import { MetricDialog, type MetricTarget } from "./MetricDialog";
 import { MemberProfileDialog, RemoveMemberDialog } from "./TeamDialogs";
 
 type SortKey =
@@ -140,6 +141,12 @@ export function TeamMemberTable({
   const [pendingRole, setPendingRole] = useState<string | null>(null);
   const [profileTarget, setProfileTarget] = useState<TeamMemberRow | null>(null);
   const [removeTarget, setRemoveTarget] = useState<TeamMemberRow | null>(null);
+  /** 지표 상세 팝업 대상 — 행 클릭(드릴다운 드로어)과 별도 상태다(동시 오픈 금지) */
+  const [metricTarget, setMetricTarget] = useState<MetricTarget | null>(null);
+
+  const openMetric = (member: TeamMemberRow, kind: MetricTarget["kind"]) => {
+    setMetricTarget({ teamId, member, kind });
+  };
 
   const sorted = useMemo(() => {
     const rows = [...members];
@@ -312,19 +319,58 @@ export function TeamMemberTable({
                 </td>
                 <td className="team-table__cell--num">
                   {member.openIssueCount > 0 ? (
-                    <Badge variant="warning" icon="warning">
-                      {member.openIssueCount}
-                    </Badge>
+                    <button
+                      type="button"
+                      className={cn("team-table__metric", "team-table__metric--badge")}
+                      aria-label={`${member.displayName} 미해결 이슈 ${member.openIssueCount}건 상세`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openMetric(member, "issues");
+                      }}
+                      onKeyDown={(e) => e.stopPropagation()}
+                    >
+                      <Badge variant="warning" icon="warning">
+                        {member.openIssueCount}
+                      </Badge>
+                    </button>
                   ) : (
                     <span className="team-table__muted">0</span>
                   )}
                 </td>
-                <td className="team-table__cell--num">{member.openTaskCount}</td>
+                <td className="team-table__cell--num">
+                  {member.openTaskCount > 0 ? (
+                    <button
+                      type="button"
+                      className={cn("team-table__metric", "team-table__metric--plain")}
+                      aria-label={`${member.displayName} 미완료 태스크 ${member.openTaskCount}건 상세`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openMetric(member, "tasks");
+                      }}
+                      onKeyDown={(e) => e.stopPropagation()}
+                    >
+                      {member.openTaskCount}
+                    </button>
+                  ) : (
+                    <span className="team-table__muted">0</span>
+                  )}
+                </td>
                 <td className="team-table__cell--num">
                   {member.overdueTaskCount > 0 ? (
-                    <Badge variant="error" icon="event_busy">
-                      {member.overdueTaskCount}
-                    </Badge>
+                    <button
+                      type="button"
+                      className={cn("team-table__metric", "team-table__metric--badge")}
+                      aria-label={`${member.displayName} 마감 초과 태스크 ${member.overdueTaskCount}건 상세`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openMetric(member, "overdue");
+                      }}
+                      onKeyDown={(e) => e.stopPropagation()}
+                    >
+                      <Badge variant="error" icon="event_busy">
+                        {member.overdueTaskCount}
+                      </Badge>
+                    </button>
                   ) : (
                     <span className="team-table__muted">0</span>
                   )}
@@ -347,7 +393,18 @@ export function TeamMemberTable({
                 </td>
                 <td className="team-table__cell--num">
                   {member.leaveDays > 0 ? (
-                    formatDays(member.leaveDays)
+                    <button
+                      type="button"
+                      className={cn("team-table__metric", "team-table__metric--plain")}
+                      aria-label={`${member.displayName} 휴가 ${formatDays(member.leaveDays)} 상세`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openMetric(member, "leaves");
+                      }}
+                      onKeyDown={(e) => e.stopPropagation()}
+                    >
+                      {formatDays(member.leaveDays)}
+                    </button>
                   ) : (
                     <span className="team-table__muted">0일</span>
                   )}
@@ -376,6 +433,12 @@ export function TeamMemberTable({
           </tbody>
         </table>
       </div>
+
+      {/* isAdmin 분기 밖 — 리더도 지표 상세를 봐야 한다 */}
+      <MetricDialog
+        target={metricTarget}
+        onClose={() => setMetricTarget(null)}
+      />
 
       {isAdmin && (
         <>
