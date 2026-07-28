@@ -3,6 +3,7 @@
 > **대상**: DayLog 설정 도메인 — 기능 11개(F-SET-01~11) · 요구사항 15개(REQ-SET-01~15)의 전수 케이스
 > **작성일**: 2026-07-25
 > **개정일**: 2026-07-26 — 배분 분 폐기(동시 진행 전환). 업무 집중 비중을 **슬롯 균등 평균**으로 고치고 항목 상한 기본값을 6으로 갱신했다(D-17)
+> **개정일**: 2026-07-29 — 알림 설정에서 **스누즈 시간 항목을 뺀다**. 스누즈는 알림센터의 알림별 축(notifications.snooze_until)뿐이고 전역 기본값은 소비처가 없다. notification_settings.snooze_minutes는 하위 호환 존치 컬럼이 되며 저장 경로가 값을 싣지 않는다
 > **원천**: [../02_features/09_settings.md](../02_features/09_settings.md) · [../03_requirements/10_settings.md](../03_requirements/10_settings.md) · [../05_database/01_profiles_settings.md](../05_database/01_profiles_settings.md) · [../05_database/02_categories.md](../05_database/02_categories.md) · [../05_database/08_rls_policies.md](../05_database/08_rls_policies.md) · [../05_database/14_work_schedules_policy.md](../05_database/14_work_schedules_policy.md) · [../06_api/09_settings.md](../06_api/09_settings.md) · [../07_screen/11_settings.md](../07_screen/11_settings.md) · [../04_architecture/10_realtime_storage.md](../04_architecture/10_realtime_storage.md) · [01_test_strategy.md](./01_test_strategy.md)
 
 SET-MAIN(/settings)은 개인 설정과 **전사 정책**이 한 화면에 섞이는 곳이다. 검증의 핵심은 둘이다 — ① **관리자 전용 쓰기가 화면이 아니라 RLS로 강제되는가**(카테고리·회사 정책은 비관리자에게 진입점을 감추지만, 그것만으로 통과 판정하면 직접 write 경로가 열려 있는지 알 수 없다) ② **설정 변경이 파생 값을 함께 바꾸는가**(제외 시간대는 빠른 기록 질의 제외이자 효율 분모 제외라는 이중 용도라서, 한쪽만 갱신되면 화면 간 기록률이 어긋난다). 여기에 시간대 변경 시 **저장된 절대 시각이 불변**이라는 AC-04 축이 더해진다.
@@ -80,14 +81,14 @@ SET-MAIN(/settings)은 개인 설정과 **전사 정책**이 한 화면에 섞�
 
 ## F-SET-04 알림 설정  P0
 
-**근거 REQ**: REQ-SET-05(enabled·질의 주기 30·60분·exclusions JSON 배열·스누즈 1~30분·exclude_weekends를 notification_settings에 저장 · 허용 밖 값·형식 오류는 settings.invalid_notification_config(422) · DB CHECK 이중) · REQ-SET-06(**제외 시간대는 빠른 기록 질의 제외이자 기록률 분모 제외** — 이중 용도 · 저장 전 안내 · 저장 후 관련 캐시 교차 무효화)
+**근거 REQ**: REQ-SET-05(enabled·질의 주기 30·60분·exclusions JSON 배열·exclude_weekends를 notification_settings에 저장 · 허용 밖 값·형식 오류는 settings.invalid_notification_config(422) · DB CHECK 이중) · REQ-SET-06(**제외 시간대는 빠른 기록 질의 제외이자 기록률 분모 제외** — 이중 용도 · 저장 전 안내 · 저장 후 관련 캐시 교차 무효화)
 
 | TC ID | 유형 | 우선순위 | 선행조건 | 절차 | 기대 UI | 기대 DB / 검증 | 근거 |
 |-------|------|:---:|----------|------|---------|----------------|------|
-| TC-SET-04-N1 | 정상 | P0 | M1 세션 | 알림 사용 여부·주기·스누즈·주말 제외 저장 | 반영 | notification_settings 갱신 | F-SET-04·REQ-SET-05 |
+| TC-SET-04-N1 | 정상 | P0 | M1 세션 | 알림 사용 여부·주기·주말 제외 저장 | 반영 | notification_settings 갱신 | F-SET-04·REQ-SET-05 |
 | TC-SET-04-B1 | 경계 | P0 | — | 주기 30·60 저장 | 성공 | CHECK interval_minutes in (30, 60) | REQ-SET-05 |
 | TC-SET-04-B2 | 경계 | P0 | — | 주기 45 저장 시도 | 오류 통지 | **settings.invalid_notification_config(422)** | REQ-SET-05 |
-| TC-SET-04-B3 | 경계 | P0 | — | 스누즈 1분·30분 / 0분·31분 | 성공 / 오류 | CHECK snooze_minutes 1~30 · 422 | REQ-SET-05 |
+| TC-SET-04-B3 | 경계 | P0 | — | 알림 설정 저장 요청에 snooze_minutes를 싣지 않는다 | — | 갱신 페이로드에 snooze_minutes 부재(미사용 존치 컬럼 · 값 불변) | REQ-SET-05 |
 | TC-SET-04-E1 | 오류 | P0 | — | exclusions를 배열이 아닌 형태로 저장 | 오류 통지 | settings.invalid_notification_config(422) — CHECK jsonb_typeof = 'array' | REQ-SET-05 |
 | TC-SET-04-E2 | 오류 | P1 | — | 제외 구간의 시작 > 종료로 저장 | 오류 통지 | settings.invalid_notification_config(422) | REQ-SET-05 |
 | TC-SET-04-N2 | 정상 | P0 | 제외 시간대 변경 화면 | 저장 전 확인 | **이중 용도 안내가 표시**된다 | 알림·효율 분모·대시보드 기록률·리마인더 대상이 함께 바뀐다는 사실을 저장 전에 알린다 | REQ-SET-06 |

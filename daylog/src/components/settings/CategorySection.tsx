@@ -1,7 +1,13 @@
 "use client";
 
-// F-SET-02·03 — 카테고리 목록(순서 변경·이름/색 편집·보관) + 인라인 추가.
+// F-SET-02·03·08 — 카테고리 목록(순서 변경·이름/색/생산성 가중치 편집·보관) + 인라인 추가.
 // 순서 변경은 위/아래 화살표, 보관은 확인 다이얼로그를 거친다.
+//
+// **생산성 가중치(F-SET-08)**: 0~1 값이며 효율의 업무 집중 비중 산출 입력이다(REQ-SET-11).
+// 슬롯마다 그 슬롯 항목들의 가중치를 평균해 슬롯 균등 평균한 값이 성분이 되고, 공수 2성분의
+// 배분 투입 분도 이 비율을 따른다. 전 카테고리가 같은 값이면 성분이 상수가 되어 변별력이
+// 없으므로 섹션 설명에 그 사실을 적는다 — 화면이 안내하지 않으면 "기본값 1.00 그대로"가
+// 의도된 설정인지 방치인지 구분되지 않는다.
 
 import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Button } from "@/components/ui/Button";
@@ -22,6 +28,14 @@ import { useCategories } from "@/lib/data/queries";
 import type { Category } from "@/lib/types";
 import { SettingsSection } from "./SettingsSection";
 import "./CategorySection.css";
+
+/**
+ * 가중치 표시 형식 — productivity_weight는 numeric(3,2)라 소수 2자리가 저장 단위다.
+ * 표시와 저장 자리를 맞춰야 "1을 넣었는데 1.00으로 보인다" 같은 어긋남이 생기지 않는다.
+ */
+function formatWeight(value: number): string {
+  return value.toFixed(2);
+}
 
 /** 새 카테고리 기본 색 팔레트 — 추가할 때마다 순환 */
 const PALETTE = [
@@ -75,7 +89,7 @@ export function CategorySection() {
   return (
     <SettingsSection
       title="카테고리"
-      description="업무 기록에 사용할 카테고리를 관리합니다. 보관해도 기존 기록은 보존됩니다."
+      description="업무 기록에 사용할 카테고리를 관리합니다. 보관해도 기존 기록은 보존됩니다. 생산성 가중치(0~1)는 효율 지표의 업무 집중 비중과 공수 배분에 쓰이며, 모든 카테고리가 같은 값이면 그 성분에 차이가 생기지 않습니다."
       icon="category"
     >
       {!categories ? (
@@ -177,6 +191,10 @@ function CategoryRow({
   const [savingName, setSavingName] = useState(false);
   const [color, setColor] = useState(category.color);
   const colorTimer = useRef<number | null>(null);
+  // 가중치는 문자열로 들고 있는다 — number 상태로 두면 "0." 같은 입력 도중 상태가 표현되지
+  // 않아 소수점을 찍는 순간 값이 튄다. 커밋 시점에만 수로 바꾼다.
+  const [weight, setWeight] = useState(() => formatWeight(category.productivityWeight));
+  const [savingWeight, setSavingWeight] = useState(false);
 
   const startEdit = () => {
     setName(category.name);
@@ -207,6 +225,51 @@ function CategoryRow({
       void saveName();
     } else if (e.key === "Escape") {
       setEditing(false);
+    }
+  };
+
+  /**
+   * 가중치 커밋 — blur·Enter에서만 저장한다(색상처럼 디바운스하지 않는다).
+   * 디바운스는 타이핑 중간 상태("0.", "0.0")를 서버로 보내 의도하지 않은 값이 잠깐
+   * 저장되게 만든다. 범위를 벗어나거나 수로 읽히지 않으면 저장하지 않고 되돌린다 —
+   * DB CHECK(0 ≤ productivity_weight ≤ 1)와 같은 경계다.
+   */
+  const commitWeight = async () => {
+    const current = formatWeight(category.productivityWeight);
+    const parsed = Number(weight);
+    if (weight.trim() === "" || !Number.isFinite(parsed)) {
+      setWeight(current);
+      return;
+    }
+    if (parsed < 0 || parsed > 1) {
+      toast.error("생산성 가중치는 0~1 사이여야 합니다.");
+      setWeight(current);
+      return;
+    }
+    const next = formatWeight(parsed);
+    // 표시 자리(소수 2자리)까지 같으면 저장하지 않는다 — 0.50과 0.5는 같은 값이다.
+    if (next === current) {
+      setWeight(next);
+      return;
+    }
+    setSavingWeight(true);
+    try {
+      await updateCategory(category.id, { productivityWeight: Number(next) });
+      setWeight(next);
+    } catch (err) {
+      toast.apiError(err);
+      setWeight(current);
+    } finally {
+      setSavingWeight(false);
+    }
+  };
+
+  const onWeightKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      e.currentTarget.blur(); // blur가 commitWeight를 부른다(경로를 하나로 둔다)
+    } else if (e.key === "Escape") {
+      setWeight(formatWeight(category.productivityWeight));
     }
   };
 
@@ -284,6 +347,27 @@ function CategoryRow({
           <CategoryDot color={color} name={category.name} />
         </span>
       )}
+
+      {/* 생산성 가중치(F-SET-08) — 이름 편집 중에는 잠근다(이름 저장 전 다른 축을 건드리지
+          않게 한다). 시각 라벨은 열 의미를 알리고, 스크린리더에는 어느 카테고리의 값인지
+          까지 담은 aria-label이 대신 읽힌다. */}
+      <label className="set-cat__weight">
+        <span className="set-cat__weight-label">가중치</span>
+        <input
+          type="number"
+          className="set-cat__weight-input"
+          value={weight}
+          min={0}
+          max={1}
+          step={0.05}
+          inputMode="decimal"
+          aria-label={`${category.name} 생산성 가중치 (0~1)`}
+          disabled={editing || savingWeight}
+          onChange={(e) => setWeight(e.target.value)}
+          onKeyDown={onWeightKeyDown}
+          onBlur={() => void commitWeight()}
+        />
+      </label>
 
       {!editing && (
         <div className="set-cat__actions">

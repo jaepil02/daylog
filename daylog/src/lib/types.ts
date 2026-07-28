@@ -225,11 +225,15 @@ export interface TimeRange {
   end: string;
 }
 
+/**
+ * notification_settings 4필드. **snooze_minutes는 담지 않는다** — 스누즈는 알림센터의
+ * 알림별 축(AppNotification.snoozeUntil)뿐이고 전역 기본값은 소비처가 없다(2026-07-29 확정).
+ * 컬럼은 하위 호환으로 DB에 남아 있으나 앱은 읽지도 쓰지도 않는다.
+ */
 export interface NotificationSettings {
   enabled: boolean;
   intervalMinutes: 30 | 60;
   exclusions: TimeRange[];
-  snoozeMinutes: number;
   excludeWeekends: boolean;
 }
 

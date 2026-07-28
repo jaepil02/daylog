@@ -1,7 +1,12 @@
 "use client";
 
-// F-SET-04 — 알림 사용·주기·제외 시간대·스누즈·주말 제외 설정. 변경 즉시 저장.
+// F-SET-04 — 알림 사용·주기·제외 시간대·주말 제외 설정. 변경 즉시 저장.
 // F-SET-05(P2) — 브라우저 테스트 알림 발송.
+//
+// **스누즈 시간 설정은 두지 않는다**(2026-07-29 사용자 확정). 스누즈는 알림센터에서
+// 알림마다 지정하는 축이고(notifications.snooze_until · 30분/1시간/3시간/내일 아침),
+// 전역 기본값은 그 위에 아무 동작도 더하지 않는다. notification_settings.snooze_minutes
+// 컬럼은 하위 호환으로 남되 앱이 읽지도 쓰지도 않는다.
 
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
@@ -23,9 +28,6 @@ export function NotificationSection() {
   const settings = useNotificationSettings();
   const toast = useToast();
 
-  // 스누즈 입력 중 임시값 — null이면 저장된 값을 따른다.
-  const [snoozeDraft, setSnoozeDraft] = useState<string | null>(null);
-  const [snoozeError, setSnoozeError] = useState<string | null>(null);
   const [exStart, setExStart] = useState("12:00");
   const [exEnd, setExEnd] = useState("13:00");
   const [exError, setExError] = useState<string | null>(null);
@@ -57,21 +59,6 @@ export function NotificationSection() {
   }
 
   const subDisabled = !settings.enabled;
-
-  const commitSnooze = async () => {
-    if (snoozeDraft === null) return;
-    const n = Number(snoozeDraft);
-    if (!Number.isInteger(n) || n < 1 || n > 30) {
-      setSnoozeError("1~30 사이의 숫자를 입력해 주세요.");
-      return;
-    }
-    setSnoozeError(null);
-    if (n !== settings.snoozeMinutes) {
-      // 저장 완료(스토어 반영) 후에 draft를 비워야 이전 값이 잠깐 보이지 않는다.
-      await patch({ snoozeMinutes: n }, "스누즈 시간을 저장했습니다.");
-    }
-    setSnoozeDraft(null);
-  };
 
   const addExclusion = async (e: FormEvent) => {
     e.preventDefault();
@@ -247,32 +234,6 @@ export function NotificationSection() {
           </Button>
         </form>
       </div>
-
-      <SettingRow
-        label="스누즈 시간"
-        description="알림을 미룰 때 다시 알릴 시간입니다."
-        control={
-          <TextField
-            type="number"
-            min={1}
-            max={30}
-            value={snoozeDraft ?? String(settings.snoozeMinutes)}
-            onChange={(e) => setSnoozeDraft(e.target.value)}
-            onBlur={() => void commitSnooze()}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                void commitSnooze();
-              }
-            }}
-            error={snoozeError}
-            supportingText="1~30분"
-            disabled={subDisabled}
-            aria-label="스누즈 시간(분)"
-            className="w-28"
-          />
-        }
-      />
 
       <SettingRow
         label="주말 제외"

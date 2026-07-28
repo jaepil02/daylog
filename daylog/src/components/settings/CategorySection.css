@@ -80,6 +80,51 @@
   min-width: 0;
 }
 
+/* 생산성 가중치(F-SET-08) — 이름(flex:1)과 액션 사이의 고정폭 열.
+   행이 좁아져도 줄바꿈하지 않고 폭을 유지한다(라벨+입력이 갈라지면 열로 읽히지 않는다). */
+.set-cat__weight {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.set-cat__weight-label {
+  font-size: var(--text-label-sm);
+  color: var(--color-on-surface-variant);
+  white-space: nowrap;
+}
+
+.set-cat__weight-input {
+  width: 68px;
+  padding: 5px 8px;
+  border: 1px solid var(--color-outline);
+  border-radius: var(--radius-m3-xs);
+  background: var(--color-surface);
+  color: var(--color-on-surface);
+  font-size: var(--text-body-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.set-cat__weight-input:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -1px;
+}
+
+.set-cat__weight-input:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* 480px 미만에서는 라벨을 감춘다 — 이름 열이 먼저 좁아져 카테고리를 못 읽는 것보다,
+   열 이름을 접고(aria-label은 남는다) 값 입력을 온전히 두는 쪽이 낫다. */
+@media (max-width: 480px) {
+  .set-cat__weight-label {
+    display: none;
+  }
+}
+
 .set-cat__actions {
   display: flex;
   align-items: center;

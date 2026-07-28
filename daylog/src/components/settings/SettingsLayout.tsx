@@ -58,7 +58,16 @@ const SECTIONS: SectionEntry[] = [
     icon: "visibility",
     render: () => <DisclosureSection />,
   },
-  { key: "category", label: "카테고리", icon: "label", render: () => <CategorySection /> },
+  {
+    key: "category",
+    label: "카테고리",
+    icon: "label",
+    // 쓰기가 admin 전용이라(categories_insert·categories_update = is_admin()) 비관리자에게는
+    // 섹션을 렌더링하지 않는다 — 07_screen/11_settings.md 섹션 구성 표·F-SET-06 규정.
+    // 게이트가 없으면 비관리자가 편집을 시도해도 RLS가 0행 UPDATE로 조용히 넘겨 저장된 것처럼 보인다.
+    adminOnly: true,
+    render: () => <CategorySection />,
+  },
   {
     key: "policy",
     label: "회사 정책",

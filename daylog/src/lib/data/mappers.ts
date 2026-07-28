@@ -201,7 +201,7 @@ export function dbToNotificationSettings(
     enabled: row.enabled,
     intervalMinutes: (row.interval_minutes === 60 ? 60 : 30) as 30 | 60,
     exclusions: (row.exclusions as unknown as TimeRange[]) ?? [],
-    snoozeMinutes: row.snooze_minutes,
+    // snooze_minutes는 매핑하지 않는다 — 소비처가 없는 하위 호환 컬럼이다(types.ts 주석)
     excludeWeekends: row.exclude_weekends,
   };
 }

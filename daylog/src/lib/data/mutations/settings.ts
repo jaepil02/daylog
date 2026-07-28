@@ -126,10 +126,17 @@ export async function createCategory(input: {
   }
 }
 
-/** F-SET-03 — 이름/색 편집. 이름은 활성 중복 차단, 색은 #RRGGBB 형식. */
+/**
+ * F-SET-03 · F-SET-08 — 이름/색/생산성 가중치 편집.
+ * 이름은 활성 중복 차단, 색은 #RRGGBB 형식, 가중치는 0~1이다.
+ *
+ * **가중치가 여기 있는 이유**: productivity_weight는 효율의 업무 집중 비중 산출 입력이고
+ * (REQ-SET-11) 쓰기는 admin 전용이다(categories_update = is_admin()). 카테고리 이름으로
+ * 업무 여부를 판단하는 로직을 두지 않기 위한 축이라, 이름·색과 같은 편집 경로에 둔다.
+ */
 export async function updateCategory(
   id: string,
-  patch: { name?: string; color?: string },
+  patch: { name?: string; color?: string; productivityWeight?: number },
 ): Promise<void> {
   const supabase = sb();
   await requireUserId();
@@ -154,6 +161,15 @@ export async function updateCategory(
       throw validationError("색상은 #RRGGBB 형식이어야 합니다.");
     }
     update.color = patch.color;
+  }
+  if (patch.productivityWeight !== undefined) {
+    const weight = patch.productivityWeight;
+    if (!Number.isFinite(weight) || weight < 0 || weight > 1) {
+      throw validationError("생산성 가중치는 0~1 사이여야 합니다.");
+    }
+    // 컬럼이 numeric(3,2)라 소수 셋째 자리부터는 DB가 반올림해 저장한다. 화면에 남은 값과
+    // 저장된 값이 갈리지 않도록 보내기 전에 같은 자리로 맞춘다.
+    update.productivity_weight = Math.round(weight * 100) / 100;
   }
   try {
     const { error } = await supabase
@@ -219,12 +235,8 @@ export async function updateNotificationSettings(
     }
     update.interval_minutes = patch.intervalMinutes;
   }
-  if (patch.snoozeMinutes !== undefined) {
-    if (patch.snoozeMinutes < 1 || patch.snoozeMinutes > 30) {
-      throw validationError("스누즈 시간은 1~30분이어야 합니다.");
-    }
-    update.snooze_minutes = patch.snoozeMinutes;
-  }
+  // snooze_minutes는 다루지 않는다 — 스누즈는 알림센터의 알림별 축(notifications.snooze_until)
+  // 하나뿐이며, 컬럼은 하위 호환으로만 남아 있다(NotificationSection.tsx 헤더).
   if (patch.excludeWeekends !== undefined) {
     update.exclude_weekends = patch.excludeWeekends;
   }

@@ -182,7 +182,6 @@ export function QuickRecordHost() {
         prevLog={prevLog}
         prevCategoryName={prevCategoryName}
         initialLog={activeLog}
-        manual
         busy={busy}
         onSave={handleSave}
         onContinuePrev={handleContinuePrev}

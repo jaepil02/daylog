@@ -2,6 +2,7 @@
 
 > **대상**: DayLog — 사용자 계정에 1:1로 딸리는 개인 설정 도메인
 > **작성일**: 2026-07-25
+> **개정일**: 2026-07-29 — 알림 설정에서 **스누즈 시간 항목을 뺀다**. 스누즈는 알림센터의 알림별 축(notifications.snooze_until)뿐이고 전역 기본값은 소비처가 없다. notification_settings.snooze_minutes는 하위 호환 존치 컬럼이 되며 저장 경로가 값을 싣지 않는다
 > **원천**: .omc/handoffs/design_contract.md(5.1~5.3 · 7절 컬럼 가드) · [../../0724_meet.md](../../0724_meet.md)(미팅 2 — 프로필 사진) · [../../reference/db_migration/0010_profiles_settings.sql](../../reference/db_migration/0010_profiles_settings.sql) · [../../reference/db_migration/0880_profiles_admin.sql](../../reference/db_migration/0880_profiles_admin.sql)
 
 사용자 계정에 1:1로 딸리는 개인 설정 영역이다. profiles는 표시명·이메일 사본·프로필 사진·시간대·개인 기본 근무시간을 담아 타임테이블 렌더 범위와 시각 표시의 기준이 되고, notification_settings는 빠른 기록 질의(QUICK) 주기·제외 조건을, mail_settings는 메일 수신 토글을 담는다. profiles는 개인 설정에 더해 **전역 admin 판정의 정본 컬럼(is_admin)** 을 갖는다 — 하이브리드 RBAC에서 admin만 전역 축이고 LEADER·MEMBER는 team_members.role의 팀별 축에 남는다. 세 테이블 모두 auth.users와 공유 PK(1:1)로 연결되며 auth.users는 Supabase Auth가 관리한다.
@@ -13,7 +14,7 @@
 | # | 테이블 | 보관 내용 | PK 타입 |
 |---|--------|----------|---------|
 | 1 | profiles | 사용자 프로필 — 표시명·이메일·사진·시간대·개인 기본 근무시간·admin 판정·온보딩/고지 확인 시각 | uuid (공유 PK) |
-| 2 | notification_settings | 알림 설정 — 사용 여부·주기·제외 시간대·스누즈·주말 제외 | uuid (공유 PK) |
+| 2 | notification_settings | 알림 설정 — 사용 여부·주기·제외 시간대·주말 제외 | uuid (공유 PK) |
 | 3 | mail_settings | 메일 수신 설정 — 수신 여부·일일 리포트·미기록 리마인더 | uuid (공유 PK) |
 
 ---
@@ -67,7 +68,7 @@ auth.users와 1:1. 빠른 기록 모달·브라우저 알림의 발동 주기와
 | enabled | boolean | N | | 알림 사용 여부. DEFAULT true |
 | interval_minutes | smallint | N | | 질의 주기(분). DEFAULT 30. CHECK IN (30, 60) |
 | exclusions | jsonb | N | | 제외 시간대 배열(벽시계 기준). DEFAULT '[{"start":"12:30","end":"13:30"}]' — 점심 1구간. CHECK jsonb_typeof(exclusions) = 'array' |
-| snooze_minutes | smallint | N | | 스누즈 지속(분). DEFAULT 5. CHECK 1~30 |
+| snooze_minutes | smallint | N | | **미사용 존치 컬럼**. DEFAULT 5. CHECK 1~30. 앱이 읽지도 쓰지도 않는다 — 스누즈는 알림센터의 알림별 축(notifications.snooze_until)뿐이다(2026-07-29) |
 | exclude_weekends | boolean | N | | 주말 제외 여부. DEFAULT true |
 | created_at | timestamptz | N | | DEFAULT now() |
 | updated_at | timestamptz | N | | DEFAULT now() + set_updated_at 트리거 |
@@ -75,7 +76,7 @@ auth.users와 1:1. 빠른 기록 모달·브라우저 알림의 발동 주기와
 - exclusions·exclude_weekends는 누락 구간 재질의 큐와 질의 대상 판정의 제외 조건이며, 동시에 **효율 분모에서 슬롯을 빼는 유일 경로**다. 제외 구간·주말은 슬롯을 만들지 않으므로 기록률 분모에서도 빠진다.
 - **휴게 시간(app_settings.break_minutes)과 겹쳐 빼지 않는다**: 휴게 값은 퇴근 시각 자동 계산 전용이며 분모 성분이 아니다. 두 축을 겹쳐 빼면 점심이 exclusions에서 한 번, 휴게에서 또 한 번 이중 차감되어 분모가 실제보다 작아지고 기록률·효율이 부풀려진다([14_work_schedules_policy.md](./14_work_schedules_policy.md)).
 - interval_minutes는 30·60만 허용한다. 슬롯 경계(logged_at의 분 ∈ {0,30})와 정합을 위해 임의 주기를 두지 않는다.
-- 스누즈는 저장하지 않는다 — 클라이언트 타이머 재질의로만 처리하며 snooze_minutes는 그 지속 시간 설정값일 뿐이다. 영속되는 처리 상태는 건너뛰기(work_logs.skipped)뿐이다.
+- **snooze_minutes는 이 테이블에서 소비되지 않는다**(2026-07-29). 스누즈는 알림센터의 알림별 축(notifications.snooze_until)뿐이며 전역 기본값을 두지 않는다. 컬럼은 하위 호환으로 남되 설정 화면·API가 읽지도 쓰지도 않는다. 이 테이블이 관여하는 영속 처리 상태는 건너뛰기(work_logs.skipped)뿐이다.
 - exclusions의 원소 상세 검증({start, end} HH:MM 형식)은 변이 함수의 클라이언트 검증 몫이다. DB는 배열 여부만 방어한다 — 형식이 오염되면 슬롯 산출 전체가 깨지므로 최소 방어를 DB 계층에 둔다.
 - **팀 select 확장(리더 읽기 확장 4종 중 하나)**: 조회는 **본인 OR is_my_member(user_id)** 이고 쓰기는 본인 전용이다. 개인 설정인데도 열람 축을 넓히는 이유는 **효율 분모가 daily_work_schedules·profiles(근무 window)와 이 테이블(제외 시간대·주말 제외)에 나뉘어 있기 때문**이다 — 다른 축만 열려 있고 이 테이블이 본인 전용이면, 리더가 팀원을 조회할 때 분모 산출이 0행을 받아 컬럼 DEFAULT로 조용히 폴백하고 **같은 하루의 기록률이 리더 집계와 본인 화면에서 서로 달라진다**(주말 근무 팀원의 토요일: 본인 16슬롯 / 리더 0슬롯). 쓰기를 닫는 이유도 같다 — 타인이 쓰면 그 사람의 효율 분모를 조작할 수 있다.
 

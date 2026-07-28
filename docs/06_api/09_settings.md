@@ -2,6 +2,7 @@
 
 > **대상**: SET 도메인 — 프로필·프로필 사진·비밀번호 변경, 알림 설정, 카테고리 관리(관리자), 열람 범위 고지, 피열람 이력 진입
 > **작성일**: 2026-07-25
+> **개정일**: 2026-07-29 — 알림 설정에서 **스누즈 시간 항목을 뺀다**. 스누즈는 알림센터의 알림별 축(notifications.snooze_until)뿐이고 전역 기본값은 소비처가 없다. notification_settings.snooze_minutes는 하위 호환 존치 컬럼이 되며 저장 경로가 값을 싣지 않는다
 > **원천**: [../02_features/09_settings.md](../02_features/09_settings.md)(F-SET-01~11) · [../05_database/01_profiles_settings.md](../05_database/01_profiles_settings.md) · [../05_database/02_categories.md](../05_database/02_categories.md) · .omc/handoffs/design_contract.md(D-10 카테고리 전사 공용 · D-12 열람 감사) · [../../0724_meet.md](../../0724_meet.md)(2번 프로필 사진 · 3번 카테고리 관리자 전용)
 
 설정 화면은 개인 설정과 전사 설정이 한 화면에 있으나 권한 축이 다르다. 프로필·알림·메일 수신은 본인 전용이고, **카테고리와 회사 근무 정책은 관리자만 쓴다**(전원 읽기).
@@ -17,7 +18,7 @@
 | 전사 설정 쓰기 | categories · app_settings는 관리자만 쓴다(settings.admin_only 403). 화면 비활성화는 사용성이고 판정은 RLS다 |
 | 보관 = soft delete | 카테고리 정리는 archived_at UPDATE다. **DELETE 정책이 없다** — 물리 삭제는 기록이 참조하는 한 FK가 막고, 참조되지 않은 카테고리까지 지울 수 있게 열면 분류 체계가 조용히 사라진다 |
 | Storage | 아바타는 avatars 버킷을 쓴다. 경로 규약 {user_id}/{filename}이며 읽기는 인증 사용자 전원, 쓰기·삭제는 경로 첫 세그먼트가 본인이거나 관리자다. 태스크 첨부용 task-files 버킷은 이 설정 표면과 무관하다(정본 [../04_architecture/10_realtime_storage.md](../04_architecture/10_realtime_storage.md)) |
-| 알림 설정 값 | interval_minutes ∈ {30, 60} · snooze_minutes 1~30 · exclusions는 jsonb 배열. 위반은 settings.invalid_notification_config(422) |
+| 알림 설정 값 | interval_minutes ∈ {30, 60} · exclusions는 jsonb 배열. 위반은 settings.invalid_notification_config(422). snooze_minutes는 갱신 대상이 아니다(미사용 존치 컬럼) |
 | 낙관적 갱신 | 토글 계열(알림 켬·끔, 주말 제외)에만 적용한다. 카테고리 생성·보관·순서 변경은 서버 확정 후 갱신한다 |
 | 무효화 | 알림 설정·근무시간 변경 후 ['dashboard-today'] · ['efficiency', …] · ['logs-week', …]을 함께 무효화한다 — 분모 입력이 바뀌면 기록률이 바뀐다 |
 
@@ -90,7 +91,7 @@
 |------|------|
 | 계층 | 조회(select) · 변이(update) |
 | 쿼리 키 | ['notification-settings'] |
-| 컬럼 | enabled · interval_minutes(30·60) · exclusions(jsonb 배열) · snooze_minutes(1~30) · exclude_weekends |
+| 컬럼 | enabled · interval_minutes(30·60) · exclusions(jsonb 배열) · exclude_weekends (snooze_minutes는 보내지 않는다) |
 | 권한 | **쓰기는 본인만**이다. 읽기는 본인 또는 관할 리더·관리자(리더 읽기 확장 4종) |
 | 리더 읽기 근거 | exclusions·exclude_weekends가 **효율 분모 입력**이라 리더가 못 읽으면 팀 집계에서 폴백으로 떨어져 같은 하루의 기록률이 갈린다 |
 | 실패 | settings.invalid_notification_config(422) — 주기가 허용 값이 아니거나 제외 구간 형식 오류 |
@@ -183,7 +184,7 @@
 | 테이블 | 용도 |
 |--------|------|
 | **profiles** | 표시명·시간대·개인 기본 근무시간·avatar_url·is_admin·disclosure_ack_at |
-| **notification_settings** | 알림 주기·제외 시간대·스누즈·주말 제외 |
+| **notification_settings** | 알림 주기·제외 시간대·주말 제외 |
 | **mail_settings** | 메일 수신·정기 발송 토글 → 표면은 [10_mail.md](./10_mail.md)가 소유한다 |
 | **categories** | 전사 공용 카테고리(이름·색·순서·생산성 가중치·보관) |
 | **app_settings** | 회사 근무 정책 → 표면은 [13_work_schedules.md](./13_work_schedules.md)가 소유한다 |

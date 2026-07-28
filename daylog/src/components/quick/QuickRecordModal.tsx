@@ -29,12 +29,12 @@ interface QuickRecordModalProps {
   prevCategoryName: string | null;
   /** 수동 트리거로 연 기존 기록 프리필 */
   initialLog: WorkLog | null;
-  manual: boolean;
   busy: boolean;
   onSave: (categoryId: string, memo: string) => void;
   onContinuePrev: () => void;
+  /** 슬롯을 건너뜀 상태로 저장 (F-QUICK-05) */
   onSkip: () => void;
-  /** 자동 모드=스누즈, 수동 모드=닫기 (Esc·스크림 동일) */
+  /** 닫기 (Esc·스크림 동일) */
   onClose: () => void;
 }
 
@@ -52,7 +52,6 @@ export function QuickRecordModal({
   prevLog,
   prevCategoryName,
   initialLog,
-  manual,
   busy,
   onSave,
   onContinuePrev,
@@ -110,16 +109,17 @@ export function QuickRecordModal({
       onClose={onClose}
       title="빠른 기록"
       icon="bolt"
-      showClose={manual}
+      showClose
       actions={
         <div className="qr-actions">
-          {!manual && (
-            <Button variant="outlined" icon="block" disabled={busy} onClick={onSkip}>
-              건너뛰기
-            </Button>
-          )}
+          {/* 건너뛰기(F-QUICK-04·05) — 종전에는 자동 모드 전용 분기 안에 있었는데, 빠른 기록이
+              수동 전용이 되면서(2026-07-22) 그 분기가 도달 불가가 돼 슬롯을 건너뜀으로 만드는
+              경로가 앱에서 사라져 있었다. 조건을 걷어 문서 규정대로 되살린다. */}
+          <Button variant="outlined" icon="block" disabled={busy} onClick={onSkip}>
+            건너뛰기
+          </Button>
           <Button variant="text" disabled={busy} onClick={onClose}>
-            {manual ? "취소" : "스누즈"}
+            취소
           </Button>
           <Button icon="check" loading={busy} onClick={handleSave}>
             저장
@@ -179,9 +179,7 @@ export function QuickRecordModal({
           onChange={(e) => setMemo(e.target.value)}
           placeholder="메모 (선택)"
           aria-label="메모"
-          supportingText={
-            manual ? "Enter 저장" : "숫자키 카테고리 · Enter 저장 · Esc 스누즈"
-          }
+          supportingText="숫자키 카테고리 · Enter 저장 · Esc 닫기"
         />
 
         {recentMemoChips.length > 0 && (
