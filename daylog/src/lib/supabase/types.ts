@@ -22,7 +22,6 @@ export type Database = {
           content: Json
           created_at: string
           edited_content: string | null
-          generated_at: string
           id: string
           model: string
           period_end: string
@@ -34,7 +33,6 @@ export type Database = {
           content: Json
           created_at?: string
           edited_content?: string | null
-          generated_at?: string
           id?: string
           model: string
           period_end: string
@@ -46,7 +44,6 @@ export type Database = {
           content?: Json
           created_at?: string
           edited_content?: string | null
-          generated_at?: string
           id?: string
           model?: string
           period_end?: string
@@ -93,7 +90,6 @@ export type Database = {
           grade_b_min: number
           grade_c_min: number
           id: number
-          max_entries_per_slot: number
           updated_at: string
         }
         Insert: {
@@ -105,7 +101,6 @@ export type Database = {
           grade_b_min?: number
           grade_c_min?: number
           id: number
-          max_entries_per_slot?: number
           updated_at?: string
         }
         Update: {
@@ -117,7 +112,6 @@ export type Database = {
           grade_b_min?: number
           grade_c_min?: number
           id?: number
-          max_entries_per_slot?: number
           updated_at?: string
         }
         Relationships: []
@@ -130,7 +124,6 @@ export type Database = {
           created_by: string | null
           id: string
           name: string
-          productivity_weight: number
           sort_order: number
           updated_at: string
         }
@@ -141,7 +134,6 @@ export type Database = {
           created_by?: string | null
           id?: string
           name: string
-          productivity_weight?: number
           sort_order: number
           updated_at?: string
         }
@@ -152,7 +144,6 @@ export type Database = {
           created_by?: string | null
           id?: string
           name?: string
-          productivity_weight?: number
           sort_order?: number
           updated_at?: string
         }
@@ -303,7 +294,6 @@ export type Database = {
           exclude_weekends: boolean
           exclusions: Json
           interval_minutes: number
-          snooze_minutes: number
           updated_at: string
           user_id: string
         }
@@ -313,7 +303,6 @@ export type Database = {
           exclude_weekends?: boolean
           exclusions?: Json
           interval_minutes?: number
-          snooze_minutes?: number
           updated_at?: string
           user_id: string
         }
@@ -323,7 +312,6 @@ export type Database = {
           exclude_weekends?: boolean
           exclusions?: Json
           interval_minutes?: number
-          snooze_minutes?: number
           updated_at?: string
           user_id?: string
         }
@@ -390,7 +378,6 @@ export type Database = {
       }
       profiles: {
         Row: {
-          avatar_url: string | null
           created_at: string
           disclosure_ack_at: string | null
           display_name: string
@@ -404,7 +391,6 @@ export type Database = {
           work_start: string
         }
         Insert: {
-          avatar_url?: string | null
           created_at?: string
           disclosure_ack_at?: string | null
           display_name: string
@@ -418,7 +404,6 @@ export type Database = {
           work_start?: string
         }
         Update: {
-          avatar_url?: string | null
           created_at?: string
           disclosure_ack_at?: string | null
           display_name?: string
@@ -618,8 +603,7 @@ export type Database = {
           created_by: string | null
           description: string | null
           difficulty: number
-          due_date: string | null
-          estimated_minutes: number | null
+          due_at: string | null
           id: string
           parent_id: string | null
           priority: Database["public"]["Enums"]["task_priority"]
@@ -637,8 +621,7 @@ export type Database = {
           created_by?: string | null
           description?: string | null
           difficulty?: number
-          due_date?: string | null
-          estimated_minutes?: number | null
+          due_at?: string | null
           id?: string
           parent_id?: string | null
           priority?: Database["public"]["Enums"]["task_priority"]
@@ -656,8 +639,7 @@ export type Database = {
           created_by?: string | null
           description?: string | null
           difficulty?: number
-          due_date?: string | null
-          estimated_minutes?: number | null
+          due_at?: string | null
           id?: string
           parent_id?: string | null
           priority?: Database["public"]["Enums"]["task_priority"]
@@ -753,21 +735,18 @@ export type Database = {
       teams: {
         Row: {
           created_at: string
-          description: string | null
           id: string
           name: string
           updated_at: string
         }
         Insert: {
           created_at?: string
-          description?: string | null
           id?: string
           name: string
           updated_at?: string
         }
         Update: {
           created_at?: string
-          description?: string | null
           id?: string
           name?: string
           updated_at?: string
@@ -873,17 +852,14 @@ export type Database = {
         Returns: {
           concurrency: number
           day: string
+          difficulty_rate: number
           due_rate: number
-          estimate_rate: number
-          focus_rate: number
           grade: Database["public"]["Enums"]["efficiency_grade"]
           log_rate: number
           logged_slots: number
           occupied_minutes: number
-          plan_rate: number
           score: number
           skipped_slots: number
-          throughput_rate: number
           total_slots: number
         }[]
       }
@@ -904,22 +880,6 @@ export type Database = {
           p_work_start: string
         }
         Returns: undefined
-      }
-      copy_previous_slot: { Args: { p_logged_at: string }; Returns: string }
-      dashboard_today: {
-        Args: never
-        Returns: {
-          concurrency: number
-          entry_count: number
-          log_rate: number
-          logged_slots: number
-          next_due_date: string
-          occupied_minutes: number
-          open_task_count: number
-          overdue_task_count: number
-          top_category_id: string
-          total_slots: number
-        }[]
       }
       delete_leave: { Args: { p_from: string; p_to: string }; Returns: number }
       handover_user: { Args: { p_from: string; p_to: string }; Returns: Json }
@@ -951,22 +911,9 @@ export type Database = {
         }
         Returns: undefined
       }
-      my_access_history: {
-        Args: never
-        Returns: {
-          accessed_at: string
-          scope: Database["public"]["Enums"]["access_scope"]
-          team_name: string
-          viewer_name: string
-        }[]
-      }
       promote_issue_to_task: { Args: { p_issue_id: string }; Returns: string }
       reassign_task: {
         Args: { p_new_user_id: string; p_task_id: string }
-        Returns: undefined
-      }
-      set_daily_schedule: {
-        Args: { p_end_time?: string; p_start_time: string; p_work_date: string }
         Returns: undefined
       }
       set_leave: {
@@ -995,16 +942,14 @@ export type Database = {
       stats_task_minutes: {
         Args: { p_from?: string; p_task_id?: string; p_to?: string }
         Returns: {
-          allocated_minutes: number
           task_id: string
           title: string
           total_minutes: number
         }[]
       }
       team_overview: {
-        Args: { p_team_id: string; p_from?: string; p_to?: string }
+        Args: { p_from?: string; p_team_id: string; p_to?: string }
         Returns: {
-          avatar_url: string
           display_name: string
           grade: Database["public"]["Enums"]["efficiency_grade"]
           log_rate: number
@@ -1021,30 +966,6 @@ export type Database = {
       upsert_work_log: {
         Args: { p_entries: Json; p_logged_at: string; p_skipped: boolean }
         Returns: string
-      }
-      wbs_tree: {
-        Args: { p_root_id?: string }
-        Returns: {
-          depth: number
-          id: string
-          parent_id: string
-          sort_path: number[]
-          status: Database["public"]["Enums"]["task_status"]
-          title: string
-          user_id: string
-          wbs_code: string
-        }[]
-      }
-      week_grid: {
-        Args: { p_from: string; p_to: string }
-        Returns: {
-          day: string
-          entries: Json
-          entry_count: number
-          logged_at: string
-          skipped: boolean
-          slot_min: number
-        }[]
       }
     }
     Enums: {

@@ -18,9 +18,16 @@
 // 신 스키마 이식(2026-07-26): 유형(type)·프로젝트(project_id) 편집 필드와 프로젝트 링크를
 // 걷어냈다 — 두 컬럼이 신 tasks에 없다(PROJ 도메인 범위 밖·유형 축 폐지).
 //
-// 권한: 담당자 재지정·난이도·제한 시간·삭제는 **그 팀의 리더 또는 admin**이다
+// 권한: 담당자 재지정·난이도·마감일·삭제는 **그 팀의 리더 또는 admin**이다
 // (tasks_team_guard·tasks_delete·reassign_task RPC의 판정을 UX로 앞당긴 선검증이며,
 // 최종 강제는 DB다). 개인 태스크 분기는 없다 — team_id가 NOT NULL이 되면서 사라졌다.
+//
+// 효율 v6(2026-07-29): **제한 시간(estimated_minutes)이 폐지**됐다 — 투입 시간 표기는
+// 남기되 "제한 대비 %" 진행률은 근거가 없어져 걷어냈다. 마감은 date-only가 아니라
+// timestamptz(dueAt)라 날짜+시 입력이 필요해 DueAtField를 쓰고, 비리더는 그 값이
+// tasks_team_guard로 잠겨 있으므로 편집 UI 자체를 canManage 분기 안으로 옮겼다
+// (구 코드는 마감일 TextField가 분기 밖에 있어 비리더에게도 편집 가능한 것처럼 보이고
+// 제출 시에야 403을 받는 결함이 있었다).
 
 import { useMemo, useState } from "react";
 import { useExternalDraft } from "@/lib/hooks/use-external-draft";
@@ -31,7 +38,6 @@ import { CategoryDot } from "@/components/ui/CategoryDot";
 import { Dialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
-import { ProgressBar } from "@/components/ui/ProgressBar";
 import { Select } from "@/components/ui/Select";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StarRating } from "@/components/ui/StarRating";
@@ -50,7 +56,14 @@ import {
   useTasks,
 } from "@/lib/data/queries";
 import { useTaskLogs } from "@/lib/data/task-logs";
-import { formatDateTimeKo, formatMinutes } from "@/lib/time";
+import {
+  DEFAULT_DUE_HOUR,
+  dueAtToLocalParts,
+  formatDateTimeKo,
+  formatMinutes,
+  localDueToUtc,
+  pad2,
+} from "@/lib/time";
 import {
   TASK_PRIORITY_LABEL,
   TASK_STATUSES,
@@ -65,6 +78,7 @@ import { formatTimestampKo } from "./task-format";
 import { AttachmentSection } from "@/components/attachments/AttachmentSection";
 import { CommentSection } from "@/components/comments/CommentSection";
 import { DifficultyStars } from "./DifficultyStars";
+import { DueAtField } from "./DueAtField";
 import { SectionPager, usePaged } from "./SectionPager";
 import { TaskIssueSection } from "./TaskIssueSection";
 import "./TaskDetailView.css";
@@ -202,12 +216,17 @@ function TaskDetailBody({
   const [priorityDraft, setPriorityDraft] = useExternalDraft<TaskPriority>(
     task.priority,
   );
-  const [dueDraft, setDueDraft] = useExternalDraft(task.dueDate ?? "");
-  const [estDraft, setEstDraft] = useExternalDraft(
-    task.estimatedMinutes == null ? "" : String(task.estimatedMinutes),
-  );
+  /**
+   * 마감 — dueAt(ISO) 하나를 날짜+시 두 드래프트로 쪼갠다. useExternalDraft는 원시값만
+   * 받으므로(파일 상단 주석 참조) dueAtToLocalParts가 만드는 객체에서 date·hour를 꺼내
+   * 각각 넘긴다 — 매 렌더 새 객체라도 뽑아낸 원시값이 같으면 Object.is 비교가 그대로 통과한다.
+   */
+  const dueParts = task.dueAt
+    ? dueAtToLocalParts(task.dueAt)
+    : { date: "", hour: DEFAULT_DUE_HOUR };
+  const [dueDateDraft, setDueDateDraft] = useExternalDraft(dueParts.date);
+  const [dueHourDraft, setDueHourDraft] = useExternalDraft(dueParts.hour);
   const [descDraft, setDescDraft] = useExternalDraft(task.description ?? "");
-  const [estError, setEstError] = useState<string | null>(null);
   /** 삭제 확인 — 다이얼로그를 하나 더 띄우지 않고 액션 줄을 갈아 끼운다(UI 원칙 6) */
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -302,36 +321,23 @@ function TaskDetailBody({
     }
   };
 
-  const commitDue = async () => {
-    const next = dueDraft || null;
-    if (next === task.dueDate) return;
+  /**
+   * 마감 — 날짜+시 드래프트 둘을 명시 인자로 받는다(state 클로저를 읽지 않는다). 시
+   * Select의 onChange는 setDueHourDraft 직후 같은 이벤트 안에서 커밋해야 하는데, 그
+   * 시점엔 setState가 아직 반영되지 않아 dueHourDraft를 다시 읽으면 이전 값이 잡힌다
+   * (고전적 stale closure) — 그래서 호출부가 픽한 새 값을 그대로 인자로 넘긴다.
+   */
+  const commitDue = async (nextDate: string, nextHour: number) => {
+    const next = nextDate ? localDueToUtc(nextDate, nextHour) : null;
+    if (next === task.dueAt) return;
     try {
-      await updateTask(id, { dueDate: next });
+      await updateTask(id, { dueAt: next });
       toast.success("마감일을 저장했습니다.");
-    } catch (err) {
-      toast.apiError(err);
-      setDueDraft(task.dueDate ?? "");
-    }
-  };
-
-  const commitEstimated = async () => {
-    const raw = estDraft.trim();
-    const next = raw === "" ? null : Number(raw);
-    if (next !== null && (!Number.isInteger(next) || next <= 0)) {
-      setEstError("1 이상의 정수(분)를 입력하세요.");
-      return;
-    }
-    setEstError(null);
-    if (next === task.estimatedMinutes) return;
-    try {
-      await updateTask(id, { estimatedMinutes: next });
-      toast.success("제한 시간을 저장했습니다.");
     } catch (err) {
       // 비리더 우회 시 team.field_locked/403 — refineTeamError가 문안을 채운다
       toast.apiError(err);
-      setEstDraft(
-        task.estimatedMinutes == null ? "" : String(task.estimatedMinutes),
-      );
+      setDueDateDraft(dueParts.date);
+      setDueHourDraft(dueParts.hour);
     }
   };
 
@@ -392,10 +398,6 @@ function TaskDetailBody({
       setConfirmingDelete(false);
     }
   };
-
-  const est = task.estimatedMinutes;
-  const progressPct =
-    est != null && spent !== null ? Math.round((spent / est) * 100) : null;
 
   // 다이얼로그 헤더 title은 문자열만 받는다 — 제목 인라인 편집은 본문 첫 줄이 맡는다.
   return (
@@ -548,41 +550,26 @@ function TaskDetailBody({
                     ),
                   )}
                 </Select>
-                <TextField
-                  label="마감일"
-                  type="date"
-                  value={dueDraft}
-                  onChange={(e) => setDueDraft(e.target.value)}
-                  onBlur={() => void commitDue()}
-                />
-                {/* 제한 시간 — 효율 v2 시간준수의 분자다(EV-03: "예상 소요" → "제한 시간") */}
+                {/* 마감일 — tasks_team_guard가 잠그는 컬럼이라 canManage 분기 안에서만
+                    편집 가능하게 둔다(비리더는 읽기전용 표기, 파일 상단 주석 참조) */}
                 {canManage ? (
-                  <TextField
-                    label="제한 시간(분)"
-                    type="number"
-                    min={1}
-                    step={30}
-                    placeholder="예: 90"
-                    value={estDraft}
-                    error={estError}
-                    trailing={
-                      <span className="text-body-sm text-on-surface-variant">
-                        분
-                      </span>
-                    }
-                    onChange={(e) => setEstDraft(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") e.currentTarget.blur();
+                  <DueAtField
+                    date={dueDateDraft}
+                    hour={dueHourDraft}
+                    onDateChange={setDueDateDraft}
+                    onDateBlur={() => void commitDue(dueDateDraft, dueHourDraft)}
+                    onHourChange={(h) => {
+                      setDueHourDraft(h);
+                      void commitDue(dueDateDraft, h);
                     }}
-                    onBlur={() => void commitEstimated()}
                   />
                 ) : (
                   <div className="task-detail__locked">
-                    <p className="task-detail__locked-label">제한 시간</p>
+                    <p className="task-detail__locked-label">마감일</p>
                     <p className="text-body-md text-on-surface">
-                      {task.estimatedMinutes == null
-                        ? "지정되지 않음"
-                        : formatMinutes(task.estimatedMinutes)}
+                      {task.dueAt
+                        ? `${dueParts.date} ${pad2(dueParts.hour)}시`
+                        : "지정되지 않음"}
                     </p>
                   </div>
                 )}
@@ -643,32 +630,25 @@ function TaskDetailBody({
                 {task.completedAt &&
                   ` · 완료 ${formatTimestampKo(task.completedAt)}`}
                 {!canManage &&
-                  " · 제한 시간·난이도·담당자는 팀 리더가 관리합니다."}
+                  " · 마감일·난이도·담당자는 팀 리더가 관리합니다."}
               </p>
             </>
           )}
 
           {tab === "logs" && (
             <>
-              {/* 투입 시간 — 카드 대신 한 줄 배너다. 카드(제목+수치+진행+캡션)는 ~148px를
-                  먹어 그만큼 기록 목록이 잘린다(Dialog가 overflow:hidden이라 잘림이 곧 유실). */}
+              {/* 투입 시간 — 카드 대신 한 줄 배너다. 카드(제목+수치+캡션)는 ~148px를
+                  먹어 그만큼 기록 목록이 잘린다(Dialog가 overflow:hidden이라 잘림이 곧 유실).
+                  효율 v6(제한 시간 폐지)로 "제한 대비 %" 진행률의 근거가 사라져 걷어냈다 —
+                  투입 시간 자체 표기만 남긴다. */}
               <div className="task-detail__spent">
                 <Icon name="timer" size={18} />
                 <span className="task-detail__spent-value">
                   {spent === null ? "—" : formatMinutes(spent)}
                 </span>
-                {est != null && spent !== null && progressPct !== null ? (
-                  <>
-                    <ProgressBar value={Math.min(100, progressPct)} />
-                    <span className="task-detail__spent-note">
-                      제한 {formatMinutes(est)} 대비 {progressPct}%
-                    </span>
-                  </>
-                ) : (
-                  <span className="task-detail__spent-note">
-                    연결 기록 수 × 30분
-                  </span>
-                )}
+                <span className="task-detail__spent-note">
+                  연결 기록 수 × 30분
+                </span>
               </div>
 
               <Card padded={false} className="task-detail__logs-card">

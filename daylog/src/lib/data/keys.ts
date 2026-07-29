@@ -39,7 +39,7 @@ export const qk = {
   task: (id: string) => ["task", id] as const,
   taskMinutes: (taskId?: string, from?: string, to?: string) =>
     ["task-minutes", taskId ?? null, from ?? null, to ?? null] as const,
-  /** 간트 — start_date·due_date 있는 태스크(+진행률) */
+  /** 간트 — start_date·due_at 있는 태스크 */
   ganttTasks: (from: string, to: string) => ["gantt-tasks", from, to] as const,
   /** WBS — 전 태스크 + parent_id로 클라이언트 트리 구성 */
   wbsTree: ["wbs-tree"] as const,

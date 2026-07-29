@@ -1,6 +1,6 @@
 "use client";
 
-// 태스크 생성 모달 — 팀·제목(필수)·설명·상태·우선순위·마감일·제한 시간·난이도 (F-BOARD-02)
+// 태스크 생성 모달 — 팀·제목(필수)·설명·상태·우선순위·마감(날짜+시)·난이도 (F-BOARD-02)
 //
 // 신 스키마 이식(2026-07-26):
 //  - **유형(type)·프로젝트(project_id) 입력이 사라졌다** — 두 컬럼이 신 tasks에 없다
@@ -11,6 +11,11 @@
 //  - **생성은 리더·admin 전용**이다(tasks_insert 단일 분기) — 팀원 세션에는 호출부
 //    ((views)/layout.tsx)가 버튼 자체를 렌더하지 않는다. 그래서 종전의 "비리더는 난이도·
 //    제한 시간을 못 넣는다" 분기가 도달 불가가 되어 함께 걷어냈다.
+//
+// 효율 v6(2026-07-29): **제한 시간(estimated_minutes)이 폐지**됐다 — 시간준수 축은
+// 이제 마감(dueAt) 준수로만 본다. 마감은 date-only가 아니라 timestamptz라 날짜+시
+// 입력이 필요해 DueAtField(날짜 TextField + 시 Select 조합)를 쓴다. 제출 시
+// `dueAt: date ? localDueToUtc(date, hour) : null`로 UTC ISO를 만들어 넘긴다.
 //
 // 담당자 셀렉트는 리더가 팀원을 지정하면 tasks INSERT의 user_id가 그 팀원이 되고,
 // created_by는 컬럼 DEFAULT auth.uid()가 채운다(F-TEAM-03 / TM-08).
@@ -25,6 +30,7 @@ import { useTeamMemberOptions } from "@/components/team/useTeamMemberOptions";
 import { useTaskCreateTeams } from "@/components/board/useTaskCreateTeams";
 import { createTask } from "@/lib/data/mutations/tasks";
 import { useProfile } from "@/lib/data/queries";
+import { DEFAULT_DUE_HOUR, localDueToUtc } from "@/lib/time";
 import {
   TASK_PRIORITY_LABEL,
   TASK_STATUSES,
@@ -34,6 +40,7 @@ import {
   type TaskStatus,
 } from "@/lib/types";
 import { DifficultyStars } from "./DifficultyStars";
+import { DueAtField } from "./DueAtField";
 
 interface TaskCreateDialogProps {
   onClose: () => void;
@@ -66,9 +73,8 @@ export function TaskCreateDialog({ onClose }: TaskCreateDialogProps) {
   const [status, setStatus] = useState<TaskStatus>("BACKLOG");
   const [priority, setPriority] = useState<TaskPriority>("MEDIUM");
   const [dueDate, setDueDate] = useState("");
-  const [estimated, setEstimated] = useState("");
+  const [dueHour, setDueHour] = useState(DEFAULT_DUE_HOUR);
   const [titleError, setTitleError] = useState<string | null>(null);
-  const [estimatedError, setEstimatedError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   /**
@@ -90,13 +96,6 @@ export function TaskCreateDialog({ onClose }: TaskCreateDialogProps) {
     }
     setTitleError(null);
 
-    const est = estimated.trim() === "" ? null : Number(estimated);
-    if (est !== null && (!Number.isInteger(est) || est <= 0)) {
-      setEstimatedError("1 이상의 정수(분)를 입력하세요.");
-      return;
-    }
-    setEstimatedError(null);
-
     setSaving(true);
     try {
       await createTask({
@@ -105,8 +104,7 @@ export function TaskCreateDialog({ onClose }: TaskCreateDialogProps) {
         description: description.trim() || null,
         status,
         priority,
-        dueDate: dueDate || null,
-        estimatedMinutes: est,
+        dueAt: dueDate ? localDueToUtc(dueDate, dueHour) : null,
         difficulty,
         // 본인이면 생략해 컬럼 기본 경로(담당자 = 세션 사용자)를 그대로 탄다
         userId:
@@ -211,24 +209,11 @@ export function TaskCreateDialog({ onClose }: TaskCreateDialogProps) {
               </option>
             ))}
           </Select>
-          <TextField
-            label="마감일"
-            type="date"
-            value={dueDate}
-            onChange={(e) => setDueDate(e.target.value)}
-          />
-          <TextField
-            label="제한 시간(분)"
-            type="number"
-            min={1}
-            step={30}
-            placeholder="예: 90"
-            value={estimated}
-            error={estimatedError}
-            trailing={
-              <span className="text-body-sm text-on-surface-variant">분</span>
-            }
-            onChange={(e) => setEstimated(e.target.value)}
+          <DueAtField
+            date={dueDate}
+            hour={dueHour}
+            onDateChange={setDueDate}
+            onHourChange={setDueHour}
           />
           {canAssign && (
             <Select
@@ -255,7 +240,7 @@ export function TaskCreateDialog({ onClose }: TaskCreateDialogProps) {
             </span>
             <DifficultyStars value={difficulty} onChange={setDifficulty} />
             <span className="text-body-sm text-on-surface-variant">
-              시간준수 상한에 반영됩니다.
+              마감 준수·난이도 완료율에 가중치로 반영됩니다.
             </span>
           </div>
         </div>

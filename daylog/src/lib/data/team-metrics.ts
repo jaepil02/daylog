@@ -11,7 +11,7 @@
 //    표의 카운트는 별도 축(useTeamMembers)에서 세므로 목록을 다 받을 이유가 없다.
 //  - 무한스크롤을 쓰지 않는 이유: 이 프로젝트의 확정 UI 원칙이 "팝업류 표면은 절대 무스크롤"이라
 //    스크롤 컨테이너를 전제하는 무한스크롤과 양립할 수 없다. **쪽 나눔을 유지하되 서버에서 자른다.**
-//  - 마감 초과는 더 이상 미완료 목록의 클라이언트 필터가 아니다 — 서버에서 due_date로 좁힌다.
+//  - 마감 초과는 더 이상 미완료 목록의 클라이언트 필터가 아니다 — 서버에서 due_at으로 좁힌다.
 //    (부분집합 캐시 공유는 포기한다. 공유하면 서버에서 자를 수 없다. 왕복 1회가 늘지만
 //     전량 전송보다 훨씬 싸다.)
 //
@@ -89,9 +89,11 @@ function isRangeNotSatisfiable(error: { code?: string } | null): boolean {
 }
 
 /**
- * 대상자 시간대 기준 오늘(YYYY-MM-DD) — 마감 초과 판정 기준.
- * 표의 카운트(queries.ts 축1)와 팝업 질의가 **같은 함수**를 거쳐야 두 수가 갈리지 않는다.
- * mappers.todayInTz의 얇은 별칭이다(계약 시그니처를 이 도메인 이름으로 고정).
+ * 대상자 시간대 기준 오늘(YYYY-MM-DD). mappers.todayInTz의 얇은 별칭이다.
+ *
+ * **마감 초과 판정 기준이 아니다** — v6부터 초과는 `due_at < now()`(시각 경과)이고 이 축은
+ * 시간대와 무관하다. 남겨 두는 용도는 지연 일수 표기처럼 "담당자에게 며칠째인가"를 담당자
+ * 벽시계로 세야 하는 표시 계산이다.
  */
 export function todayInTimezone(tz: string): string {
   return todayInTz(tz);
@@ -103,12 +105,12 @@ export function todayInTimezone(tz: string): string {
  * teamId·userId가 null이면 질의하지 않는다(enabled:false) — 팝업이 닫혀 있을 때 왕복을 만들지
  * 않기 위함이며, 소비처는 조건부 훅 호출 대신 userId에 null을 넘겨 축을 끈다.
  *
- * `overdueOnly`면 **서버에서** `due_date < today`로 좁힌다(클라이언트 필터 아님).
- * SQL 3값 논리로 NULL은 자동 제외되지만 의도를 드러내려 `.not("due_date","is",null)`을 함께 건다.
- * 그래야 total이 표의 마감 초과 열과 정확히 맞는다. today는 반드시
- * todayInTimezone(member.timezone) 값을 넘겨라 — 없으면 질의를 켜지 않는다.
+ * `overdueOnly`면 **서버에서** `due_at < now()`로 좁힌다(클라이언트 필터 아님).
+ * SQL 3값 논리로 NULL은 자동 제외되지만 의도를 드러내려 `.not("due_at","is",null)`을 함께 건다.
+ * 그래야 total이 표의 마감 초과 열과 정확히 맞는다 — 표의 카운트(queries.ts 축1)도 같은
+ * 술어(마감 시각 경과)를 쓰며, v6 이전처럼 담당자 시간대 기준일을 넘길 필요가 없다.
  *
- * 정렬: due_date 오름차순(null 마지막) → sort_key → id.
+ * 정렬: due_at 오름차순(null 마지막) → sort_key → id.
  * **id 최종 tie-break는 장식이 아니다.** 실 DB 실측(2026-07-28) 결과 미완료 태스크 12건 중
  * (user_id, team_id, sort_key)가 겹치는 조가 4쌍 있었다(예: c78f51a9…/DayLog팀 sort_key=2000이 2건).
  * sort_key까지로는 전순서가 아니라서 동률 행의 순서가 질의마다 흔들리고, 그러면 쪽 경계에서
@@ -120,13 +122,11 @@ export function useMemberOpenTasks(
   opts: {
     page: number;
     perPage: number;
-    /** true면 마감 초과만 — 서버에서 due_date < today로 좁힌다 */
+    /** true면 마감 초과만 — 서버에서 due_at < now()로 좁힌다 */
     overdueOnly?: boolean;
-    /** overdueOnly일 때 필수. todayInTimezone(member.timezone) 값 */
-    today?: string | null;
   },
 ): PagedRows<Task> | null {
-  const { page, perPage, overdueOnly = false, today = null } = opts;
+  const { page, perPage, overdueOnly = false } = opts;
   const scope = overdueOnly ? "overdue" : "open";
 
   const query = useQuery({
@@ -137,15 +137,16 @@ export function useMemberOpenTasks(
       perPage,
       userId ?? "",
     ),
-    // 마감 초과인데 today가 없으면 기준이 없는 질의다 — 아예 켜지 않는다(빈 목록으로 오해 금지)
-    enabled:
-      Boolean(teamId) && Boolean(userId) && (!overdueOnly || Boolean(today)),
+    enabled: Boolean(teamId) && Boolean(userId),
     // 쪽을 넘길 때 목록이 비워지며 깜빡이지 않게 이전 쪽을 유지한다. 그 상태는 isFetching으로 알린다.
     placeholderData: keepPreviousData,
     queryFn: async (): Promise<PageResult<Task>> => {
       const [from, to] = rangeBounds(page, perPage);
       // 쪽 질의와 총건수 재조회가 **같은 필터**를 쓰도록 한 곳에서 만든다.
       // 둘이 갈리면 범위 이탈 복구 때 엉뚱한 pageCount가 나온다.
+      // 두 질의(쪽·총건수 재조회)가 **같은 순간**을 기준으로 삼도록 한 번만 찍는다 —
+      // build()가 두 번 불릴 때 now()가 갈리면 경계 태스크가 한쪽에만 들어 total이 어긋난다.
+      const nowIso = new Date().toISOString();
       const build = (head: boolean) => {
         // count:"exact"를 select에 실어 **왕복 1회**로 목록+총건수를 받는다.
         // head:true 별도 호출로 나누면 정상 경로가 왕복 2회가 된다.
@@ -156,12 +157,12 @@ export function useMemberOpenTasks(
           .eq("team_id", teamId!)
           .neq("status", "DONE");
         return overdueOnly
-          ? q.not("due_date", "is", null).lt("due_date", today!)
+          ? q.not("due_at", "is", null).lt("due_at", nowIso)
           : q;
       };
       const { data, error, count } = await build(false)
         // nullsFirst:false — 마감 없는 태스크를 목록 끝으로 민다
-        .order("due_date", { ascending: true, nullsFirst: false })
+        .order("due_at", { ascending: true, nullsFirst: false })
         .order("sort_key", { ascending: true })
         .order("id", { ascending: true })
         .range(from, to);

@@ -60,7 +60,7 @@ function assertMemo(memo?: string | null) {
  * 기록 항목 배열 선검증 — 항목 1개 이상, 메모 상한, **같은 태스크 중복 연결 금지**.
  * **항목 수 상한은 검증하지 않는다** — 효율 산식 v5가 슬롯 30분을 생산성 가중치에 비례
  * 배분하면서 항목 수가 공수 성분을 팽창시키지 못하게 됐고, DB 가드도 상한 검사를 버렸다
- * (app_settings.max_entries_per_slot 컬럼은 하위 호환으로 남되 강제되지 않는다).
+ * (구 app_settings.max_entries_per_slot 컬럼은 마이그레이션 0640에서 삭제됐다).
  */
 function assertEntries(entries: WorkLogEntryInput[]) {
   if (entries.length === 0) {

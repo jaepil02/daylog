@@ -21,11 +21,9 @@ export type UserRole = "ADMIN" | "LEADER" | "MEMBER";
 export type TaskIssueStatus = "OPEN" | "RESOLVED";
 /** leave_type — 구 사유(VACATION/SICK…)·dayPart 축을 대체한 단일 축이다 */
 export type LeaveType = "FULL" | "HALF_AM" | "HALF_PM";
-/** holiday_source — 구 API_SYNC가 API로 바뀌었다 */
-export type HolidaySource = "API" | "COMPANY" | "MANUAL";
 /** efficiency_grade — app_settings 컷오프로 산출한다(점수 null이면 등급도 null) */
 export type EfficiencyGrade = "A" | "B" | "C" | "D";
-/** 태스크 난이도 별점 1~5 (효율 공수 정확도 축 입력) */
+/** 태스크 난이도 별점 1~5 (효율 이행 난이도 비중 축의 가중치) */
 export type TaskDifficulty = 1 | 2 | 3 | 4 | 5;
 
 export const TASK_STATUSES: TaskStatus[] = [
@@ -79,12 +77,6 @@ export const LEAVE_TYPE_WEIGHT: Record<LeaveType, number> = {
   HALF_PM: 0.5,
 };
 
-export const HOLIDAY_SOURCE_LABEL: Record<HolidaySource, string> = {
-  API: "공휴일 API",
-  COMPANY: "회사 지정",
-  MANUAL: "수동 등록",
-};
-
 export const EFFICIENCY_GRADE_LABEL: Record<EfficiencyGrade, string> = {
   A: "A",
   B: "B",
@@ -104,8 +96,6 @@ export interface Profile {
   workEnd: string;
   /** ISO — null이면 온보딩 미완료 */
   onboardedAt: string | null;
-  /** Storage `avatars` 버킷 오브젝트 키 — null이면 기본 아바타 */
-  avatarUrl: string | null;
   /** 전역 admin 판정의 단일 정본(팀 역할과 독립) */
   isAdmin: boolean;
 }
@@ -117,8 +107,6 @@ export interface Category {
   /** hex #RRGGBB */
   color: string;
   sortOrder: number;
-  /** 업무 집중 비중 산출 입력(0~1) */
-  productivityWeight: number;
   /** ISO — null이면 활성, 값이 있으면 보관(soft delete) */
   archivedAt: string | null;
 }
@@ -157,9 +145,20 @@ export interface Task {
   description: string | null;
   status: TaskStatus;
   priority: TaskPriority;
-  /** YYYY-MM-DD */
+  /**
+   * 마감 시각 — ISO timestamptz(정시 단위). **정본은 이쪽이다**.
+   * 마감 초과 판정은 어디서나 `dueAt < now()`(시각 경과)이며 날짜 문자열 비교를 쓰지 않는다.
+   */
+  dueAt: string | null;
+  /**
+   * YYYY-MM-DD — **파생 값(뷰어 로컬 날짜)**이다. dbToTask가 dueAt에서 1회 환산해 채우며
+   * 이 필드로 쓰기를 하지 않는다(변이는 dueAt만 받는다).
+   *
+   * 파생 필드를 남기는 근거: 간트 기하(gantt-geometry)·WBS 트리·태스크 표기(task-format)·
+   * 대시보드 위젯이 전부 날짜 문자열 연산(비교·addDays·컬럼 인덱스)이라, 이 값이 없으면
+   * 그 계산들을 전부 시각 축으로 갈아엎어야 한다. 표시 축은 날짜, 판정 축은 시각으로 나눈다.
+   */
   dueDate: string | null;
-  estimatedMinutes: number | null;
   /** fractional ordering — 컬럼(status) 내 상대 순서 */
   sortKey: number;
   /** DONE 진입 시 기록, 이탈 시 null */
@@ -169,9 +168,7 @@ export interface Task {
   userId: string;
   /** 소속 팀 — DB NOT NULL이다(개인 태스크 경로 없음) */
   teamId: string;
-  /** 생성자(담당자와 다를 수 있다 — 리더 할당) */
-  createdBy: string | null;
-  /** 난이도 별점 1~5, DEFAULT 3 (효율 공수 정확도 입력) */
+  /** 난이도 별점 1~5, DEFAULT 3 (효율 이행 난이도 비중의 가중치) */
   difficulty: TaskDifficulty;
   /** YYYY-MM-DD — 간트 시작일 */
   startDate: string | null;
@@ -206,16 +203,7 @@ export interface AiSummary {
   content: AiSummaryContent;
   /** 사용자 수정본 markdown — 표시 우선 (F-AI-10) */
   editedContent: string | null;
-  /** LLM 산출 시각 */
-  generatedAt: string;
   createdAt: string;
-}
-
-export interface AiUsageLog {
-  id: string;
-  /** YYYY-MM-DD */
-  usedOn: string;
-  kind: string;
 }
 
 export interface TimeRange {
@@ -226,9 +214,9 @@ export interface TimeRange {
 }
 
 /**
- * notification_settings 4필드. **snooze_minutes는 담지 않는다** — 스누즈는 알림센터의
- * 알림별 축(AppNotification.snoozeUntil)뿐이고 전역 기본값은 소비처가 없다(2026-07-29 확정).
- * 컬럼은 하위 호환으로 DB에 남아 있으나 앱은 읽지도 쓰지도 않는다.
+ * notification_settings 4필드. 스누즈는 알림센터의 알림별 축(AppNotification.snoozeUntil)
+ * 뿐이고 전역 기본값은 소비처가 없다(2026-07-29 확정) — 구 snooze_minutes 컬럼은
+ * 마이그레이션 0640에서 삭제됐다.
  */
 export interface NotificationSettings {
   enabled: boolean;
@@ -256,14 +244,14 @@ export interface MailLog {
   createdAt: string;
 }
 
-// ── 효율 (calc_efficiency 6축 — 가중 15/15/22/18/18/12) ──────────────────────
+// ── 효율 (calc_efficiency 3축 — 가중 45/30/25, 산식 v6) ──────────────────────
 
 /**
  * calc_efficiency 반환 1행.
  *
- * 태스크 계열 4축(plan·due·estimate·throughput)은 **기간 단일값**이라 일자별 행도 같은
- * 값을 싣는다. 모집단이 0인 축은 null이며, 점수 산출에서 가중치까지 함께 빠진다(재정규화).
- * logRate·focusRate는 분모 0일 때 DB가 null을 주지만 화면 계약 유지를 위해 매퍼가 0으로 좁힌다.
+ * 태스크 계열 2축(due·difficulty)은 **기간 단일값**이라 일자별 행도 같은 값을 싣는다.
+ * 모집단이 0인 축은 null이며, 점수 산출에서 가중치까지 함께 빠진다(재정규화).
+ * logRate는 분모 0일 때 DB가 null을 주지만 화면 계약 유지를 위해 매퍼가 0으로 좁힌다.
  */
 export interface EfficiencyDay {
   /** YYYY-MM-DD */
@@ -272,18 +260,12 @@ export interface EfficiencyDay {
   score: number | null;
   /** score가 null이면 null */
   grade: EfficiencyGrade | null;
-  /** 기록 충실도 (가중 15) */
+  /** 기록 충실도 (가중 30) */
   logRate: number;
-  /** 업무 집중 비중 (가중 15) */
-  focusRate: number;
-  /** 계획 이행률 (가중 22) */
-  planRate: number | null;
-  /** 납기 준수율 (가중 18) */
+  /** 납기 준수율 (가중 45) — 완료 시각이 마감 시각을 넘지 않은 몫(난이도 가중) */
   dueRate: number | null;
-  /** 공수 정확도 (가중 18) */
-  estimateRate: number | null;
-  /** 공수 소화율 (가중 12) */
-  throughputRate: number | null;
+  /** 이행 난이도 비중 (가중 25) — 완료 난이도가 "완료 + 마감 지난 미완료" 중 차지하는 몫 */
+  difficultyRate: number | null;
   loggedSlots: number;
   /** 분모에서 뺀 건너뜀 슬롯 수(근무 window 안 기준) */
   skippedSlots: number;
@@ -299,11 +281,8 @@ export interface EfficiencySummary {
   score: number | null;
   grade: EfficiencyGrade | null;
   logRate: number;
-  focusRate: number;
-  planRate: number | null;
   dueRate: number | null;
-  estimateRate: number | null;
-  throughputRate: number | null;
+  difficultyRate: number | null;
   loggedSlots: number;
   skippedSlots: number;
   totalSlots: number;
@@ -319,19 +298,16 @@ export interface CategoryMinutes {
   minutes: number;
 }
 
+/**
+ * 태스크별 투입 시간. 시간 축은 **원시 투입 분 하나뿐이다** — 배분 투입 분(allocated)은
+ * 효율 공수 2성분(산식 v5)만의 내부 축이었고 v6에서 그 성분이 폐기되며 함께 사라졌다.
+ */
 export interface TaskMinutes {
   taskId: string;
   title: string;
   status: TaskStatus;
-  estimatedMinutes: number | null;
   /** 원시 투입 분 — 그 태스크가 놓인 슬롯 수 × 30. 표시 축(불변) */
   minutes: number;
-  /**
-   * 배분 투입 분 — Σ(30 × 그 항목의 생산성 가중치 ÷ 슬롯 내 가중치 합). 슬롯 합계는 항상 30이다.
-   * 효율 공수 2성분(공수 정확도·공수 소화율)이 쓰는 내부 축이며(산식 v5), 화면에서는 공수
-   * 정확도 드릴다운만 원시 투입과 나란히 표기한다 — 카테고리·태스크 통계의 시간 축은 minutes다.
-   */
-  allocatedMinutes: number;
 }
 
 // ── 팀·권한 ────────────────────────────────────────────────────────────────
@@ -339,7 +315,6 @@ export interface TaskMinutes {
 export interface Team {
   id: string;
   name: string;
-  description: string | null;
   createdAt: string;
 }
 
@@ -367,8 +342,9 @@ export interface TeamMemberRow extends TeamMember {
   openIssueCount: number;
   openTaskCount: number;
   /**
-   * IANA 타임존 — 마감 초과 판정의 '오늘' 기준(team_overview의 `timezone(pr.timezone, now())`와
-   * 같은 규약). 표의 카운트와 팝업 필터가 같은 값을 써야 "1을 눌렀는데 목록이 빈다"가 안 생긴다.
+   * IANA 타임존 — 담당자 벽시계로 환산하는 축(최근 기록일 등)의 기준.
+   * 마감 초과 판정에는 쓰지 않는다 — v6부터 `due_at < now()`(시각 경과)라 시간대와 무관하고,
+   * 표의 카운트와 팝업 목록이 같은 술어를 써야 "1을 눌렀는데 목록이 빈다"가 안 생긴다.
    */
   timezone: string;
   /** team_overview 기준 현재 점수 — 산출 불가면 null */
@@ -376,7 +352,7 @@ export interface TeamMemberRow extends TeamMember {
   /** team_overview 기준 등급 */
   grade: EfficiencyGrade | null;
   /**
-   * **선택 팀 한정** · 마감 지난 미완료 태스크 수.
+   * **선택 팀 한정** · 마감 시각이 이미 지난(due_at < now()) 미완료 태스크 수.
    * team_overview.overdue_task_count(팀 무관)가 아니라 클라이언트 축1에서 센 값이다 —
    * 미해결 이슈·미완료 태스크 열과 기준을 맞추기 위함(useTeamMembers 주석 참조).
    */
@@ -423,7 +399,6 @@ export interface Holiday {
   /** YYYY-MM-DD (PK) */
   holidayDate: string;
   name: string;
-  source: HolidaySource;
 }
 
 // ── 집계 스냅샷 (member_summary jsonb 5키 + 휴가·공휴일 확장) ────────────────
@@ -440,11 +415,8 @@ export interface SnapshotTotals {
   occupiedMinutes: number;
   concurrency: number | null;
   logRate: number;
-  focusRate: number;
-  planRate: number | null;
   dueRate: number | null;
-  estimateRate: number | null;
-  throughputRate: number | null;
+  difficultyRate: number | null;
   score: number | null;
   grade: EfficiencyGrade | null;
 }
@@ -475,7 +447,6 @@ export interface SnapshotTask {
   taskId: string;
   title: string;
   status: TaskStatus;
-  estimatedMinutes: number | null;
   /** 기간 내 실투입 분 */
   actualMinutes: number;
 }
@@ -541,20 +512,14 @@ export interface AppSettings {
   baseWorkMinutes: number;
   /** 휴게(분) */
   breakMinutes: number;
-  /** 효율 등급 A 컷오프(0~100) */
-  gradeAMin: number;
-  gradeBMin: number;
-  gradeCMin: number;
-  /** 슬롯 1건에 허용하는 최대 항목 수 — upsert_work_log가 강제한다 */
-  maxEntriesPerSlot: number;
 }
 
 // ── 알림 ────────────────────────────────────────────────────────────────────
 //
-// notifications — 이벤트 알림(태스크 배정·이슈·타임시트 확정 등) + 서버 영속 스누즈.
+// notifications — 이벤트 알림(태스크 배정·이슈·팀/계정·휴가 등) + 서버 영속 스누즈.
 // 정본: .omc/handoffs/notifications_contract.md §1(카탈로그)·§3(시그니처). 배경 설계: 루트 alarm.md.
 
-/** 알림 종류 18종 — 계약 §1 표 정본(트리거/RPC 발화 지점은 alarm.md §3 참조) */
+/** 알림 종류 17종 — 계약 §1 표 정본(트리거/RPC 발화 지점은 alarm.md §3 참조) */
 export type NotificationKind =
   | "TASK_ASSIGNED"
   | "TASK_UNASSIGNED"
@@ -621,10 +586,6 @@ export const SNOOZABLE_KINDS: ReadonlySet<NotificationKind> = new Set<Notificati
 export interface AppNotification {
   id: string;
   kind: NotificationKind;
-  /** 행위자 — 크론형은 null. push 시점 표시명 스냅샷은 title/body에 이미 반영돼 있다 */
-  actorId: string | null;
-  /** 태스크 축 알림의 원본 참조(정리·재검증용) — 그 외 kind는 null */
-  taskId: string | null;
   title: string;
   body: string | null;
   /** '/board?task={id}' 형식 — 기존 딥링크 규약 재사용 */
@@ -636,7 +597,6 @@ export interface AppNotification {
   /** ISO — 알림 스누즈(서버 영속, 슬롯 기록 스누즈와 별개 축) */
   snoozeUntil: string | null;
   createdAt: string;
-  updatedAt: string;
 }
 
 /** 공통 에러 — {domain}.{snake_case} 코드 체계 */

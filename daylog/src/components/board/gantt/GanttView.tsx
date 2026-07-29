@@ -11,9 +11,13 @@
 //    그대로 정본이라 별도 롤백 로직이 없다. 실패 시 toast.apiError.
 //  - dragSeq 가드: 이전 커밋 왕복이 끝나기 전에 새 드래그가 시작되면 낡은 finally가
 //    새 프리뷰를 지우지 않게 한다(moveTask의 moveSeq와 동일).
+//  - **마감 시(hour) 보존**: 마감은 date-only가 아니라 dueAt timestamptz다(효율 v6).
+//    드래그는 날짜 축만 다루므로(gantt-geometry가 순수 날짜 연산) 커밋 시점에 patch.due
+//    (날짜 문자열)와 그 태스크의 **기존 dueAt 로컬 시**(없으면 DEFAULT_DUE_HOUR)를 다시
+//    합쳐 ISO를 만든다 — 드래그로 날짜만 옮기고 시각은 그대로 유지한다.
 //
-// 진행률 = stats_task_minutes / estimated_minutes cap 100% — useTaskMinutes 목록 모드
-// 1회 조회를 칸반과 공유한다(N+1 금지). 행 정렬은 useGanttTasks가 보장(sort_key↑·id).
+// 효율 v6(2026-07-29): 제한시간(estimated_minutes) 폐지로 진행률 오버레이(투입/제한
+// cap 100%)의 근거가 사라져 걷어냈다 — GanttBar는 이제 진행률을 표시하지 않는다.
 
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
@@ -23,8 +27,8 @@ import { useToast } from "@/components/ui/Toast";
 import { useBoardHub } from "@/components/board/BoardHubFilter";
 import { useGanttTasks } from "@/lib/data/gantt";
 import { setTaskDates } from "@/lib/data/mutations/tasks";
-import { useTaskMinutes, useTasks } from "@/lib/data/queries";
-import { todayStr } from "@/lib/time";
+import { useTasks } from "@/lib/data/queries";
+import { DEFAULT_DUE_HOUR, dueAtToLocalParts, localDueToUtc, todayStr } from "@/lib/time";
 import type { Task } from "@/lib/types";
 import { GanttGrid } from "./GanttGrid";
 import { GanttToolbar } from "./GanttToolbar";
@@ -53,29 +57,9 @@ export function GanttView() {
 
   const ganttTasks = useGanttTasks(range.from, range.to);
   const allTasks = useTasks(); // 자식 관계(롤업·완료 가능)·빈 상태 판정의 원천 — 칸반과 캐시 공유
-  const taskMinutes = useTaskMinutes();
 
   const [dragBar, setDragBar] = useState<DragBarOverride | null>(null);
   const dragSeq = useRef(0);
-
-  // 진행률 — 투입 분 / 제한 시간, cap 100%. 제한 시간 미설정이면 null(오버레이 생략).
-  const progressByTask = useMemo(() => {
-    const spent = new Map<string, number>();
-    for (const row of taskMinutes ?? []) spent.set(row.taskId, row.minutes);
-    const map = new Map<string, number | null>();
-    for (const t of ganttTasks ?? []) {
-      map.set(
-        t.id,
-        t.estimatedMinutes
-          ? Math.min(
-              100,
-              Math.round(((spent.get(t.id) ?? 0) / t.estimatedMinutes) * 100),
-            )
-          : null,
-      );
-    }
-    return map;
-  }, [taskMinutes, ganttTasks]);
 
   // 담당자 필터(허브 공통 상태) → 행 모델 → dragBar 프리뷰 겹치기
   const rows = useMemo(() => {
@@ -103,7 +87,13 @@ export function GanttView() {
       setDragBar({ taskId: task.id, ...patch });
       const seq = ++dragSeq.current;
       try {
-        await setTaskDates({ id: task.id, start: patch.start, due: patch.due });
+        // 드래그는 날짜 축만 옮긴다 — 마감의 로컬 '시'는 기존 dueAt에서 그대로 가져온다
+        // (dueAt이 없던 태스크가 드래그로 처음 마감을 갖게 되면 DEFAULT_DUE_HOUR).
+        const hour = task.dueAt
+          ? dueAtToLocalParts(task.dueAt).hour
+          : DEFAULT_DUE_HOUR;
+        const due = patch.due ? localDueToUtc(patch.due, hour) : null;
+        await setTaskDates({ id: task.id, start: patch.start, due });
       } catch (err) {
         // 실패 → 오버라이드 폐기로 캐시 정본(드래그 이전 위치) 복원 + 오류 토스트
         toast.apiError(err);
@@ -177,7 +167,6 @@ export function GanttView() {
           range={range}
           preset={preset}
           rows={rows}
-          progressByTask={progressByTask}
           onPreview={previewDrag}
           onCancelPreview={cancelPreview}
           onCommit={commitDrag}

@@ -96,8 +96,9 @@ export function TasksWidget({ date, className }: TasksWidgetProps) {
 }
 
 function TaskRow({ task, today }: { task: Task; today: string }) {
-  const overdue = Boolean(task.dueDate && task.dueDate < today);
-  const dueToday = task.dueDate === today;
+  // 기한 초과는 마감 **시각** 경과(due_at < now)로 판정한다 — 팀 표·RPC와 같은 기준.
+  const overdue = Boolean(task.dueAt && new Date(task.dueAt).getTime() < Date.now());
+  const dueToday = !overdue && task.dueDate === today;
 
   return (
     <li>

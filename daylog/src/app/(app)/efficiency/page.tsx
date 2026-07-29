@@ -4,7 +4,7 @@
 // 지표·통계는 서버 RPC 조회 훅(useEfficiency·useCategoryMinutes·useTaskMinutes)으로 로드한다(null=로딩).
 //
 // **기간 합계 행 계약**: 본인 경로 calc_efficiency 반환의 day IS NULL 행이 기간 합계다.
-// 총점 카드·6분해 카드는 그 합계 행을, 추이 차트는 day ≠ null 일자별 행만 쓴다.
+// 총점 카드·3분해 카드는 그 합계 행을, 추이 차트는 day ≠ null 일자별 행만 쓴다.
 // rpcToEfficiencySummary가 두 축을 갈라 두므로(summary 스칼라 = 합계 행 · summary.days = 일자별)
 // 이 화면은 어느 쪽도 재합산하지 않는다 — 일자별 score를 평균해 총점을 만드는 것은 금지다.
 //
@@ -22,7 +22,6 @@ import {
   useEfficiency,
   useProfile,
   useTaskMinutes,
-  useTasks,
   useTeamMembers,
   useTeamOverview,
 } from "@/lib/data/queries";
@@ -47,8 +46,6 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { TextField } from "@/components/ui/TextField";
 import { CategoryBarChart } from "@/components/charts/CategoryBarChart";
 import { TrendChart, type TrendPoint } from "@/components/charts/TrendChart";
-import { AdherenceTable } from "@/components/efficiency/AdherenceTable";
-import { buildAdherenceRows } from "@/components/efficiency/adherence";
 import { BreakdownCard } from "@/components/efficiency/BreakdownCard";
 import { ScoreCard } from "@/components/efficiency/ScoreCard";
 import { TaskMinutesTable } from "@/components/efficiency/TaskMinutesTable";
@@ -166,18 +163,15 @@ export default function EfficiencyPage() {
   const summary = useEfficiency(from, to, viewingSelf ? undefined : targetId);
   const categories = useCategoryMinutes(from, to);
   const tasks = useTaskMinutes(from, to);
-  // 공수 정확도 모집단의 실투입은 **태스크 전 기간** 합계다 — 기간 인자 없이 한 번 더 부른다.
-  // 목록 모드라 태스크 수와 무관하게 1회 왕복이고, 키가 달라 위 기간 조회와 섞이지 않는다.
-  const allTaskMinutes = useTaskMinutes();
-  const allTasks = useTasks();
 
   /**
    * 일자별 추이 — **day ≠ null 행만**(mapper가 합계 행을 days에서 제외한다).
    * 주말·휴무일(totalSlots=0) 제외, score=null인 날은 선 끊김 (F-EFF-05).
    *
    * **팀원 경로의 일자별 행에는 점수가 없다** — member_summary의 by_day는 기록 축
-   * (logged_slots·log_rate·entry_count)만 담고 태스크 계열 4축은 기간 단일값이라 totals에만 있다.
-   * 그래서 팀원 조회에서는 같은 차트를 기록률 추이로 돌린다(빈 차트를 내지 않는다).
+   * (logged_slots·log_rate·entry_count)만 담고 태스크 계열 2축(납기 준수율·이행 난이도 비중)은
+   * 기간 단일값이라 totals에만 있다. 그래서 팀원 조회에서는 같은 차트를 기록률 추이로
+   * 돌린다(빈 차트를 내지 않는다).
    */
   const trendData = useMemo<EffTrendPoint[]>(() => {
     if (!summary) return [];
@@ -190,27 +184,13 @@ export default function EfficiencyPage() {
       }));
   }, [summary, viewingSelf]);
 
-  // 공수 정확도 드릴다운 행 — 서버 성분값의 내역이며 여기서 성분을 재산출하지 않는다
-  const adherenceRows = useMemo(() => {
-    if (!allTasks || !allTaskMinutes || !profile) return null;
-    return buildAdherenceRows(
-      allTasks,
-      allTaskMinutes,
-      profile.id,
-      from,
-      to,
-      profile.timezone,
-    );
-  }, [allTasks, allTaskMinutes, profile, from, to]);
-
   /**
-   * 카테고리·태스크 통계와 공수 정확도 드릴다운은 **본인 조회에서만** 낸다.
+   * 카테고리·태스크 통계는 **본인 조회에서만** 낸다.
    * stats_category_minutes·stats_task_minutes는 대상자 인자가 없고 auth.uid()로 고정돼 있어
    * 팀원을 선택한 상태에서 그리면 조회자 본인 데이터가 팀원 것처럼 표시된다.
    * 팀원의 카테고리·태스크 분포는 /team 드릴다운(member_summary의 by_category·by_task)이 담당한다.
    */
-  const selfOnlyReady =
-    categories !== null && tasks !== null && adherenceRows !== null;
+  const selfOnlyReady = categories !== null && tasks !== null;
 
   let body: ReactNode;
   if (summary === null || (viewingSelf && !selfOnlyReady)) {
@@ -250,7 +230,7 @@ export default function EfficiencyPage() {
   } else {
     body = (
       <div className="flex flex-col gap-4 animate-enter">
-        {/* 총점·6분해는 기간 합계 행을 쓴다 — summary 스칼라가 그 행이다 */}
+        {/* 총점·3분해는 기간 합계 행을 쓴다 — summary 스칼라가 그 행이다 */}
         <div className="grid gap-4 lg:grid-cols-2">
           <ScoreCard summary={summary} />
           <BreakdownCard summary={summary} />
@@ -296,21 +276,6 @@ export default function EfficiencyPage() {
         {viewingSelf ? (
           <>
             <Card variant="outlined" className="flex flex-col gap-4">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h2 className="text-title-md text-on-surface">
-                  태스크별 공수 정확도
-                </h2>
-                <span className="text-body-sm text-on-surface-variant">
-                  기간 내 완료 · 제한 시간 지정 · 실투입 기록이 모두 있는 태스크
-                </span>
-              </div>
-              <AdherenceTable
-                rows={adherenceRows ?? []}
-                estimateRate={summary.estimateRate}
-              />
-            </Card>
-
-            <Card variant="outlined" className="flex flex-col gap-4">
               <h2 className="text-title-md text-on-surface">
                 카테고리별 누적 시간
               </h2>
@@ -347,10 +312,10 @@ export default function EfficiencyPage() {
             />
             <p className="text-body-sm text-on-surface-variant">
               팀원 조회에서는 점수·구성요소 분해·일자별 기록률만 표시합니다.
-              카테고리·태스크 통계와 공수 정확도 내역은 본인 조회 전용입니다 — 해당 통계
-              함수가 대상자 지정을 받지 않아 조회자 본인 데이터를 팀원 것처럼 보여 줄
-              위험이 있기 때문입니다. 팀원의 카테고리·태스크 분포는 팀 관리 화면의 팀원
-              드릴다운에서 봅니다.
+              카테고리·태스크 통계는 본인 조회 전용입니다 — 해당 통계 함수가 대상자
+              지정을 받지 않아 조회자 본인 데이터를 팀원 것처럼 보여 줄 위험이 있기
+              때문입니다. 팀원의 카테고리·태스크 분포는 팀 관리 화면의 팀원 드릴다운에서
+              봅니다.
             </p>
           </Card>
         )}
@@ -364,7 +329,7 @@ export default function EfficiencyPage() {
       <div className="shrink-0">
         <PageHeader
           title="효율 지표"
-          description="기간별 효율 점수와 6축 구성요소·추이를 확인합니다."
+          description="기간별 효율 점수와 3축 구성요소·추이를 확인합니다."
         />
 
         {/* 375px에서 4옵션이 넘칠 수 있어 가로 스크롤 허용 */}

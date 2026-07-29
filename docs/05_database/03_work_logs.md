@@ -2,7 +2,7 @@
 
 > **대상**: DayLog — 30분 슬롯 원장과 기록 항목(work_logs · work_log_entries)
 > **작성일**: 2026-07-29
-> **원천**: db_migration/0050_work_logs.sql · db_migration/0110_indexes.sql · db_migration/0210_rls_policies.sql · db_migration/0500_rpc_onboarding_worklog.sql · db_migration/0432_efficiency_v5_weighted_allocation.sql · 라이브 Supabase 실측(2026-07-29)
+> **원천**: db_migration/0050_work_logs.sql · db_migration/0110_indexes.sql · db_migration/0210_rls_policies.sql · db_migration/0500_rpc_onboarding_worklog.sql · db_migration/0432_efficiency_v5_weighted_allocation.sql · db_migration/0640_drop_unused_objects.sql · 라이브 Supabase 실측(2026-07-29)
 
 서비스의 원장이다. 구조는 **work_logs(슬롯당 1행) 1:N work_log_entries N:1 tasks**이며, 슬롯은 UTC 30분 그리드에 정렬되고 한 슬롯에 여러 업무를 동시에 기록할 수 있다. 항목 수 상한은 없다.
 
@@ -146,10 +146,10 @@ erDiagram
 
 - **저장은 upsert_work_log RPC 하나로 한다**: 슬롯 upsert 후 그 슬롯의 항목을 **전량 삭제하고 재삽입**한다. 부분 갱신을 두지 않아 화면이 보낸 항목 배열이 곧 저장 상태이며, 순서·삭제·추가가 한 트랜잭션에서 원자적으로 반영된다. 반환은 슬롯 id다.
 - **선검증 2종이 RPC 안에 있다**: 30분 격자 위반은 log.invalid_slot(422), 보관 카테고리 참조는 log.category_archived(422)다. 뒤엣것은 FK로 표현할 수 없는 검사다 — 보관은 행 삭제가 아니라 컬럼 갱신이라 참조 대상이 여전히 존재한다.
-- **직전 슬롯 복사는 copy_previous_slot이 한다**: 직전 30분 슬롯의 category_id·task_id·sort_order 구성을 복제하되 **memo는 복제하지 않는다**. 교체 자체는 upsert_work_log에 위임한다.
+- **직전 슬롯 복사 RPC(copy_previous_slot)는 0640에서 제거됐다**: 앱이 호출한 적이 없고 본문에 memo 유실 버그가 있던 미사용 복제 RPC였다. 현재 직전 슬롯 복사 기능은 없다.
 - **auto_start_task가 상태 전이를 자동화한다**: 항목에 태스크를 연결하면 그 태스크가 BACKLOG·TODO일 때 IN_PROGRESS로 옮기고 sort_key를 IN_PROGRESS 컬럼 맨 뒤(최대값 + 1000)로 민다. 기록이 곧 착수 신호라는 규약이며 DONE·이미 IN_PROGRESS인 태스크는 건드리지 않는다.
-- **항목 수 상한을 두지 않는다**(v5). 배분 축이 슬롯 합을 30으로 고정해 공수 팽창을 막으므로 개수를 막을 근거가 사라졌다. app_settings.max_entries_per_slot 컬럼과 값 6은 존치하되 어떤 함수도 읽지 않는다. log.entry_limit_exceeded 코드는 하위 호환으로 남아 있고 서버가 발화하지 않는다.
-- **memo가 팀에 새지 않는 것은 구조적 강제다**: member_summary는 jsonb 5키(period · totals · by_day · by_category · by_task)를 고정 반환하고 memo 키가 없으며, member_task_entries·week_grid도 반환 타입에 memo를 담지 않는다. 정책을 넓히지 않는 것과 반환 타입에서 빼는 것이 이중으로 겹친다.
+- **항목 수 상한을 두지 않는다**(v5). 배분 축이 슬롯 합을 30으로 고정해 공수 팽창을 막으므로 개수를 막을 근거가 사라졌다. app_settings.max_entries_per_slot 컬럼은 0640에서 제거됐다. log.entry_limit_exceeded 코드는 하위 호환으로 남아 있고 서버가 발화하지 않는다.
+- **memo가 팀에 새지 않는 것은 구조적 강제다**: member_summary는 jsonb 5키(period · totals · by_day · by_category · by_task)를 고정 반환하고 memo 키가 없으며, member_task_entries도 반환 타입에 memo를 담지 않는다. 정책을 넓히지 않는 것과 반환 타입에서 빼는 것이 이중으로 겹친다.
 - **근무시간 밖 기록을 허용한다**: logged_at에 근무 window 제약이 없어 00:00~23:30 전 슬롯을 입력할 수 있다. 근무 window는 효율 분모의 산출 축일 뿐 입력 제한이 아니다([14_work_schedules_policy.md](./14_work_schedules_policy.md)).
 
 ## 관련 문서

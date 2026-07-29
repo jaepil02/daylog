@@ -1,12 +1,12 @@
 # 09_functions_triggers — 함수·트리거
 
-> **대상**: DayLog — 함수 53종(public 44 + private 9) · security definer 29 · 트리거 38 · 효율 산식 v5 코어
+> **대상**: DayLog — 함수 47종(public 38 + private 9) · security definer 28 · 트리거 38 · 효율 산식 v5 코어
 > **작성일**: 2026-07-29
-> **원천**: 라이브 Supabase 실측(2026-07-29 — pg_proc · pg_trigger · pg_proc.proacl 전수 조회, 함수 본문 md5 대조) · db_migration/0200_rls_helpers.sql · 0300_trigger_functions.sql · 0300_no_personal_tasks_guard_fix.sql · 0310_triggers.sql · 0310_team_members_delete_guard_fix.sql · 0400_efficiency.sql · 0410_stats_functions.sql · 0420_team_aggregates.sql · 0430_efficiency_skipped_slots_fix.sql · 0431_member_summary_skipped_axis_fix.sql · 0432_efficiency_v5_weighted_allocation.sql · 0500~0560 RPC · 0600~0602 알림 · 0610 · 0620
+> **원천**: 라이브 Supabase 실측(2026-07-29 — pg_proc · pg_trigger · pg_proc.proacl 전수 조회, 함수 본문 md5 대조) · db_migration/0200_rls_helpers.sql · 0300_trigger_functions.sql · 0300_no_personal_tasks_guard_fix.sql · 0310_triggers.sql · 0310_team_members_delete_guard_fix.sql · 0400_efficiency.sql · 0410_stats_functions.sql · 0420_team_aggregates.sql · 0430_efficiency_skipped_slots_fix.sql · 0431_member_summary_skipped_axis_fix.sql · 0432_efficiency_v5_weighted_allocation.sql · 0500~0560 RPC · 0600~0602 알림 · 0610 · 0620 · 0640_drop_unused_objects.sql
 
 **집계는 DB에서 수행한다.** 효율 6축 산식의 유일한 정의처는 private.calc_efficiency_core이며, 본인 조회는 definer 래퍼 public.calc_efficiency가, 타인 조회는 팀 집계 definer 2종이 코어를 호출한다. 여기에 역할 판정 헬퍼, 상태 자동화·컬럼 가드 트리거, 알림 발화 트리거, 원자 연산 RPC가 더해진다.
 
-**53종 전부 SET search_path = '' 를 갖는다**(예외 없음). 모든 객체 참조를 public. · private. · auth. 로 한정해 search_path 주입을 막는다.
+**47종 전부 SET search_path = '' 를 갖는다**(예외 없음). 모든 객체 참조를 public. · private. · auth. 로 한정해 search_path 주입을 막는다.
 
 ---
 
@@ -17,25 +17,26 @@
 | private 헬퍼 | 5 | is_admin · is_my_member · led_team_ids · my_team_ids · shares_team | **5** |
 | private 산출 코어 | 1 | calc_efficiency_core | **1** |
 | private 알림 | 3 | push_notification · notify_person_label · notify_status_label | 2 |
-| public 팀 집계 | 4 | team_overview · member_summary · member_task_entries · my_access_history | **4** |
+| public 팀 집계 | 3 | team_overview · member_summary · member_task_entries | **3** |
 | public 본인 효율 래퍼 | 1 | calc_efficiency | **1** |
-| public 보조 집계 | 5 | stats_category_minutes · stats_task_minutes · week_grid · dashboard_today · wbs_tree | 0 |
-| public 앱 RPC | 14 | complete_onboarding · upsert_work_log · copy_previous_slot · move_task · set_task_dates · add_subtask · reassign_task · promote_issue_to_task · set_leave · delete_leave · set_daily_schedule · claim_ai_usage · claim_mail_send · handover_user | 3 |
+| public 보조 집계 | 2 | stats_category_minutes · stats_task_minutes | 0 |
+| public 앱 RPC | 12 | complete_onboarding · upsert_work_log · move_task · set_task_dates · add_subtask · reassign_task · promote_issue_to_task · set_leave · delete_leave · claim_ai_usage · claim_mail_send · handover_user | 3 |
 | public 트리거 함수 | 20 | 아래 트리거 함수 절 참조 | **13** |
 
-- public 44 = 트리거 함수 20 + 호출형 24(팀 집계 4 + 래퍼 1 + 보조 집계 5 + 앱 RPC 14). private 9 = 헬퍼 5 + 코어 1 + 알림 3.
+- public 38 = 트리거 함수 20 + 호출형 18(팀 집계 3 + 래퍼 1 + 보조 집계 2 + 앱 RPC 12). private 9 = 헬퍼 5 + 코어 1 + 알림 3.
 - private 9종 중 **notify_status_label만 invoker**다 — 인자로 받은 문자열을 라벨로 바꿀 뿐 테이블을 읽지 않는다.
-- 앱 RPC 14종 중 definer는 complete_onboarding · reassign_task · handover_user 3종이다.
+- 앱 RPC 12종 중 definer는 complete_onboarding · reassign_task · handover_user 3종이다.
+- **0640이 미사용 RPC 6종(dashboard_today · my_access_history · set_daily_schedule · wbs_tree · week_grid · copy_previous_slot)을 DROP했다** — 앞의 함수 구성표는 그 이후 상태다([10_migrations_seed.md](./10_migrations_seed.md)).
 
-### security definer 전수 29종
+### security definer 전수 28종
 
 | 구분 | 수 | 목록 |
 |------|:--:|------|
 | private | **8** | calc_efficiency_core · is_admin · is_my_member · led_team_ids · my_team_ids · notify_person_label · push_notification · shares_team |
-| public 호출형 | **8** | calc_efficiency · complete_onboarding · handover_user · member_summary · member_task_entries · my_access_history · reassign_task · team_overview |
+| public 호출형 | **7** | calc_efficiency · complete_onboarding · handover_user · member_summary · member_task_entries · reassign_task · team_overview |
 | public 트리거 함수 | **13** | notify_leave_deleted · notify_leave_inserted · notify_leave_updated · notify_task_activity · notify_task_attachment · notify_task_comment · notify_task_issue · notify_team_member · profiles_admin_guard · profiles_last_admin_guard · task_activity_log · tasks_hierarchy_guard · team_members_delete_guard |
 
-8 + 8 + 13 = **29**이며 public 21 + private 8로도 같은 값이다.
+8 + 7 + 13 = **28**이며 public 20 + private 8로도 같은 값이다. **my_access_history(구 definer)가 0640에서 삭제되며 29 → 28로 줄었다.**
 
 **판정 기준은 "invoker면 판정이 틀리는가" 하나다.**
 
@@ -46,7 +47,6 @@
 | calc_efficiency(래퍼) | 코어의 EXECUTE가 authenticated에서 회수돼 있어 invoker로는 코어를 호출할 수 없다(42501). **대상 지정 인자가 없어** definer로 두어도 타인을 고를 수 없다 |
 | team_overview · member_summary | 코어를 호출해야 하고 감사 행을 정책 부재 테이블에 써야 한다. 반환에 memo가 없고 감사를 남기는 것이 안전성 근거다 |
 | member_task_entries | 코어는 부르지 않지만 타인 소유 work_log_entries를 직접 읽어야 한다. invoker면 거부가 아니라 0행이 돌아와 "투입 없는 태스크"로 오독된다 |
-| my_access_history | 열람자 표시명을 붙여야 하는데 profiles_select의 shares_team 축에 가려 타 팀 리더·admin이 0행으로 보인다 |
 | push_notification · notify_person_label | notifications에 INSERT 정책이 없고, 라벨 해석이 profiles·team_members를 가로질러 읽는다 |
 | tasks_hierarchy_guard | parent_id가 단일 컬럼 FK라 가시성 밖 태스크도 부모가 될 수 있다(FK는 RLS를 우회한다). invoker면 조상 사슬이 짧게 보여 깊이 상한이 우회된다 |
 | profiles_admin_guard · profiles_last_admin_guard | 마지막 admin 판정이 **전역 COUNT**다. invoker면 다른 팀의 admin이 안 보여 오판한다 |
@@ -66,13 +66,13 @@
 | postgres만 | private: calc_efficiency_core · notify_person_label · notify_status_label · push_notification |
 | postgres, authenticated | private: is_admin · is_my_member · led_team_ids · my_team_ids · shares_team |
 | postgres, service_role만 (0601 하드닝) | notifications_column_guard · notify_leave_deleted · notify_leave_inserted · notify_leave_updated · notify_task_activity · notify_task_attachment · notify_task_comment · notify_task_issue · notify_team_member |
-| postgres, authenticated, service_role (PUBLIC·anon 회수됨) | calc_efficiency · complete_onboarding · dashboard_today · handover_user · member_summary · member_task_entries · my_access_history · reassign_task · stats_category_minutes · stats_task_minutes · wbs_tree · week_grid |
-| **PUBLIC 기본 grant 잔존(anon 포함)** | add_subtask · auto_start_task · claim_ai_usage · claim_mail_send · copy_previous_slot · delete_leave · move_task · profiles_admin_guard · profiles_last_admin_guard · promote_issue_to_task · set_daily_schedule · set_leave · set_task_dates · set_updated_at · sync_completed_at · task_activity_log · task_issues_guard · tasks_column_guard · tasks_hierarchy_guard · team_members_delete_guard · team_overview · upsert_work_log · work_log_entries_limit_guard |
+| postgres, authenticated, service_role (PUBLIC·anon 회수됨) | calc_efficiency · complete_onboarding · handover_user · member_summary · member_task_entries · reassign_task · stats_category_minutes · stats_task_minutes · team_overview |
+| **PUBLIC 기본 grant 잔존(anon 포함)** | add_subtask · auto_start_task · claim_ai_usage · claim_mail_send · delete_leave · move_task · profiles_admin_guard · profiles_last_admin_guard · promote_issue_to_task · set_leave · set_task_dates · set_updated_at · sync_completed_at · task_activity_log · task_issues_guard · tasks_column_guard · tasks_hierarchy_guard · team_members_delete_guard · upsert_work_log · work_log_entries_limit_guard |
 
 - **calc_efficiency_core는 authenticated에 EXECUTE가 없다.** 세션이 코어를 직접 부를 수 없어야 대상 지정이 불가능해진다 — 래퍼가 definer일 수밖에 없는 이유이자 접근 통제의 축이다.
 - **push_notification도 마찬가지다** — 세션이 알림을 만들 수 없다는 성질을 EXECUTE 회수와 INSERT 정책 부재가 이중으로 보장한다.
 - **PUBLIC grant가 남은 함수들 중 트리거 함수는 반환형이 trigger라 직접 호출이 0A000으로 실패한다.** 0601이 알림 계열만 회수하고 0300 시대의 기존 함수는 "이 파일의 소유가 아니다"라며 남겼다.
-- **team_overview는 anon EXECUTE가 열려 있다** — 0620이 시그니처를 (uuid)에서 (uuid, date, date)로 바꾸며 revoke·grant를 다시 걸지 않아 생긴 상태다. 함수 본문 첫 줄이 auth.uid() IS NULL을 28000으로 끊어 fail-closed이므로 실질 피해는 없으나, 0602가 complete_onboarding에 대해 같은 문제를 고친 선례가 있어 후속 정리 대상이다(잔여 목록의 정본은 [../01_overview/05_priorities_roadmap.md](../01_overview/05_priorities_roadmap.md)).
+- **team_overview의 anon EXECUTE는 0640에서 닫혔다** — 0620이 시그니처를 (uuid)에서 (uuid, date, date)로 바꾸며 revoke·grant를 다시 걸지 않아 anon EXECUTE가 열려 있었다(함수 본문 첫 줄이 auth.uid() IS NULL을 28000으로 끊어 fail-closed였으므로 실질 피해는 없었다). 0640이 반환 타입에서 avatar_url을 빼려고 함수를 DROP 후 재생성하면서 revoke all(public·anon) → grant(authenticated·service_role)를 다시 걸어 정리했다.
 
 ---
 
@@ -149,19 +149,16 @@ grade = 'A' if score >= app_settings.grade_a_min (85)
 
 ---
 
-## 보조 집계 함수 5종 (security invoker)
+## 보조 집계 함수 2종 (security invoker)
 
 | 함수 | 반환 | 내용 |
 |------|------|------|
 | stats_category_minutes(p_from, p_to) | TABLE 5 | 카테고리별 **투입 분** + 기간 점유 분. 근무 외 슬롯도 포함한다 |
 | stats_task_minutes(p_task_id, p_from, p_to) | TABLE 4 | total_minutes(**투입 분** — 놓인 슬롯 수 × 30) + **allocated_minutes(배분 투입 분)**. 기간 인자를 생략하면 전 기간이며, 기간 밖 항목만 가진 태스크는 제외된다 |
-| week_grid(p_from, p_to) | TABLE 6 | 주간 슬롯+항목 단일 조회(N+1 금지). entries jsonb에 **memo를 담지 않는다** |
-| dashboard_today() | TABLE 10 | 대시보드 단일 왕복 — 기록 슬롯·총 슬롯·기록률·항목 수·점유 분·동시 진행 밀도·최다 카테고리·미완료/지연 태스크 수·다음 마감일 |
-| wbs_tree(p_root_id) | TABLE 8 | 재귀 CTE(상한 16)로 depth·계층 코드(1.2.3 형식)·정렬 경로 산출 |
 
-- 다섯 다 invoker다 — 본인 데이터만 읽으므로 RLS가 그대로 옳은 답을 낸다.
+- 둘 다 invoker다 — 본인 데이터만 읽으므로 RLS가 그대로 옳은 답을 낸다.
 - **stats_task_minutes가 두 축을 함께 주는 것이 v5의 표면이다**: 화면은 사람이 읽는 투입 분과 점수에 쓰이는 배분 투입 분을 나란히 보여 줘 산식의 근거를 드러낸다.
-- **dashboard_today · week_grid · wbs_tree · copy_previous_slot · set_daily_schedule · my_access_history 6종은 현재 앱이 호출하지 않는다** — DB 호출형 24종 중 앱 호출 RPC는 18종이다([../06_api/README.md](../06_api/README.md)).
+- **0640이 앱 미호출 6종(dashboard_today · week_grid · wbs_tree · copy_previous_slot · set_daily_schedule · my_access_history)을 모두 제거했다** — DB 호출형 18종 전부를 앱이 호출한다([../06_api/README.md](../06_api/README.md)).
 
 ---
 
@@ -179,23 +176,24 @@ grade = 'A' if score >= app_settings.grade_a_min (85)
 
 ---
 
-## 팀 집계 함수 4종 (security definer · memo 미유출 · 감사 기록)
+## 팀 집계 함수 3종 (security definer · memo 미유출 · 감사 기록)
 
 | 함수 | 반환 | 감사 | 내용 |
 |------|------|:----:|------|
-| team_overview(p_team_id, p_from, p_to) | TABLE 12 | 팀원 **1인당 1행** | 리더·admin 검증 → 팀원별 코어 합계 행 + 미완료·지연 태스크 수 + OPEN 이슈 수 + 오늘 휴가 여부. 기간 인자는 0620이 더한 선택 인자이며 **한쪽만 주면 거부**한다. 생략 시 당월 1일~오늘 |
+| team_overview(p_team_id, p_from, p_to) | TABLE 11 | 팀원 **1인당 1행** | 리더·admin 검증 → 팀원별 코어 합계 행 + 미완료·지연 태스크 수 + OPEN 이슈 수 + 오늘 휴가 여부. 기간 인자는 0620이 더한 선택 인자이며 **한쪽만 주면 거부**한다. 생략 시 당월 1일~오늘 |
 | member_summary(p_user_id, p_from, p_to, p_scope) | jsonb | 호출당 1행 | jsonb **5키 고정** — period · totals · by_day · by_category · by_task. **memo 키를 두지 않는다**. skipped 축은 코어 값을 그대로 싣는다 |
 | member_task_entries(p_task_id, p_from, p_to) | TABLE 6 | 타인 열람 시 1행 | 태스크 1건의 투입 내역(day · logged_at · category · color · engaged_minutes). memo 미반환 |
-| my_access_history() | TABLE 4 | **남기지 않는다** | 본인 피열람 이력(accessed_at · viewer_name · scope · team_name) |
 
 **두 성질을 명시적으로 강제한다.**
 
 1. **memo가 반환 타입에 없다** — 정책을 넓히지 않은 것과 반환 타입에서 뺀 것이 이중으로 겹친다. member_summary의 jsonb 5키 고정이 특히 강한 형태다(키를 더하려면 함수를 고쳐야 한다).
 2. **감사 행을 남긴다** — team_access_logs에 INSERT 정책이 없어 세션이 위조·삭제할 수 없다. team_overview는 팀원 수만큼 행을 남기므로 감사 원장이 팀 규모에 비례해 쌓인다.
 
-my_access_history가 감사를 남기지 않는 이유는 자기 이력 조회까지 기록하면 원장이 자기 참조로 부풀기 때문이다.
+**team_overview의 반환 TABLE은 0640에서 12 → 11로 줄었다** — 아바타 업로드가 구현된 적이 없던 avatar_url을 반환에서 뺐다([10_migrations_seed.md](./10_migrations_seed.md)).
 
-**초입 검증**: 넷 다 auth.uid()가 NULL이면 auth.unauthenticated로 끊고, 팀 집계 3종은 리더·admin 여부를 team.not_leader로, 대상 존재를 common.not_found로 검사한다. 기간 검증은 efficiency.invalid_period다.
+**my_access_history()는 0640에서 제거됐다** — team_access_logs의 유일한 읽기 경로였고 코드·DB 양측 참조가 0건으로 재확인돼 삭제됐다. 이로써 team_access_logs는 감사 전용(write-only) 인프라로 확정됐다 — 기록 경로(이 절의 definer 3종)만 있고 조회 경로는 없다([12_teams.md](./12_teams.md)).
+
+**초입 검증**: 셋 다 auth.uid()가 NULL이면 auth.unauthenticated로 끊고, 리더·admin 여부를 team.not_leader로, 대상 존재를 common.not_found로 검사한다. 기간 검증은 efficiency.invalid_period다.
 
 ---
 
@@ -263,13 +261,12 @@ my_access_history가 감사를 남기지 않는 이유는 자기 이력 조회�
 
 ---
 
-## 앱 RPC 14종
+## 앱 RPC 12종
 
 | 함수 | definer | 내용 | 에러 |
 |------|:-------:|------|------|
 | complete_onboarding(p_display_name, p_timezone, p_work_start, p_work_end, p_disclosure_ack) | **✔** | profiles·notification_settings·mail_settings upsert + onboarded_at·disclosure_ack_at 기록. p_disclosure_ack이 true가 아니면 거부. 이후 관할 LEADER + admin 전원에게 MEMBER_ONBOARDED(겸직자는 배열로 중복 제외) | auth.unauthenticated · onb.disclosure_required |
 | upsert_work_log(p_logged_at, p_skipped, p_entries) | ✗ | 30분 격자·보관 카테고리 선검증 → work_logs upsert → 항목 **전량 삭제 후 재삽입**. 반환은 슬롯 id | auth.unauthenticated · common.validation_failed · log.invalid_slot · log.category_archived |
-| copy_previous_slot(p_logged_at) | ✗ | 직전 슬롯의 항목 구성 복제(**memo 제외**). 교체는 upsert_work_log에 위임 | auth.unauthenticated · common.not_found · log.invalid_slot |
 | move_task(p_id, p_to_status, p_to_index) | ✗ | 이웃 sort_key 중간값 산출 → **1행만 UPDATE**. completed_at은 건드리지 않는다 | auth.unauthenticated · common.not_found |
 | set_task_dates(p_id, p_start, p_due) | ✗ | start_date·due_date를 한 UPDATE로 반영. **권한 판정은 tasks_column_guard가 전담**한다 | auth.unauthenticated · common.not_found · board.invalid_date_range |
 | add_subtask(p_parent_id, p_title, p_user_id) | ✗ | 부모의 team_id·담당자 상속, sort_key는 담당자 BACKLOG 맨 뒤. 깊이 검증은 조기 실패용이고 최종 판정은 tasks_hierarchy_guard | auth.unauthenticated · common.not_found · team.not_leader · board.invalid_hierarchy |
@@ -277,14 +274,14 @@ my_access_history가 감사를 남기지 않는 이유는 자기 이력 조회�
 | promote_issue_to_task(p_issue_id) | ✗ | 같은 팀·같은 담당자로 태스크 생성 + promoted_task_id 기록. **이슈를 자동 RESOLVED로 바꾸지 않는다** | auth.unauthenticated · common.not_found · team.issue_already_promoted |
 | set_leave(p_from, p_to, p_type, p_memo) | ✗ | 기간을 일자별 leaves 행으로 전개해 한 statement로 멱등 upsert. 반환은 전개 행 수 | auth.unauthenticated · log.leave_invalid_range · log.leave_range_too_long |
 | delete_leave(p_from, p_to) | ✗ | 기간 내 본인 휴가 삭제, 삭제 행 수 반환 | auth.unauthenticated · log.leave_invalid_range |
-| set_daily_schedule(p_work_date, p_start_time, p_end_time) | ✗ | 일별 근무 window upsert. p_end_time이 NULL이면 base_work_minutes + break_minutes로 **저장 시점에 한 번만** 산출. 출근 창은 검사하지 않는다 | auth.unauthenticated · common.not_found · common.validation_failed · log.invalid_work_schedule |
 | claim_ai_usage(p_kind, p_tokens) | ✗ | pg_advisory_xact_lock 후 사용자 시간대 오늘 건수 카운트 → 상한 미만이면 1행 INSERT하고 잔여 반환. **상한 폴백 20** | auth.unauthenticated · ai.daily_limit_exceeded |
 | claim_mail_send(p_kind) | ✗ | 수신 마스터 확인 → 개인 축(사용자 시간대, 폴백 5) + 전역 축(서비스 시간대, 폴백 500) 판정. **판정만 하고 mail_logs INSERT는 service role이 한다** | auth.unauthenticated · mail.disabled · mail.daily_quota_exceeded |
 | handover_user(p_from, p_to) | **✔** | admin 검증 → 인수자 적격(존재·본인 아님·이관 대상 태스크의 모든 팀에 소속) → work_log_entries.task_id 해제 → 태스크 축 알림 억제 GUC를 세운 채 tasks·task_issues 담당자 일괄 이관 → HANDOVER_RECEIVED 1건. 반환 jsonb(task_count · issue_count · entry_unlinked) | auth.unauthenticated · common.not_found · team.not_admin · team.handover_invalid_target · team.handover_target_not_member |
 
 - **원자성이 RPC를 두는 이유다**: 슬롯 전량 교체 · 기간 전개 upsert · 상한 카운트와 삽입 · 담당자 이관과 항목 해제는 전부 여러 문장이 한 트랜잭션에 묶여야 한다.
 - **판정처를 하나로 둔다**: set_task_dates가 권한 분기를 갖지 않는 것, promote_issue_to_task가 이력을 직접 쓰지 않고 트리거에 맡기는 것, move_task가 completed_at을 건드리지 않는 것이 같은 원칙이다.
-- **claim_ai_usage의 라이브 본문과 리포지토리 파일이 어긋난다** — 파일(0530_rpc_ops.sql)은 폴백 10, 라이브는 20이다. 파일 없이 적용된 마이그레이션이 라이브를 20으로 덮었고 파일에 반영되지 않았다. **53종 중 본문 md5가 어긋나는 함수는 이 하나뿐이다**([10_migrations_seed.md](./10_migrations_seed.md)).
+- **copy_previous_slot·set_daily_schedule은 0640에서 제거됐다** — 앱이 호출한 적이 없었고(copy_previous_slot은 memo 유실 버그까지 있었다), set_daily_schedule과 같은 로직은 클라이언트(daylog/src/lib/data/work-schedules.ts)가 직접 upsert로 구현하고 있었다.
+- **claim_ai_usage의 라이브 본문과 리포지토리 파일이 어긋난다** — 파일(0530_rpc_ops.sql)은 폴백 10, 라이브는 20이다. 파일 없이 적용된 마이그레이션이 라이브를 20으로 덮었고 파일에 반영되지 않았다. **47종 중 본문 md5가 어긋나는 함수는 이 하나뿐이다**([10_migrations_seed.md](./10_migrations_seed.md)).
 
 ---
 

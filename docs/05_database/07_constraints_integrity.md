@@ -1,8 +1,8 @@
 # 07_constraints_integrity — 제약·무결성
 
-> **대상**: DayLog — enum 10종 · CHECK 30 · PK/UNIQUE 30 · 인덱스 51 · FK 36 · 복합 FK · 트리거 강제 참조표
+> **대상**: DayLog — enum 10종 · CHECK 28 · PK/UNIQUE 30 · 인덱스 51 · FK 36 · 복합 FK · 트리거 강제 참조표
 > **작성일**: 2026-07-29
-> **원천**: 라이브 Supabase 실측(2026-07-29 — pg_type · pg_constraint · pg_indexes 전수 조회) · db_migration/0002_enums.sql · db_migration/0010~0090 테이블 DDL · db_migration/0110_indexes.sql · db_migration/0040_tasks_team_required_fix.sql · db_migration/0600_notifications.sql
+> **원천**: 라이브 Supabase 실측(2026-07-29 — pg_type · pg_constraint · pg_indexes 전수 조회) · db_migration/0002_enums.sql · db_migration/0010~0090 테이블 DDL · db_migration/0110_indexes.sql · db_migration/0040_tasks_team_required_fix.sql · db_migration/0600_notifications.sql · db_migration/0640_drop_unused_objects.sql
 
 무결성 강제 지점을 한자리에 모은 참조표다. 컬럼별 설명은 도메인 파일(01~06·11~14)에 있고, 여기서는 **제약의 전수와 그 근거**를 고정한다.
 
@@ -31,7 +31,7 @@
 
 ---
 
-## CHECK 제약 30개
+## CHECK 제약 28개
 
 | 테이블 | 제약명 | 내용 |
 |--------|--------|------|
@@ -40,7 +40,6 @@
 | app_settings | app_settings_base_work_chk | base_work_minutes 1~1440 |
 | app_settings | app_settings_break_chk | break_minutes 0~480 |
 | app_settings | app_settings_grade_order_chk | grade_c_min < grade_b_min < grade_a_min |
-| app_settings | app_settings_max_entries_chk | max_entries_per_slot 1~10 (존치 — 강제되지 않는 값의 범위만 지킨다) |
 | categories | categories_name_len_chk | name 1~20자 |
 | categories | categories_color_hex_chk | color 정규식 ^#[0-9a-fA-F]{6}$ |
 | categories | categories_productivity_weight_chk | productivity_weight 0 이상 1 이하 |
@@ -49,7 +48,6 @@
 | leaves | leaves_memo_len_chk | memo NULL 또는 200자 이하 |
 | notification_settings | notification_settings_interval_chk | interval_minutes = ANY(ARRAY[30, 60]) |
 | notification_settings | notification_settings_exclusions_array_chk | jsonb_typeof(exclusions) = 'array' |
-| notification_settings | notification_settings_snooze_chk | snooze_minutes 1~30 (존치 컬럼) |
 | notifications | notifications_kind_chk | kind = upper(kind) |
 | profiles | profiles_display_name_len_chk | display_name 1~30자 |
 | profiles | profiles_work_range_chk | work_end > work_start |
@@ -67,6 +65,7 @@
 | work_logs | work_logs_slot_boundary_chk | **logged_at = date_bin('00:30:00', logged_at, '2000-01-01 00:00:00+00')** — 30분 격자 |
 
 - **CHECK를 안 가진 테이블 7개**: ai_summaries · ai_usage_logs · mail_logs · mail_settings · task_activities · team_access_logs · team_members. 앞 셋은 append-only 원장이라 형식 검증을 상위 계층에 맡기고, 뒤 넷은 boolean·enum·uuid만 담아 값 범위가 타입으로 이미 좁다.
+- **app_settings_max_entries_chk · notification_settings_snooze_chk는 0640에서 제거됐다** — 컬럼(max_entries_per_slot · snooze_minutes) 자체가 삭제되며 함께 소멸했다.
 - **길이 CHECK가 많은 것은 의도다**: PostgreSQL의 varchar(n)과 달리 text + CHECK는 상한 변경이 ALTER TABLE 재작성 없이 끝난다. 상한값 자체가 정책이므로 DDL에 남긴다.
 - **work_logs_slot_boundary_chk가 가장 강한 제약이다.** 애플리케이션 검증을 우회한 직접 INSERT도 30분 격자 밖 시각을 넣지 못한다.
 
@@ -238,7 +237,7 @@
 | 미완료 태스크 담당자 제명 금지 | team_members_delete_guard(definer) | 팀 CASCADE 경로는 의도적으로 통과시킨다 |
 | 알림 컬럼 2개 외 갱신 금지 | notifications_column_guard | app.notify_writer GUC를 세운 트랜잭션은 통과한다(발화 경로 전용) |
 | 건너뜀 슬롯에 항목 추가 금지 | work_log_entries_limit_guard(log.entry_on_skipped_slot) | 없음 |
-| 슬롯 항목 수 상한 | **강제하지 않는다**(v5) | app_settings.max_entries_per_slot은 존치 컬럼이며 어떤 함수도 읽지 않는다 |
+| 슬롯 항목 수 상한 | **강제하지 않는다**(v5) | app_settings.max_entries_per_slot 컬럼은 0640에서 제거됐다 |
 
 ---
 

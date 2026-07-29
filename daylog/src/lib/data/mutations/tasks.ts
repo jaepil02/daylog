@@ -11,6 +11,7 @@ import { getQueryClient, invalidateAll } from "@/lib/query/provider";
 import { dbToTask, taskStatusToDb } from "@/lib/data/mappers";
 import { refineTeamError } from "@/lib/data/mutations/team";
 import { qk } from "@/lib/data/keys";
+import { dueAtToLocalParts } from "@/lib/time";
 import type { TablesUpdate } from "@/lib/supabase/types";
 import {
   ApiError,
@@ -45,7 +46,7 @@ function assertDifficulty(value: number): void {
  * task_issues도 같은 축의 복합 FK(task_issues_task_fk)를 갖고 ON UPDATE가 NO ACTION이라
  * 이슈가 달린 태스크의 담당자 직접 변경도 같은 절차 충돌로 거부된다(0510 ④ 주석) — 함께 좁힌다.
  *
- * 컬럼 가드(difficulty·estimated_minutes·user_id·team_id·start_date·due_date)의
+ * 컬럼 가드(difficulty·user_id·team_id·start_date·due_at)의
  * team.field_locked는 트리거가 RAISE로 코드를 실어 보내므로 별도 오버라이드 없이 전달되고,
  * 상태·문안만 refineTeamError가 채운다.
  */
@@ -98,8 +99,11 @@ export async function createTask(input: {
   teamId: string;
   status?: TaskStatus;
   priority?: TaskPriority;
-  dueDate?: string | null;
-  estimatedMinutes?: number | null;
+  /**
+   * 마감 시각 — ISO timestamptz(정시). 화면의 "날짜 + 시" 선택은 호출부가
+   * time.localDueToUtc(date, hour)로 환산해 넘긴다. 날짜 문자열을 그대로 넣지 않는다.
+   */
+  dueAt?: string | null;
   description?: string | null;
   /**
    * 담당자(assignee) — 생략하면 본인. 리더가 팀원 uuid를 지정하면 팀 할당 생성이 된다
@@ -109,7 +113,7 @@ export async function createTask(input: {
    */
   userId?: string;
   /**
-   * 난이도 1~5(효율 v2 시간준수의 난이도 가중 입력, F-TEAM-05). 생략하면 컬럼 DEFAULT 3.
+   * 난이도 1~5(효율 v6 태스크 2축의 난이도 가중 입력, F-TEAM-05). 생략하면 컬럼 DEFAULT 3.
    *
    * 신 스키마에는 비리더의 값을 되돌리는 강제 초기화 분기가 없다 —
    * tasks_insert 정책이 리더·admin 단일 분기라 팀원의 INSERT 자체가 정책 단계에서 거부되고,
@@ -120,9 +124,6 @@ export async function createTask(input: {
   const title = input.title.trim();
   if (title.length < 1 || title.length > 100) {
     throw validationError("제목은 1~100자여야 합니다.");
-  }
-  if (input.estimatedMinutes != null && input.estimatedMinutes <= 0) {
-    throw validationError("제한 시간은 0보다 커야 합니다.");
   }
   if (input.difficulty !== undefined) assertDifficulty(input.difficulty);
   const supabase = getSupabaseBrowserClient();
@@ -139,8 +140,7 @@ export async function createTask(input: {
         description: input.description?.trim() || null,
         status: taskStatusToDb(status),
         priority: input.priority ?? "MEDIUM",
-        due_date: input.dueDate ?? null,
-        estimated_minutes: input.estimatedMinutes ?? null,
+        due_at: input.dueAt ?? null,
         // 생략 시 키를 아예 넣지 않아 컬럼 DEFAULT 3이 적용되게 둔다
         ...(input.difficulty !== undefined
           ? { difficulty: input.difficulty }
@@ -166,11 +166,14 @@ export async function updateTask(
       | "description"
       | "status"
       | "priority"
-      | "dueDate"
-      | "estimatedMinutes"
       /**
-       * 난이도 — difficulty·estimated_minutes는 리더 전용 컬럼이라 tasks_team_guard가
-       * team.field_locked/403으로 강제한다(개인 태스크 team_id IS NULL은 가드 예외라 소유자 자유).
+       * 마감 — **정본 필드(dueAt · ISO timestamptz)만 받는다.** 파생 dueDate는 읽기 전용이라
+       * 여기에 넣어도 쓸 컬럼이 없다. 리더 전용 컬럼이라 아래 difficulty와 같은 가드를 받는다.
+       */
+      | "dueAt"
+      /**
+       * 난이도 — difficulty·due_at은 리더 전용 컬럼이라 tasks_column_guard가
+       * team.field_locked/403으로 강제한다(0630 §3-9 — 잠금 컬럼 5개).
        * 소비처는 그 조건을 UX 선검증으로 미리 반영하고, 우회 시도는 이 경로가 토스트로 받는다.
        */
       | "difficulty"
@@ -201,13 +204,7 @@ export async function updateTask(
     update.description = patch.description?.trim() || null;
   }
   if (patch.priority !== undefined) update.priority = patch.priority;
-  if (patch.dueDate !== undefined) update.due_date = patch.dueDate;
-  if (patch.estimatedMinutes !== undefined) {
-    if (patch.estimatedMinutes != null && patch.estimatedMinutes <= 0) {
-      throw validationError("제한 시간은 0보다 커야 합니다.");
-    }
-    update.estimated_minutes = patch.estimatedMinutes;
-  }
+  if (patch.dueAt !== undefined) update.due_at = patch.dueAt;
   if (patch.difficulty !== undefined) {
     assertDifficulty(patch.difficulty);
     update.difficulty = patch.difficulty;
@@ -262,6 +259,11 @@ export interface SetTaskDatesInput {
   id: string;
   /** YYYY-MM-DD | null — 둘 중 하나만 바꾸는 드래그도 나머지 값을 함께 보낸다(RPC가 쌍으로 갱신) */
   start: string | null;
+  /**
+   * ISO timestamptz | null — 마감은 시각 축이다. 간트 드래그처럼 날짜만 아는 소비처는
+   * time.localDueToUtc(date, DEFAULT_DUE_HOUR)로 환산해 넘긴다.
+   * 서버가 담당자 시간대 기준 정시로 절사하므로 분·초는 보내도 버려진다(0630 §3-4).
+   */
   due: string | null;
 }
 
@@ -284,6 +286,12 @@ const TASK_DATES_ERROR_TEXT: Record<
     message: "태스크를 찾을 수 없거나 접근 권한이 없습니다.",
   },
   "auth.unauthenticated": { status: 401, message: "로그인이 필요합니다." },
+  // 기간은 tasks_column_guard의 리더 전용 컬럼이다 — 화면이 입력을 잠그지 못한
+  // 경로(간트 드래그 등)로 들어오면 코드 원문 대신 이 문안을 보여 준다.
+  "team.field_locked": {
+    status: 403,
+    message: "기간은 팀 리더·관리자만 변경할 수 있습니다.",
+  },
 };
 
 function refineTaskDatesError(error: unknown): ApiError {
@@ -301,12 +309,20 @@ function refineTaskDatesError(error: unknown): ApiError {
  * 역전 기간(due < start)은 왕복 전에 클라 선검증으로 끊는다 — 간트 드래그 자체는
  * 핸들 클램프로 역전을 만들 수 없어(gantt-geometry.applyDragDelta) 이 검증은 다른
  * 소비처를 위한 2차 방어이고, 최종 방어는 DB RAISE board.invalid_date_range/422다.
+ * **비교는 일자끼리 한다** — due는 시각, start는 날짜라 문자열을 그대로 견주면 항상 어긋난다.
+ * 서버도 담당자 시간대로 로컬 일자를 유도해 date끼리 비교하며(0630 §3-4), 여기서는 뷰어
+ * 로컬 일자를 쓴다. 두 기준이 갈리는 창(담당자와 뷰어의 시간대가 다른 경계일)은 서버 판정이
+ * 정본이고 이 선검증은 통과시켜 넘긴다 — 선검증이 서버보다 엄하면 정상 입력이 막힌다.
  * 낙관적 표시(dragBar 오버라이드)와 캐시 복귀는 호출부(GanttView) 소관이며, 여기서는
  * 칸반 드래그(moveTask)와 동일하게 성공 시 invalidateAll()로 서버 정본을 회수한다
  * — 간트·칸반(마감 표시)·WBS가 같은 tasks를 읽어 교차 무효화가 필요하다.
  */
 export async function setTaskDates(input: SetTaskDatesInput): Promise<void> {
-  if (input.start !== null && input.due !== null && input.due < input.start) {
+  if (
+    input.start !== null &&
+    input.due !== null &&
+    dueAtToLocalParts(input.due).date < input.start
+  ) {
     throw new ApiError(
       "board.invalid_date_range",
       422,
@@ -318,9 +334,9 @@ export async function setTaskDates(input: SetTaskDatesInput): Promise<void> {
   try {
     const { error } = await supabase.rpc("set_task_dates", {
       p_id: input.id,
-      // gen 타입은 SQL date 인자의 null 허용을 표현하지 못한다(비-옵션 string으로 생성).
-      // RPC 본문(db_migration/0510_rpc_tasks.sql §2)은 null을 정상 입력으로 다루므로
-      // 경계에서 한 번만 단언한다.
+      // gen 타입은 SQL date·timestamptz 인자의 null 허용을 표현하지 못한다(비-옵션 string으로 생성).
+      // RPC 본문(db_migration/0630_efficiency_v6_three_axes.sql §3-4)은 null을 정상 입력으로
+      // 다루므로 경계에서 한 번만 단언한다.
       p_start: input.start as unknown as string,
       p_due: input.due as unknown as string,
     });

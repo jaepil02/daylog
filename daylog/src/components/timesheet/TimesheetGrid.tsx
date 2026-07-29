@@ -84,7 +84,6 @@ export function TimesheetGrid({ snapshot }: TimesheetGridProps) {
               <thead>
                 <tr>
                   <th>태스크</th>
-                  <th className="ts-table__num">제한 시간</th>
                   <th className="ts-table__num">실투입</th>
                   <th className="ts-table__num">비중</th>
                 </tr>
@@ -93,11 +92,6 @@ export function TimesheetGrid({ snapshot }: TimesheetGridProps) {
                 {snapshot.byTask.map((t) => (
                   <tr key={t.taskId}>
                     <td>{t.title}</td>
-                    <td className="ts-table__num">
-                      {t.estimatedMinutes === null
-                        ? "—"
-                        : formatMinutes(t.estimatedMinutes)}
-                    </td>
                     <td className="ts-table__num">
                       {formatMinutes(t.actualMinutes)}
                     </td>

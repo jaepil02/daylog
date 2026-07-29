@@ -36,8 +36,6 @@ interface GanttBarProps {
   span: GanttSpan;
   /** 표시 창 — 드래그 델타를 창과 겹치는 범위로 클램프(바 언마운트 방지) */
   range: GanttRange;
-  /** 진행률 0~100(cap) — 제한 시간 미설정이면 null(오버레이 생략) */
-  progressPct: number | null;
   /** 부모 롤업 — 읽기 전용 */
   readOnly: boolean;
   clipStart: boolean;
@@ -64,7 +62,6 @@ export function GanttBar({
   task,
   span,
   range,
-  progressPct,
   readOnly,
   clipStart,
   clipEnd,
@@ -148,9 +145,7 @@ export function GanttBar({
     if (drag.active) onCancelPreview();
   };
 
-  const title =
-    `${task.title} · ${formatDateKo(span.start, false)} ~ ${formatDateKo(span.end, false)}` +
-    (progressPct !== null ? ` · 진행률 ${progressPct}%` : "");
+  const title = `${task.title} · ${formatDateKo(span.start, false)} ~ ${formatDateKo(span.end, false)}`;
 
   if (readOnly) {
     return (
@@ -163,11 +158,7 @@ export function GanttBar({
         )}
         title={`${title} · 하위 기간 롤업(표시만)`}
         onClick={() => onOpen(task.id)}
-      >
-        {progressPct !== null && (
-          <div className="gantt-bar__progress" style={{ width: `${progressPct}%` }} />
-        )}
-      </div>
+      />
     );
   }
 
@@ -186,9 +177,6 @@ export function GanttBar({
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerCancel}
     >
-      {progressPct !== null && (
-        <div className="gantt-bar__progress" style={{ width: `${progressPct}%` }} />
-      )}
       {/* 핸들 pointerdown은 stopPropagation으로 본체 move 세션과 분리된다.
           move/up은 캡처 대상(핸들)에서 발화해 본체로 버블 — 핸들러는 본체 하나로 충분. */}
       <span

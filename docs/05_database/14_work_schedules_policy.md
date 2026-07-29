@@ -2,7 +2,7 @@
 
 > **대상**: DayLog — 일별 근무시간과 전사 정책 설정(daily_work_schedules · app_settings)
 > **작성일**: 2026-07-29
-> **원천**: db_migration/0090_work_schedules_policy.sql · db_migration/0210_rls_policies.sql · db_migration/0520_rpc_calendar_schedule.sql · db_migration/0900_seed_global.sql · db_migration/0432_efficiency_v5_weighted_allocation.sql · 라이브 Supabase 실측(2026-07-29)
+> **원천**: db_migration/0090_work_schedules_policy.sql · db_migration/0210_rls_policies.sql · db_migration/0520_rpc_calendar_schedule.sql · db_migration/0900_seed_global.sql · db_migration/0432_efficiency_v5_weighted_allocation.sql · db_migration/0640_drop_unused_objects.sql · 라이브 Supabase 실측(2026-07-29)
 
 효율 분모의 window를 정하는 두 축이다. daily_work_schedules는 **그날의 개인 근무 window**를 선언하고, app_settings는 **전사 정책 단일 행**으로 출근 창·기준 근무·휴게·등급 컷오프를 담는다.
 
@@ -15,7 +15,7 @@
 | # | 테이블 | 보관 내용 | PK 타입 |
 |---|--------|----------|---------|
 | 21 | daily_work_schedules | 일별 근무 window — 사용자·일자·시작·종료 | 복합 (user_id, work_date) |
-| 22 | app_settings | 전사 정책 단일 행 — 출근 창·기준 근무·휴게·등급 컷오프·슬롯 항목 상한(존치) | smallint (id = 1) |
+| 22 | app_settings | 전사 정책 단일 행 — 출근 창·기준 근무·휴게·등급 컷오프 | smallint (id = 1) |
 
 ---
 
@@ -33,9 +33,9 @@
 | updated_at | timestamptz | N | | DEFAULT now() + daily_work_schedules_set_updated_at 트리거 |
 
 - 인덱스는 daily_work_schedules_pkey 하나뿐이고 트리거는 set_updated_at 하나다.
-- **복합 PK가 하루 1행을 강제한다.** set_daily_schedule RPC가 이 키를 ON CONFLICT 대상으로 삼는 upsert를 수행하므로 같은 날을 다시 설정하면 값이 갱신될 뿐 행이 늘지 않는다.
-- **퇴근 시각은 저장 시점에 한 번만 계산한다**: p_end_time이 NULL이면 start_time + app_settings.base_work_minutes + break_minutes로 산출해 넣는다. 조회 시점에 다시 계산하지 않으므로, 나중에 회사 정책이 바뀌어도 이미 저장된 window는 움직이지 않는다.
-- **출근 창을 검사하지 않는다.** app_settings의 checkin_window는 소프트 제약이라 RPC가 창 밖 시각도 그대로 받는다 — 실패로 막지 않고 화면이 구분 표시만 한다. 판정 오류는 common.validation_failed · log.invalid_work_schedule로 표면화되며 이는 시각 형식·순서 문제일 때만 나온다.
+- **복합 PK가 하루 1행을 강제한다.** daylog/src/lib/data/work-schedules.ts의 upsertWorkSchedule이 이 키를 onConflict 대상으로 삼는 클라이언트 직접 upsert를 수행하므로 같은 날을 다시 설정하면 값이 갱신될 뿐 행이 늘지 않는다. **set_daily_schedule RPC는 0640에서 제거됐다** — 코드가 이미 같은 로직을 클라이언트에서 구현하고 있어 RPC를 호출한 적이 없었다.
+- **퇴근 시각은 저장 시점에 한 번만 계산한다**: 화면이 start_time + app_settings.base_work_minutes + break_minutes를 기본값으로 계산해 편집 가능한 상태로 보여주고, 그대로 또는 수정한 값을 저장하면 그것이 end_time으로 들어간다. 조회 시점에 다시 계산하지 않으므로, 나중에 회사 정책이 바뀌어도 이미 저장된 window는 움직이지 않는다.
+- **출근 창을 검사하지 않는다.** app_settings의 checkin_window는 소프트 제약이라 클라이언트 upsert가 창 밖 시각도 그대로 받는다 — 실패로 막지 않고 화면이 구분 표시만 한다. 저장을 막는 검증은 퇴근 > 출근 하나뿐이며 클라이언트(settings.invalid_work_schedule)와 DB CHECK(daily_work_schedules_order_chk) 양쪽에 있다.
 - RLS SELECT는 소유 축에 더해 **is_my_member(user_id)** 로 넓어진다 — 팀장이 팀원의 그날 근무 window를 알아야 효율 분모를 읽을 수 있기 때문이다. 쓰기(INSERT·UPDATE·DELETE)는 전부 본인만이다.
 - **미설정일은 행이 없다.** 그날 행이 없으면 효율 코어가 profiles.work_start~work_end 개인 기본값으로 되돌아간다 — 오버라이드 테이블이지 필수 테이블이 아니다.
 
@@ -51,14 +51,13 @@
 | grade_a_min | numeric | N | | 85 | A 컷오프. CHECK c < b < a |
 | grade_b_min | numeric | N | | 70 | B 컷오프 |
 | grade_c_min | numeric | N | | 55 | C 컷오프 |
-| max_entries_per_slot | smallint | N | | 6 | 슬롯 항목 상한. CHECK 1~10. **v5 이후 강제되지 않는 존치 컬럼** |
 | updated_at | timestamptz | N | | — | DEFAULT now() + app_settings_set_updated_at 트리거 |
 
-- 인덱스는 app_settings_pkey 하나, 트리거는 set_updated_at 하나다. CHECK는 **6종**으로 전 테이블 중 가장 많다.
+- 인덱스는 app_settings_pkey 하나, 트리거는 set_updated_at 하나다. CHECK는 **5종**으로 전 테이블 중 가장 많다.
 - **INSERT·DELETE 정책이 없다.** 정책은 SELECT(USING true — 전원 읽기)와 UPDATE(is_admin())뿐이다 — 행을 늘리거나 지울 수 없고 admin이 단일 행을 고칠 뿐이다. CHECK id = 1과 정책 부재가 겹쳐 싱글턴을 이중으로 보장한다.
 - **전원이 읽는 이유**: 등급 컷오프·기준 근무·휴게 시간은 화면 표시와 퇴근 시각 계산에 필요하다. 값이 조직 정책이지 개인 정보가 아니라 읽기를 좁힐 근거가 없다.
 - **휴게 시간은 효율 분모의 성분이 아니다.** break_minutes는 퇴근 시각 자동 계산에만 쓰인다 — 분모에서 시간을 빼는 것은 notification_settings.exclusions 하나뿐이다. 둘을 혼동하면 점심이 두 번 빠진다.
-- **max_entries_per_slot은 존치 컬럼이다**: 효율 v5의 배분 축이 슬롯 합을 30으로 고정해 공수 팽창을 막으므로 개수 제한의 근거가 사라졌다. work_log_entries_limit_guard가 더 이상 이 값을 읽지 않는다([03_work_logs.md](./03_work_logs.md)).
+- **max_entries_per_slot 컬럼은 0640에서 제거됐다**: 효율 v5의 배분 축이 슬롯 합을 30으로 고정해 공수 팽창을 막으면서 개수 제한의 근거가 사라졌고, work_log_entries_limit_guard도 더 이상 이 값을 읽지 않던 존치 컬럼이었다([03_work_logs.md](./03_work_logs.md)).
 - **등급 컷오프를 DB에 두는 이유**: 산식과 판정 기준이 같은 계층에 있어야 화면이 다른 컷오프로 다시 판정하는 일이 생기지 않는다. calc_efficiency_core가 이 행을 읽어 grade를 함께 반환하고, 행이 없으면 85/70/55로 폴백한다.
 
 ---
@@ -121,7 +120,6 @@ erDiagram
         numeric grade_a_min "85"
         numeric grade_b_min "70"
         numeric grade_c_min "55"
-        smallint max_entries_per_slot "6, 존치"
     }
 ```
 

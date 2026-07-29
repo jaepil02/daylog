@@ -445,7 +445,6 @@ function MixTab({ summary }: { summary: TimesheetSnapshot | null }) {
             <thead>
               <tr>
                 <th>태스크</th>
-                <th className="team-drawer__num">제한</th>
                 <th className="team-drawer__num">실투입</th>
               </tr>
             </thead>
@@ -453,11 +452,6 @@ function MixTab({ summary }: { summary: TimesheetSnapshot | null }) {
               {tasks.items.map((t: SnapshotTask) => (
                 <tr key={t.taskId}>
                   <td>{t.title}</td>
-                  <td className="team-drawer__num">
-                    {t.estimatedMinutes === null
-                      ? "—"
-                      : formatMinutes(t.estimatedMinutes)}
-                  </td>
                   <td className="team-drawer__num">
                     {formatMinutes(t.actualMinutes)}
                   </td>
@@ -553,8 +547,8 @@ function LeavesTab({
 // ── 효율 탭 ─────────────────────────────────────────────────────────────────
 
 /**
- * 효율 탭 — 6축은 페이지네이션 대상이 아니다(성분을 나눠 보이면 총점의 근거가 흩어진다).
- * 대신 **행을 압축해** 6개가 한 화면에 들어오게 한다: 기여 점수를 값 옆에 붙이고, 산출 불가
+ * 효율 탭 — 3축은 페이지네이션 대상이 아니다(성분을 나눠 보이면 총점의 근거가 흩어진다).
+ * 대신 **행을 압축해** 3개가 한 화면에 들어오게 한다: 기여 점수를 값 옆에 붙이고, 산출 불가
  * 성분의 긴 사유 문안은 한 줄 요약으로 줄인다. 전체 사유·산식 설명은 /efficiency의
  * BreakdownCard가 정본으로 갖고 있고, 같은 대상·기간을 그 화면에서 이어 볼 수 있다
  * (12_team.md: 네비에 있는 화면으로의 이동이라 허용).
@@ -562,8 +556,9 @@ function LeavesTab({
 function EfficiencyTab({ summary }: { summary: EfficiencySummary | null }) {
   if (summary === null) return <TabSkeleton />;
 
-  // 가중치·라벨·NULL 사유·기여도는 계약 모듈이 정본이다(v4 15/15/22/18/18/12 · D-17).
-  // 점수·등급은 서버 반환 합계 행 값을 그대로 낸다 — 성분을 합해 다시 만들지 않는다.
+  // 가중치·라벨·NULL 사유·기여도는 계약 모듈이 정본이다(v6 45/30/25 — 납기 준수율·기록
+  // 충실도·이행 난이도 비중). 점수·등급은 서버 반환 합계 행 값을 그대로 낸다 — 성분을 합해
+  // 다시 만들지 않는다.
   const { rows, availableWeight, renormalized } =
     buildEfficiencyBreakdown(summary);
 

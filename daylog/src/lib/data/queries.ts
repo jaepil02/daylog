@@ -60,7 +60,6 @@ import {
   rpcToEfficiencySummary,
   rpcToTaskMinutes,
   snapshotToEfficiencySummary,
-  todayInTz,
   utcToLocalSlot,
 } from "./mappers";
 import type { WorkLogRow } from "./mappers";
@@ -402,7 +401,7 @@ export function useCategoryMinutes(
   return query.data ?? null;
 }
 
-/** 태스크 투입 시간 — RPC 결과에 태스크 status·estimatedMinutes 병합 */
+/** 태스크 투입 시간 — RPC 결과에 태스크 status 병합 */
 export function useTaskMinutes(
   from?: string,
   to?: string,
@@ -419,16 +418,8 @@ export function useTaskMinutes(
       if (to) args.p_to = to;
       const { data, error } = await sb().rpc("stats_task_minutes", args);
       if (error) throw error;
-      const byId = new Map<
-        string,
-        { status: TaskStatus; estimatedMinutes: number | null }
-      >();
-      (tasks ?? []).forEach((t) =>
-        byId.set(t.id, {
-          status: t.status,
-          estimatedMinutes: t.estimatedMinutes,
-        }),
-      );
+      const byId = new Map<string, { status: TaskStatus }>();
+      (tasks ?? []).forEach((t) => byId.set(t.id, { status: t.status }));
       return rpcToTaskMinutes((data ?? []) as never, byId);
     },
   });
@@ -631,9 +622,9 @@ export function useUnreadNotificationCount(): number | null {
 // 파생 열 집계는 **PostgREST GROUP BY 집계**로 얻는다(`?select=user_id,logged_at.max()` 형태 —
 // pgrst.db_aggregates_enabled 활성 전제). 집계가 꺼져 있으면 PGRST123으로 즉시 실패하므로
 // 조용한 오작동은 없다. 팀원마다 호출하는 N+1은 어느 경로로도 만들지 않는다.
-// 예외는 미완료 태스크 축이다 — 미완료 수와 마감 초과 수를 **한 번의 왕복에서 함께** 내야 하고
-// 마감 초과 판정 기준일이 팀원마다(프로필 timezone) 다르므로 집계 대신 (user_id, due_date)
-// 행을 읽어 클라이언트에서 센다. 행 수는 "이 팀의 미완료 태스크" 규모라 집계와 차이가 미미하다.
+// 예외는 미완료 태스크 축이다 — 미완료 수와 마감 초과 수를 **한 번의 왕복에서 함께** 내야 하므로
+// 집계 대신 (user_id, due_at) 행을 읽어 클라이언트에서 두 수를 함께 센다. 행 수는 "이 팀의
+// 미완료 태스크" 규모라 집계와 차이가 미미하다.
 //
 // team_members ↔ profiles 사이에는 FK가 없다(user_id → auth.users). PostgREST 임베드가
 // 성립하지 않으므로 profiles는 별도 조회로 붙이되 같은 병렬 파동에 실어 지연을 늘리지 않는다.
@@ -727,17 +718,16 @@ export function useIsAdmin(): boolean | null {
 
 /**
  * team_overview 반환의 실제 nullability.
- * 생성 타입은 score·grade·avatar_url을 non-null로 선언하지만, score는 표본 부족(기록 슬롯 < 4)
- * 시 NULL이고 grade는 score가 NULL이면 함께 NULL이며 avatar_url도 미설정이면 NULL이다
+ * 생성 타입은 score·grade를 non-null로 선언하지만, score는 표본 부족(기록 슬롯 < 4)
+ * 시 NULL이고 grade는 score가 NULL이면 함께 NULL이다
  * (0430 scored CTE · 0420 eff CTE). 좁은 쪽을 그대로 믿으면 화면이 null을 0으로 오독한다.
  */
 type TeamOverviewRpcRow = Omit<
   Database["public"]["Functions"]["team_overview"]["Returns"][number],
-  "score" | "grade" | "avatar_url"
+  "score" | "grade"
 > & {
   score: number | null;
   grade: EfficiencyGrade | null;
-  avatar_url: string | null;
 };
 
 /**
@@ -751,7 +741,6 @@ type TeamOverviewRpcRow = Omit<
 export interface TeamOverviewRow {
   userId: string;
   displayName: string;
-  avatarUrl: string | null;
   loggedSlots: number;
   totalSlots: number;
   logRate: number;
@@ -760,7 +749,7 @@ export interface TeamOverviewRow {
   openTaskCount: number;
   /**
    * **팀 무관 총합**이다 — RPC에 팀 필터가 없다(`t.user_id = m.uid and t.status <> 'DONE'
-   * and t.due_date < today`). 그래서 팀 관리 표는 이 값을 쓰지 않고 축1(선택 팀 한정)에서
+   * and t.due_at < now()`). 그래서 팀 관리 표는 이 값을 쓰지 않고 축1(선택 팀 한정)에서
    * 다시 센다(useTeamMembers 주석). RPC 반환의 충실한 매핑으로만 남겨 둔다.
    */
   overdueTaskCount: number;
@@ -798,7 +787,6 @@ export function useTeamOverview(
       return ((data ?? []) as TeamOverviewRpcRow[]).map((r) => ({
         userId: r.user_id,
         displayName: r.display_name,
-        avatarUrl: r.avatar_url,
         loggedSlots: Number(r.logged_slots ?? 0),
         totalSlots: Number(r.total_slots ?? 0),
         logRate: Number(r.log_rate ?? 0),
@@ -824,9 +812,9 @@ interface TeamMemberBase {
   lastLoggedOn: string | null;
   openIssueCount: number;
   openTaskCount: number;
-  /** 선택 팀 한정 · 대상자 시간대 기준 오늘보다 마감이 이른 미완료 태스크 수 */
+  /** 선택 팀 한정 · 마감 시각이 이미 지난(due_at < now()) 미완료 태스크 수 */
   overdueTaskCount: number;
-  /** 프로필 IANA 타임존(없으면 "Asia/Seoul") — 마감 초과 기준일의 근거 */
+  /** 프로필 IANA 타임존(없으면 "Asia/Seoul") — 최근 기록일 일자 환산의 근거 */
   timezone: string;
 }
 
@@ -842,7 +830,7 @@ interface TeamMemberBase {
  * 움직여도 이 열은 바뀌지 않으며, 기간별 값은 드릴다운에서 본다.
  *
  * **마감 초과는 축2(RPC)가 아니라 축1에서 낸다.** team_overview.overdue_task_count에는 팀
- * 필터가 없어(`t.user_id = m.uid and t.status <> 'DONE' and t.due_date < today`) 여러 팀에
+ * 필터가 없어(`t.user_id = m.uid and t.status <> 'DONE' and t.due_at < now()`) 여러 팀에
  * 속한 팀원의 타 팀 태스크까지 세고, 그러면 같은 행에서 "미완료 2건인데 마감 초과 1건"이
  * 나오거나 그 수치를 눌러 연 팝업이 비는 모순이 생긴다(실측 2026-07-28). 축1은 이 팀 태스크만
  * 읽으므로 4종 지표가 모두 "선택 팀 한정"으로 일치한다.
@@ -896,7 +884,7 @@ export function useTeamMembers(
         // (담당자별 today가 필요). 같은 파동의 profiles에서 tz를 얻어 클라이언트에서 센다.
         sb()
           .from("tasks")
-          .select("user_id, due_date")
+          .select("user_id, due_at")
           .in("user_id", ids)
           .eq("team_id", teamId!)
           .neq("status", "DONE"),
@@ -924,19 +912,17 @@ export function useTeamMembers(
           profileById.get(m.userId)?.timezone ?? FALLBACK_TIMEZONE,
         ]),
       );
-      // 마감 초과 기준일 = **담당자 시간대 기준 오늘**. team_overview의
-      // `timezone(pr.timezone, now())::date`와 같은 규약이며, 팝업 필터(todayInTimezone)도
-      // 같은 값을 쓰므로 표의 수치와 팝업 목록 길이가 어긋나지 않는다.
-      const todayById = new Map(
-        [...tzById].map(([uid, tz]) => [uid, todayInTz(tz)] as const),
-      );
-      // 미완료 태스크 행 → 담당자별 (미완료 수, 마감 초과 수). due_date가 null이면 초과가 아니다.
+      // 마감 초과 판정 = **마감 시각 경과**(due_at < now())로 전면 통일됐다(0630).
+      // 담당자 시간대 기준 '오늘'을 유도할 필요가 없다 — 시각 비교는 시간대와 무관하고,
+      // team_overview·팝업 목록이 모두 같은 술어를 쓴다.
+      // (tzById는 최근 기록일 환산 축으로만 남는다.)
+      const nowMs = Date.now();
+      // 미완료 태스크 행 → 담당자별 (미완료 수, 마감 초과 수). due_at이 null이면 초과가 아니다.
       const taskCountById = new Map<string, { open: number; overdue: number }>();
       for (const row of taskRes.data ?? []) {
         const acc = taskCountById.get(row.user_id) ?? { open: 0, overdue: 0 };
         acc.open += 1;
-        const today = todayById.get(row.user_id);
-        if (row.due_date !== null && today && row.due_date < today) {
+        if (row.due_at !== null && new Date(row.due_at).getTime() < nowMs) {
           acc.overdue += 1;
         }
         taskCountById.set(row.user_id, acc);

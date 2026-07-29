@@ -2,7 +2,7 @@
 
 > **대상**: DayLog — 팀 축 3테이블(teams · team_members · team_access_logs)
 > **작성일**: 2026-07-29
-> **원천**: db_migration/0020_teams.sql · db_migration/0200_rls_helpers.sql · db_migration/0210_rls_policies.sql · db_migration/0300_no_personal_tasks_guard_fix.sql · db_migration/0310_team_members_delete_guard_fix.sql · db_migration/0420_team_aggregates.sql · db_migration/0600_notifications.sql · db_migration/0910_seed_org.sql · 라이브 Supabase 실측(2026-07-29)
+> **원천**: db_migration/0020_teams.sql · db_migration/0200_rls_helpers.sql · db_migration/0210_rls_policies.sql · db_migration/0300_no_personal_tasks_guard_fix.sql · db_migration/0310_team_members_delete_guard_fix.sql · db_migration/0420_team_aggregates.sql · db_migration/0600_notifications.sql · db_migration/0910_seed_org.sql · db_migration/0640_drop_unused_objects.sql · 라이브 Supabase 실측(2026-07-29)
 
 팀 축은 자원의 소유권을 바꾸지 않고 **읽기 확장의 근거**만 제공한다. teams는 이름·설명만 담고 소속과 역할은 team_members가 갖는다. 팀장·admin이 팀원 집계를 열람한 사실은 team_access_logs에 append-only로 남는다.
 
@@ -28,11 +28,11 @@
 |--------|------|:--:|----|------|
 | id | uuid | N | PK | 식별자. DEFAULT gen_random_uuid() |
 | name | text | N | **UQ** | 팀 이름. CHECK 1~30자. 전역 유일 |
-| description | text | Y | | 설명 |
 | created_at | timestamptz | N | | DEFAULT now() |
 | updated_at | timestamptz | N | | DEFAULT now() + teams_set_updated_at 트리거 |
 
 - 인덱스 2종: teams_pkey · teams_name_key(UQ). 트리거 1종: teams_set_updated_at.
+- **description 컬럼은 0640에서 제거됐다** — 쓰기 UI가 없어(TeamDialogs는 name만 전송) 라이브 2행의 값이 시드 산출물로만 남아 있었고 읽기 소비도 0건이었다.
 - **소속·역할 컬럼이 없다.** 팀장 컬럼(leader_id)을 두지 않은 이유는 팀장이 여럿일 수 있고, 역할이 팀별 부여 축이라 team_members가 정본이어야 하기 때문이다.
 - 생성·수정·삭제가 전부 admin 전용이다(정책 4종 모두 is_admin()).
 - **태스크가 걸린 팀은 지워지지 않는다** — tasks.team_id의 FK가 RESTRICT다. 팀을 정리하려면 태스크를 먼저 이관하거나 지워야 한다([04_tasks.md](./04_tasks.md)).
@@ -71,7 +71,7 @@
 - **정책이 SELECT 하나뿐이다**(target_user_id = auth.uid() OR is_admin()). **INSERT 정책이 없어** 세션은 감사 행을 쓰지도 위조하지도 못한다 — 기록 경로는 팀 집계 definer 함수 셋(team_overview · member_summary · member_task_entries)뿐이다.
 - **소유 축이 피열람자인 것이 핵심이다**: 감사 기록의 주인은 열람당한 사람이다. 자기 데이터를 누가 봤는지 본인이 확인할 수 있어야 감사가 의미를 갖는다. 열람자 본인은 admin이 아닌 한 자기 열람 이력을 못 본다.
 - **team_id만 SET NULL이다**: 팀이 사라져도 "누가 누구를 언제 봤다"는 사실은 남아야 한다. CASCADE였다면 팀 삭제로 감사 이력이 통째로 사라져 은폐 경로가 된다.
-- my_access_history() 함수가 본인 피열람 이력을 반환한다. **이 함수는 감사 행을 남기지 않는다** — 자기 이력 조회까지 기록하면 원장이 자기 참조로 부푼다. 다만 현재 앱에 이 함수를 부르는 화면이 없다(잔여 목록의 정본은 [../01_overview/05_priorities_roadmap.md](../01_overview/05_priorities_roadmap.md)).
+- **my_access_history() 함수는 0640에서 제거됐다** — team_access_logs의 유일한 읽기 경로였고, 코드·DB 양측 참조가 0건으로 재확인돼 삭제됐다. 이로써 team_access_logs는 **감사 전용(write-only) 인프라로 확정됐다** — 기록 경로(팀 집계 definer 3종)만 남고 조회 경로는 없다.
 - 라이브 실측 387행 — 팀 화면·효율 화면의 집계 호출마다 대상자 수만큼 쌓인다.
 
 ---
@@ -129,7 +129,6 @@ erDiagram
     teams {
         uuid id PK
         text name UK "1-30자, 전역 유일"
-        text description
     }
     team_members {
         uuid team_id PK "복합 PK, CASCADE"

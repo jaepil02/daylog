@@ -288,12 +288,12 @@
   font-size: var(--text-body-md);
 }
 
-.wbs-input--num {
-  width: 82px;
-}
-
 .wbs-input--date {
   width: 132px;
+}
+
+.wbs-input--hour {
+  width: 70px;
 }
 
 .wbs-ro {
@@ -366,7 +366,7 @@
 }
 
 /* ── 모바일(<768px) — 트리 구조는 유지하되 부차 열을 접는다(07_screen/08 §5-5).
-   제목·상태·담당자만 남기고 난이도·제한시간·기간 열은 숨긴다.
+   제목·상태·담당자만 남기고 난이도·기간 열은 숨긴다(효율 v6로 제한시간 열 자체가 폐지됐다).
    트리는 계층이 핵심이라 카드 전환을 쓰지 않는다.
    유형·프로젝트 열은 신 스키마에서 컬럼째 사라져 대상에서 빠졌다. */
 
@@ -375,14 +375,12 @@
     min-width: 520px;
   }
   .wbs-cell--difficulty,
-  .wbs-cell--est,
   .wbs-cell--dates {
     display: none;
   }
-  /* 위 셀들의 헤더(클래스 없는 th)는 순서로 숨긴다: 난이도(4)·제한시간(5)·기간(7) */
+  /* 위 셀들의 헤더(클래스 없는 th)는 순서로 숨긴다: 난이도(4)·기간(6, 제한시간 열 폐지로 7→6) */
   .wbs-table thead .wbs-th:nth-child(4),
-  .wbs-table thead .wbs-th:nth-child(5),
-  .wbs-table thead .wbs-th:nth-child(7) {
+  .wbs-table thead .wbs-th:nth-child(6) {
     display: none;
   }
   .wbs-th--title,

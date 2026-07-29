@@ -2,7 +2,7 @@
 
 > **대상**: DayLog — 전체 데이터베이스 ERD(업무 테이블 22개 + Supabase 관리 auth.users)
 > **작성일**: 2026-07-29
-> **원천**: 라이브 Supabase 실측(2026-07-29 — pg_constraint FK 36건 전수 조회) · db_migration/ 테이블 DDL · 본 폴더 도메인 명세(01~06 · 11~14)
+> **원천**: 라이브 Supabase 실측(2026-07-29 — pg_constraint FK 36건 전수 조회) · db_migration/ 테이블 DDL · db_migration/0640_drop_unused_objects.sql · 본 폴더 도메인 명세(01~06 · 11~14)
 
 전체 스키마의 개체·관계를 한 장으로 담은 조감도다. 개별 테이블의 컬럼 전체 명세는 도메인 파일에 있고, 본 문서는 **관계와 핵심 컬럼만** 싣는다.
 
@@ -203,7 +203,6 @@ erDiagram
     teams {
         uuid id PK
         text name UK "1-30자, 전역 유일"
-        text description
     }
     team_members {
         uuid team_id PK "복합 PK, CASCADE"
@@ -257,7 +256,6 @@ erDiagram
         numeric grade_a_min "85"
         numeric grade_b_min "70"
         numeric grade_c_min "55"
-        smallint max_entries_per_slot "존치, 미강제"
     }
     tasks {
         uuid id PK "블록 ① 참조"

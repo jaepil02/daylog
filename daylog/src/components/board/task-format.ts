@@ -1,6 +1,6 @@
 // 보드·태스크 공용 표기 헬퍼 — 우선순위 배지 변형·마감 상태·컴팩트 시간 표기
 
-import { todayStr } from "@/lib/time";
+import { dueAtToLocalParts, todayStr } from "@/lib/time";
 import type { TaskPriority, TaskStatus } from "@/lib/types";
 
 export const PRIORITY_BADGE_VARIANT: Record<
@@ -14,12 +14,15 @@ export const PRIORITY_BADGE_VARIANT: Record<
 
 export type DueState = "overdue" | "today" | "normal";
 
-/** 마감 임박 상태 — 완료 태스크는 강조하지 않는다 (F-BOARD-14) */
-export function dueState(dueDate: string, status: TaskStatus): DueState {
+/**
+ * 마감 임박 상태 — 완료 태스크는 강조하지 않는다 (F-BOARD-14).
+ * 기한 초과는 마감 **시각** 경과(due_at < now)로 판정한다 — 팀 표·RPC와 같은 기준.
+ * 시각이 아직 안 지난 오늘 마감은 "today"다.
+ */
+export function dueState(dueAt: string, status: TaskStatus): DueState {
   if (status === "DONE") return "normal";
-  const today = todayStr();
-  if (dueDate < today) return "overdue";
-  if (dueDate === today) return "today";
+  if (new Date(dueAt).getTime() < Date.now()) return "overdue";
+  if (dueAtToLocalParts(dueAt).date === todayStr()) return "today";
   return "normal";
 }
 

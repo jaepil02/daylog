@@ -172,6 +172,30 @@ export function formatMinutes(min: number): string {
   return `${h}시간 ${m}분`;
 }
 
+// ── 마감 시각(tasks.due_at) ────────────────────────────────────────────────
+//
+// 마감은 "몇 시까지"로만 약속한다 — 분 단위 마감은 실무에서 지킬 수도 잴 수도 없어
+// DB(set_task_dates)가 담당자 시간대 기준 정시로 절사한다(0630 §3-4).
+// 아래 두 함수는 **뷰어 로컬 시간대**로 환산한다(슬롯 시각이 담당자 tz를 쓰는 것과 다른 축).
+// 화면에서 고르는 "날짜 + 시" 는 보는 사람의 벽시계이고, 대부분의 소비처가 본인 태스크를
+// 본인 시간대에서 다루므로 두 축이 갈리지 않는다.
+
+/** 시 미선택 시 기본 마감 시각 — 근무 종료 관행(18시)을 따른다 */
+export const DEFAULT_DUE_HOUR = 18;
+
+/** 뷰어 로컬 날짜(YYYY-MM-DD) + 정시(0~23) → UTC ISO 문자열(저장용) */
+export function localDueToUtc(date: string, hour: number): string {
+  const d = fromDateStr(date);
+  d.setHours(hour, 0, 0, 0);
+  return d.toISOString();
+}
+
+/** UTC ISO 마감 → 뷰어 로컬 { 날짜, 시 }. localDueToUtc의 역변환 */
+export function dueAtToLocalParts(dueAt: string): { date: string; hour: number } {
+  const d = new Date(dueAt);
+  return { date: toDateStr(d), hour: d.getHours() };
+}
+
 /**
  * 기간 프리셋 → [from, to] (YYYY-MM-DD, 양끝 포함).
  * today 기본값은 실행 환경의 로컬 날짜다 — 브라우저에서는 그대로 쓰면 되지만,

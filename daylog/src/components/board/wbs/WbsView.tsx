@@ -213,7 +213,7 @@ export function WbsView() {
           <div className="wbs-scroll">
             <table className="wbs-table">
               <caption className="sr-only">
-                WBS 계층 트리 — 코드·제목·담당자·난이도·제한시간·상태·기간
+                WBS 계층 트리 — 코드·제목·담당자·난이도·상태·기간
               </caption>
             <thead>
               <tr>
@@ -228,9 +228,6 @@ export function WbsView() {
                 </th>
                 <th scope="col" className="wbs-th">
                   난이도
-                </th>
-                <th scope="col" className="wbs-th">
-                  제한시간
                 </th>
                 <th scope="col" className="wbs-th">
                   상태

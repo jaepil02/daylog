@@ -62,16 +62,9 @@ export function BoardCardContent({
    * (뱃지 하나 때문에 BoardView·BoardColumn까지 prop을 뚫지 않기 위한 선택이다.)
    */
   const attachmentCount = useAttachmentCounts().get(task.id) ?? 0;
-  const due = task.dueDate ? dueState(task.dueDate, task.status) : "normal";
-  const showTime = spentMinutes > 0 || task.estimatedMinutes != null;
-  const timeText = [
-    showTime ? `투입 ${formatHoursShort(spentMinutes)}` : null,
-    task.estimatedMinutes != null
-      ? `예상 ${formatHoursShort(task.estimatedMinutes)}`
-      : null,
-  ]
-    .filter(Boolean)
-    .join(" / ");
+  const due = task.dueAt ? dueState(task.dueAt, task.status) : "normal";
+  // 효율 v6(제한 시간 폐지)로 "예상 …" 칩의 근거가 사라졌다 — 투입 시간만 남긴다.
+  const showTime = spentMinutes > 0;
 
   const menuItems: MenuItem[] = [
     { icon: "edit", label: "수정", onSelect: () => onOpen?.(task) },
@@ -140,7 +133,7 @@ export function BoardCardContent({
         {showTime && (
           <span className="board-card__chip">
             <Icon name="timer" size={14} />
-            {timeText}
+            투입 {formatHoursShort(spentMinutes)}
           </span>
         )}
         {attachmentCount > 0 && (

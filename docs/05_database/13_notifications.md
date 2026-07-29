@@ -2,7 +2,7 @@
 
 > **대상**: DayLog — 인앱 알림 수신함(notifications)
 > **작성일**: 2026-07-29
-> **원천**: db_migration/0600_notifications.sql · db_migration/0601_notifications_grant_hardening.sql · db_migration/0602_complete_onboarding_public_revoke.sql · db_migration/0610_remove_timesheets.sql · 라이브 Supabase 실측(2026-07-29)
+> **원천**: db_migration/0600_notifications.sql · db_migration/0601_notifications_grant_hardening.sql · db_migration/0602_complete_onboarding_public_revoke.sql · db_migration/0610_remove_timesheets.sql · db_migration/0640_drop_unused_objects.sql · 라이브 Supabase 실측(2026-07-29)
 
 사용자별 인앱 알림 수신함이다. **인앱 단일 채널**이며 메일 병행이 없고, 브라우저 푸시도 쓰지 않는다. 발화는 전부 DB 트리거·RPC·service role에서 일어나고 사용자는 읽음·스누즈 2컬럼만 갱신한다.
 
@@ -107,7 +107,7 @@ notifications_column_guard는 **invoker**이며 BEFORE UPDATE에서 read_at · s
 
 ### 스누즈
 
-- **단일 축이다** — notifications.snooze_until(서버 영속) 하나뿐이다. notification_settings.snooze_minutes는 앱이 읽지 않는 존치 컬럼이며 전역 스누즈 시간 설정은 없다([01_profiles_settings.md](./01_profiles_settings.md)).
+- **단일 축이다** — notifications.snooze_until(서버 영속) 하나뿐이다. 앱이 읽지 않던 notification_settings.snooze_minutes 컬럼은 0640에서 제거됐고, 전역 스누즈 시간 설정은 없다([01_profiles_settings.md](./01_profiles_settings.md)).
 - 스누즈 가능한 kind는 **4종**이다: TASK_ASSIGNED · TASK_DUE_CHANGED · HANDOVER_RECEIVED · ISSUE_REPORTED. 정보성 알림에는 스누즈 조작 자체가 노출되지 않는다.
 - 프리셋 4종: 30분 뒤 · 1시간 뒤 · 3시간 뒤 · 내일 아침. 내일 아침은 수신자 시간대로 다음 날로 옮긴 뒤 주말을 건너뛰고 profiles.work_start를 결합해 산출한다 — **공휴일은 건너뛰지 않고**, daily_work_schedules도 보지 않는다.
 - **재부상은 서버 발화 없이 조회 시점 필터로 판정한다**: 미읽음 배지·미읽음 탭은 read_at IS NULL AND (snooze_until IS NULL OR snooze_until ≤ now()), 스누즈됨 탭은 read_at IS NULL AND snooze_until > now()다. pg_cron이 없고 폴링도 하지 않는다.

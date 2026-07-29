@@ -22,7 +22,9 @@
 // 태스크·이슈는 더 이상 전량을 받아 클라이언트에서 자르지 않는다 — useMemberOpenTasks·
 // useMemberOpenIssues가 { page, perPage, ... }를 받아 그 쪽만 조회하고 PagedRows(전체
 // 건수·쪽 수·isFetching)를 돌려준다. 마감 초과도 더는 미완료 목록의 클라이언트 필터가
-// 아니라 서버가 overdueOnly+today로 좁힌 별도 조회다. 무한스크롤은 쓰지 않는다 — 팝업류
+// 아니라 서버가 overdueOnly로 좁힌 별도 조회다(효율 v6로 overdue 판정이 due_at < now()로
+// 통일되며 today 옵션은 폐지됐다 — today는 이 파일의 지연 일수 표기(delayDays)에만 쓰인다).
+// 무한스크롤은 쓰지 않는다 — 팝업류
 // 무스크롤 원칙과 스크롤 컨테이너 전제가 양립하지 않기 때문이다(쪽 나눔 유지, 자르는
 // 위치만 서버로 옮겼다). 휴가는 최근 30일 상한(최대 30행)이라 그대로 usePaged를 쓴다
 // (LeavesPane 주석 참조 — 공용 훅 useLeaves를 바꾸면 다른 소비처까지 번진다).
@@ -70,7 +72,7 @@ import {
   type MemberIssueRow,
   type PagedRows,
 } from "@/lib/data/team-metrics";
-import { formatDateKo } from "@/lib/time";
+import { dueAtToLocalParts, formatDateKo, pad2 } from "@/lib/time";
 import {
   LEAVE_TYPE_LABEL,
   LEAVE_TYPE_WEIGHT,
@@ -274,11 +276,15 @@ function dialogTitle(target: MetricTarget): string {
   }
 }
 
-/** 오늘(대상자 시간대 기준) 대비 지연 일수 — 둘 다 YYYY-MM-DD라 UTC 자정 기준으로 뺀다 */
-function delayDays(dueDate: string, today: string): number {
+/**
+ * 오늘(대상자 시간대 기준) 대비 지연 일수 — today는 항상 YYYY-MM-DD다. due는 표의 마감
+ * 열과 같은 파생 dueDate(YYYY-MM-DD)를 넘기는 게 정상이지만, 효율 v6로 마감이
+ * ISO dueAt으로도 오갈 수 있어 앞 10자(날짜 부분)만 취해 안전하게 자정 기준으로 뺀다.
+ */
+function delayDays(due: string, today: string): number {
   const ms =
     new Date(`${today}T00:00:00Z`).getTime() -
-    new Date(`${dueDate}T00:00:00Z`).getTime();
+    new Date(`${due.slice(0, 10)}T00:00:00Z`).getTime();
   return Math.round(ms / 86_400_000);
 }
 
@@ -517,7 +523,8 @@ function TasksPane({
   const result: PagedRows<Task> | null = useMemberOpenTasks(
     teamId,
     member.userId,
-    { page, perPage: rowsPerPage, overdueOnly: showDelay, today },
+    // overdue 판정이 due_at < now()로 통일돼 today 옵션은 폐지됐다 — today는 지연 일수 표기 전용.
+    { page, perPage: rowsPerPage, overdueOnly: showDelay },
   );
 
   // rowCount 갱신은 effect가 아니라 렌더 중 비교로 한다(react-hooks/set-state-in-effect
@@ -615,7 +622,9 @@ function TasksPane({
                 </Badge>
               </td>
               <td className="team-drawer__num">
-                {task.dueDate ? formatDateKo(task.dueDate, false) : "—"}
+                {task.dueAt
+                  ? `${task.dueDate} ${pad2(dueAtToLocalParts(task.dueAt).hour)}시`
+                  : "—"}
               </td>
               {showDelay && (
                 <td className="team-drawer__num team-metric__delay">

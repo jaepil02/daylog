@@ -26,8 +26,6 @@ interface GanttGridProps {
   range: GanttRange;
   preset: GanttPreset;
   rows: GanttRowModel[];
-  /** taskId → 진행률(0~100 cap) — 제한 시간 미설정은 null */
-  progressByTask: Map<string, number | null>;
   onPreview: (taskId: string, patch: DatePatch) => void;
   onCancelPreview: () => void;
   onCommit: (task: Task, patch: DatePatch) => void;
@@ -41,7 +39,6 @@ export function GanttGrid({
   range,
   preset,
   rows,
-  progressByTask,
   onPreview,
   onCancelPreview,
   onCommit,
@@ -98,7 +95,6 @@ export function GanttGrid({
               row={row}
               rowIndex={i}
               range={range}
-              progressPct={progressByTask.get(row.task.id) ?? null}
               getColPx={getColPx}
               onPreview={onPreview}
               onCancelPreview={onCancelPreview}

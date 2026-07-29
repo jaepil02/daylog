@@ -2,7 +2,7 @@
 
 > **대상**: DayLog — 사용자 1:1 확장 테이블 3종(profiles · notification_settings · mail_settings)
 > **작성일**: 2026-07-29
-> **원천**: db_migration/0010_profiles_settings.sql · db_migration/0110_indexes.sql · db_migration/0210_rls_policies.sql · db_migration/0300_trigger_functions.sql · db_migration/0310_triggers.sql · 라이브 Supabase 실측(2026-07-29)
+> **원천**: db_migration/0010_profiles_settings.sql · db_migration/0110_indexes.sql · db_migration/0210_rls_policies.sql · db_migration/0300_trigger_functions.sql · db_migration/0310_triggers.sql · db_migration/0640_drop_unused_objects.sql · 라이브 Supabase 실측(2026-07-29)
 
 Supabase Auth가 관리하는 auth.users를 세 갈래로 확장한다. 셋 다 **auth.users의 PK를 그대로 공유하는 1:1 확장**이며 별도 대리키를 두지 않는다 — 사용자당 최대 1행이라는 규칙을 애플리케이션이 아니라 PK가 강제한다.
 
@@ -29,7 +29,6 @@ Supabase Auth가 관리하는 auth.users를 세 갈래로 확장한다. 셋 다 
 | id | uuid | N | PK · FK → auth.users.id (**CASCADE**) | 사용자 식별자. 대리키를 두지 않고 auth.users의 PK를 공유한다 |
 | display_name | text | N | | 표시명. CHECK 1~30자 |
 | email | text | N | | auth.users.email 사본. authenticated 롤은 auth.users를 직접 SELECT할 수 없어 팀 화면·직원 관리가 이 사본을 읽는다 |
-| avatar_url | text | Y | | Storage avatars 버킷 경로 {user_id}/{filename}. URL이 아니라 경로다 |
 | timezone | text | N | | IANA 시간대. DEFAULT 'Asia/Seoul'. 표시·일자 경계 판정의 기준이며 저장된 UTC 값은 변경해도 재기록하지 않는다 |
 | work_start | time | N | | 개인 기본 근무 시작. DEFAULT '09:00:00' |
 | work_end | time | N | | 개인 기본 근무 종료. DEFAULT '18:00:00'. CHECK work_end > work_start |
@@ -44,7 +43,7 @@ Supabase Auth가 관리하는 auth.users를 세 갈래로 확장한다. 셋 다 
 - 트리거 3종: **profiles_admin_guard**(BEFORE UPDATE OF is_admin — admin 세션이 아니면 is_admin 변경 거부, 자기 승격 차단 · team.not_admin) · **profiles_last_admin_guard**(BEFORE UPDATE OF is_admin — 전역 admin이 1명뿐일 때 true → false 강등 거부 · team.last_admin_protected) · profiles_set_updated_at. 앞 둘은 security definer다.
 - 두 가드 모두 auth.uid()가 NULL이면(시드·service role) 우회한다. 부트스트랩 경로를 열어 두기 위한 의도된 구멍이며 세션 경로에서는 항상 걸린다.
 - **is_admin이 전역 축인 것이 하이브리드 RBAC의 절반이다** — 나머지 절반인 LEADER·MEMBER는 team_members.role이 팀별로 갖는다. user_role enum에 ADMIN 값이 없다([12_teams.md](./12_teams.md)).
-- avatar_url 컬럼은 있으나 **avatars 버킷은 현재 쓰이지 않는다** — 프로필 사진 업로드가 구현되어 있지 않다(잔여 목록의 정본은 [../01_overview/05_priorities_roadmap.md](../01_overview/05_priorities_roadmap.md)).
+- **avatar_url 컬럼은 0640에서 제거됐다** — 전 행 NULL이고 프로필 사진 업로드 UI·렌더가 구현된 적이 없어(아바타 표시는 전부 이니셜 span) 코드·DB 양측 참조가 0건이었다. 함께 쓰이던 avatars 버킷과 storage 정책 4종도 같은 마이그레이션이 지웠다.
 
 ### 2. notification_settings — 알림 설정
 
@@ -54,7 +53,6 @@ Supabase Auth가 관리하는 auth.users를 세 갈래로 확장한다. 셋 다 
 | enabled | boolean | N | | 슬롯 리마인더 사용 여부. DEFAULT true |
 | interval_minutes | smallint | N | | 질의 주기. DEFAULT 30. CHECK = ANY(ARRAY[30, 60]) |
 | exclusions | jsonb | N | | 제외 시간대 배열. DEFAULT 점심 1구간(12:30~13:30). CHECK jsonb_typeof(exclusions) = 'array' |
-| snooze_minutes | smallint | N | | DEFAULT 5. CHECK 1~30. **앱이 읽지도 쓰지도 않는 존치 컬럼**이다 |
 | exclude_weekends | boolean | N | | 주말 제외. DEFAULT true |
 | created_at | timestamptz | N | | DEFAULT now() |
 | updated_at | timestamptz | N | | DEFAULT now() + notification_settings_set_updated_at 트리거 |
@@ -62,7 +60,7 @@ Supabase Auth가 관리하는 auth.users를 세 갈래로 확장한다. 셋 다 
 - 인덱스는 PK 하나, 트리거는 set_updated_at 하나다.
 - **이 테이블은 알림 설정인 동시에 효율 분모의 입력이다.** exclusions는 근무 window에서 슬롯을 빼는 유일한 경로이고 exclude_weekends는 주말 제외 축이다 — 둘 다 private.calc_efficiency_core가 직접 읽는다([09_functions_triggers.md](./09_functions_triggers.md)). 설정 행이 없으면 코어가 exclude_weekends = true, exclusions = 점심 12:30~13:30으로 폴백한다.
 - **exclusions는 반차 경계의 기준점도 겸한다** — 코어가 근무 window 중앙점을 포함하는 exclusion 구간을 점심으로 보고 HALF_AM·HALF_PM의 경계로 쓴다. 해당 구간이 없으면 중앙점을 30분 내림한 값을 쓴다.
-- **snooze_minutes는 소비처가 없다.** 알림 스누즈의 단일 축은 notifications.snooze_until(알림별 서버 영속)이며 전역 기본 스누즈 시간은 앱에서 폐기됐다. DB 컬럼과 CHECK는 하위 호환으로 존치할 뿐 읽는 코드가 0곳이다([13_notifications.md](./13_notifications.md)).
+- **snooze_minutes 컬럼은 0640에서 제거됐다.** 알림 스누즈의 단일 축은 notifications.snooze_until(알림별 서버 영속)이며 전역 기본 스누즈 시간은 앱에서 폐기됐다 — 소비처가 없던 컬럼과 CHECK를 함께 지웠다([13_notifications.md](./13_notifications.md)).
 - RLS SELECT는 소유 축에 더해 **is_my_member(user_id)** 로 넓어진다 — 팀장·admin이 팀원의 제외 설정을 알아야 효율 분모를 읽을 수 있기 때문이다. 쓰기는 본인만이다.
 
 ### 3. mail_settings — 메일 수신 설정
@@ -99,7 +97,6 @@ erDiagram
         uuid id PK "= auth.users.id"
         text display_name "1-30자"
         text email "사본"
-        text avatar_url "avatars 경로"
         text timezone "IANA, DEFAULT Asia/Seoul"
         time work_start "DEFAULT 09:00"
         time work_end "DEFAULT 18:00, > work_start"
@@ -112,7 +109,6 @@ erDiagram
         boolean enabled "DEFAULT true"
         smallint interval_minutes "30 또는 60"
         jsonb exclusions "제외 시간대 배열"
-        smallint snooze_minutes "존치, 소비처 없음"
         boolean exclude_weekends "효율 분모 제외 축"
     }
     mail_settings {
@@ -143,7 +139,7 @@ erDiagram
 - **email 사본을 두는 이유**: authenticated 롤에 auth 스키마 SELECT 권한이 없다. 팀 화면·직원 관리가 이메일을 보여야 하므로 사본이 필요하고, 원본 변경 시 동기화 책임은 계정 발급 경로가 진다.
 - **profiles의 두 가드가 definer인 이유**: 마지막 admin 판정은 전역 COUNT다. invoker면 profiles_select 범위(본인 · 같은 팀 · admin)에 가려 다른 팀의 admin이 보이지 않아 판정이 틀린다.
 - **profiles의 읽기 범위가 셋이다**: 본인 · shares_team(같은 팀) · is_admin. 팀 화면이 팀원 표시명을 렌더하려면 같은 팀 축이, 직원 관리는 admin 축이 필요하다. 쓰기는 본인 또는 admin이며 is_admin 컬럼만 가드가 한 겹 더 막는다.
-- **snooze_minutes와 app_settings.max_entries_per_slot이 같은 부류다** — DDL에 남아 있으나 현행 코드·함수가 읽지 않는 존치 컬럼이다. 지우는 마이그레이션을 두지 않은 이유는 값이 무해하고 되돌릴 비용이 크기 때문이다.
+- **snooze_minutes와 app_settings.max_entries_per_slot이 같은 부류였다** — 현행 코드·함수가 읽지 않는 존치 컬럼으로 한동안 남아 있었으나, 0640이 코드·DB 양측 참조 0건을 재확인하고 둘 다 제거했다([14_work_schedules_policy.md](./14_work_schedules_policy.md)).
 - **온보딩이 세 행을 한 번에 만든다**: complete_onboarding(security definer)이 세 테이블을 upsert하고 onboarded_at·disclosure_ack_at을 같은 트랜잭션에서 기록하며, 완료 후 관할 리더·admin에게 MEMBER_ONBOARDED 알림을 남긴다. p_disclosure_ack이 true가 아니면 onb.disclosure_required로 거부한다([09_functions_triggers.md](./09_functions_triggers.md)).
 
 ## 관련 문서

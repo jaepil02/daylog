@@ -22,7 +22,6 @@ interface GanttRowProps {
   /** 0-base 행 인덱스 — grid-row = index + 2 (1행은 헤더) */
   rowIndex: number;
   range: GanttRange;
-  progressPct: number | null;
   getColPx: () => number;
   onPreview: (taskId: string, patch: DatePatch) => void;
   onCancelPreview: () => void;
@@ -34,7 +33,6 @@ export function GanttRow({
   row,
   rowIndex,
   range,
-  progressPct,
   getColPx,
   onPreview,
   onCancelPreview,
@@ -85,7 +83,6 @@ export function GanttRow({
             task={row.task}
             span={row.span}
             range={range}
-            progressPct={progressPct}
             readOnly={row.isParent}
             clipStart={clamped.clipStart}
             clipEnd={clamped.clipEnd}

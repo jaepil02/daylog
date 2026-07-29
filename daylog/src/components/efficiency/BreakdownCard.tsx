@@ -1,5 +1,6 @@
-// 구성요소 6분해 카드 — 기록 충실도(15)·업무 집중 비중(15)·계획 이행률(22)·납기 준수율(18)
-// ·공수 정확도(18)·공수 소화율(12) (F-EFF-06 · 산식 v4 = D-17. v2 4요소 30/20/20/30은 폐기됐다)
+// 구성요소 3분해 카드 — 납기 준수율(45)·기록 충실도(30)·이행 난이도 비중(25)
+// (F-EFF-06 · 산식 v6. 6축(기록 충실도·업무 집중 비중·계획 이행률·납기 준수율·공수 정확도·
+// 공수 소화율) 가중합은 폐기됐다)
 //
 // 가중치·라벨·NULL 사유·재정규화·기여도 산출은 전부 ./breakdown 계약 모듈이 정한다 —
 // 이 파일은 그 행 모델을 그리기만 한다. /team 드릴다운 효율 탭도 같은 모듈을 쓴다.
@@ -10,7 +11,7 @@
 // 총점은 여기서 만들지 않는다 — 기여도를 합해 점수를 내보이면 클라이언트 재합산이 된다.
 // 점수·등급은 ScoreCard가 서버 반환값(합계 행 score·grade)을 그대로 표시한다.
 //
-// 성분이 6개로 늘어 카드가 길어졌다 — 화면 전체 스크롤을 만들지 않도록(UI/UX 원칙 2)
+// 성분이 3개라 카드가 짧아졌다 — 그래도 화면 전체 스크롤을 만들지 않도록(UI/UX 원칙 2)
 // 성분 목록만 카드 안에서 스크롤을 소유한다.
 
 import type { EfficiencySummary } from "@/lib/types";
@@ -22,12 +23,9 @@ import "./BreakdownCard.css";
 
 /** 산식 문안 — 가중치는 계약 모듈 값을 그대로 읽어 문안과 계산이 갈리지 않게 한다 */
 const FORMULA = [
-  `${EFF_WEIGHTS.logRate} 기록 충실도`,
-  `${EFF_WEIGHTS.focusRate} 업무 집중 비중`,
-  `${EFF_WEIGHTS.planRate} 계획 이행률`,
   `${EFF_WEIGHTS.dueRate} 납기 준수율`,
-  `${EFF_WEIGHTS.estimateRate} 공수 정확도`,
-  `${EFF_WEIGHTS.throughputRate} 공수 소화율`,
+  `${EFF_WEIGHTS.logRate} 기록 충실도`,
+  `${EFF_WEIGHTS.difficultyRate} 이행 난이도 비중`,
 ].join(" + ");
 
 export function BreakdownCard({ summary }: { summary: EfficiencySummary }) {

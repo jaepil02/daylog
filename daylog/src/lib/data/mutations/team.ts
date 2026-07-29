@@ -139,16 +139,14 @@ function assertAffected(rows: unknown[] | null, onEmpty: ApiError): void {
 
 export interface CreateTeamInput {
   name: string;
-  /** 팀 설명(선택) — 신 스키마에서 추가된 컬럼이다 */
-  description?: string | null;
 }
 
 /**
  * admin이 앱 UI에서 새 팀을 만든다(F-TEAM-13). teams insert + RETURNING.
  *
- * **created_by를 보내지 않는다** — 신 teams에는 그 컬럼이 없다(0020_teams.sql 기준 컬럼은
- * id·name·description·created_at·updated_at). RLS teams_insert도 is_admin() 하나만 본다.
- * 반환 도메인 `Team`은 `{ id, name, description, createdAt }` 넷뿐이라(updatedAt 없음)
+ * **created_by를 보내지 않는다** — 신 teams에는 그 컬럼이 없다(0640 정리 후 컬럼은
+ * id·name·created_at·updated_at). RLS teams_insert도 is_admin() 하나만 본다.
+ * 반환 도메인 `Team`은 `{ id, name, createdAt }` 셋뿐이라(updatedAt 없음)
  * 여기서 조립하지 않고 dbToTeam에 맡긴다 — DB 컬럼과 도메인 필드가 1:1이 아니다.
  * RETURNING(.select())으로 생성 행을 돌려받는 것은 teams_select의 is_admin() 축이 받쳐 준다 —
  * 생성자는 새 팀의 멤버가 아니라 소속 축(my_team_ids())만으로는 그 행이 가려진다.
@@ -170,12 +168,7 @@ export async function createTeam(input: CreateTeamInput): Promise<Team> {
   try {
     const { data, error } = await sb()
       .from("teams")
-      .insert({
-        name,
-        ...(input.description !== undefined
-          ? { description: input.description?.trim() || null }
-          : {}),
-      })
+      .insert({ name })
       .select()
       .single();
     if (error) throw toApiError(error, adminOverride("팀 생성"));

@@ -267,41 +267,22 @@
   border-bottom-right-radius: 0;
 }
 
-/* 상태별 색상 (F-BOARD-18) — 트랙 = container 톤, 진행률 = 본색 */
+/* 상태별 색상 (F-BOARD-18) — 효율 v6(제한시간 폐지)로 진행률 오버레이가 없어져
+   트랙 색만 남는다. */
 .gantt-bar--BACKLOG {
   background: var(--color-surface-container-highest);
-}
-.gantt-bar--BACKLOG .gantt-bar__progress {
-  background: var(--color-outline);
 }
 
 .gantt-bar--PLANNED {
   background: var(--color-secondary-container);
 }
-.gantt-bar--PLANNED .gantt-bar__progress {
-  background: var(--color-secondary);
-}
 
 .gantt-bar--IN_PROGRESS {
   background: var(--color-primary-container);
 }
-.gantt-bar--IN_PROGRESS .gantt-bar__progress {
-  background: var(--color-primary);
-}
 
 .gantt-bar--DONE {
   background: var(--color-success-container);
-}
-.gantt-bar--DONE .gantt-bar__progress {
-  background: var(--color-success);
-}
-
-/* 진행률 오버레이 — 투입/제한 cap 100% */
-.gantt-bar__progress {
-  position: absolute;
-  inset: 0 auto 0 0;
-  opacity: 0.55;
-  pointer-events: none;
 }
 
 /* 좌·우 리사이즈 핸들 — hover 시 그립 노출 */

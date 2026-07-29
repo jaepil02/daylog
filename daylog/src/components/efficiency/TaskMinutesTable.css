@@ -5,7 +5,7 @@
 
 .task-minutes {
   width: 100%;
-  min-width: 560px;
+  min-width: 420px;
   border-collapse: collapse;
 }
 
@@ -48,28 +48,6 @@
 
 th.task-minutes__num {
   text-align: left;
-}
-
-.task-minutes__na {
-  color: var(--color-on-surface-variant);
-}
-
-.task-minutes__ratio {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 140px;
-}
-
-.task-minutes__bar {
-  flex: 1;
-}
-
-.task-minutes__pct {
-  font-size: var(--text-label-md);
-  font-weight: 600;
-  color: var(--color-on-surface-variant);
-  white-space: nowrap;
 }
 
 .task-minutes__empty {

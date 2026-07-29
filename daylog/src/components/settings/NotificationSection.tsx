@@ -5,8 +5,8 @@
 //
 // **스누즈 시간 설정은 두지 않는다**(2026-07-29 사용자 확정). 스누즈는 알림센터에서
 // 알림마다 지정하는 축이고(notifications.snooze_until · 30분/1시간/3시간/내일 아침),
-// 전역 기본값은 그 위에 아무 동작도 더하지 않는다. notification_settings.snooze_minutes
-// 컬럼은 하위 호환으로 남되 앱이 읽지도 쓰지도 않는다.
+// 전역 기본값은 그 위에 아무 동작도 더하지 않는다. 구 notification_settings.snooze_minutes
+// 컬럼은 마이그레이션 0640에서 삭제됐다.
 
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";

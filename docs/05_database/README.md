@@ -4,7 +4,7 @@
 > **작성일**: 2026-07-29
 > **원천**: db_migration/(스키마 정본 44파일) · 라이브 Supabase 전수 실측(2026-07-28~29 — pg_class · information_schema.columns · pg_policies · pg_proc · pg_trigger · pg_constraint · pg_indexes · storage.buckets · supabase_migrations.schema_migrations) · [../README.md](../README.md)(고정 기준)
 
-본 폴더는 DayLog 데이터베이스의 **구현 정합 정본**이다. 라이브 DB는 PostgreSQL **17.6**이며 public 스키마에 업무 테이블 **22개**(+ Supabase Auth가 관리하는 auth.users), 컬럼 **179개**, RLS 정책 **62개**(+ storage.objects 7), 함수 **53개**, 트리거 **38개**를 두고 마이그레이션 파일 **44개**(적용 50버전)로 만들어져 있다. 설치 확장은 Supabase 기본 5종(plpgsql · uuid-ossp · pgcrypto · pg_stat_statements · supabase_vault)뿐이고, 스키마가 쓰는 gen_random_uuid·date_bin은 PostgreSQL 17 코어가 제공한다.
+본 폴더는 DayLog 데이터베이스의 **구현 정합 정본**이다. 라이브 DB는 PostgreSQL **17.6**이며 public 스키마에 업무 테이블 **22개**(+ Supabase Auth가 관리하는 auth.users), 컬럼 **174개**, RLS 정책 **62개**(+ storage.objects 3), 함수 **47개**, 트리거 **38개**를 두고 마이그레이션 파일 **44개**(적용 50버전)로 만들어져 있다. 설치 확장은 Supabase 기본 5종(plpgsql · uuid-ossp · pgcrypto · pg_stat_statements · supabase_vault)뿐이고, 스키마가 쓰는 gen_random_uuid·date_bin은 PostgreSQL 17 코어가 제공한다.
 
 ## 테이블 22종 (이름 집합 — 대조 정본)
 
@@ -35,32 +35,34 @@ ai_summaries · ai_usage_logs · app_settings · categories · daily_work_schedu
 
 ---
 
-## 함수 구성 — 53종
+## 함수 구성 — 47종
 
-public **44종**(트리거 함수 20 + 호출형 24) + private **9종** = 53종이며, **53종 전부 SET search_path = '' 를 갖는다**(예외 없음).
+public **38종**(트리거 함수 20 + 호출형 18) + private **9종** = 47종이며, **47종 전부 SET search_path = '' 를 갖는다**(예외 없음).
 
 | 구분 | 종수 | 목록 | definer |
 |------|:----:|------|:-------:|
 | private 헬퍼 | 5 | is_admin · is_my_member · led_team_ids · my_team_ids · shares_team | 5 |
 | private 산출 코어 | 1 | calc_efficiency_core — 효율 v5 산식의 유일한 정의처 | 1 |
 | private 알림 | 3 | push_notification · notify_person_label · notify_status_label | 2 (notify_status_label만 invoker) |
-| public 팀 집계 | 4 | team_overview · member_summary · member_task_entries · my_access_history | 4 |
+| public 팀 집계 | 3 | team_overview · member_summary · member_task_entries | 3 |
 | public 본인 효율 래퍼 | 1 | calc_efficiency — 대상 지정 인자가 없다 | 1 |
-| public 보조 집계 | 5 | stats_category_minutes · stats_task_minutes · week_grid · dashboard_today · wbs_tree | 0 |
-| public 앱 RPC | 14 | complete_onboarding · upsert_work_log · copy_previous_slot · move_task · set_task_dates · add_subtask · reassign_task · promote_issue_to_task · set_leave · delete_leave · set_daily_schedule · claim_ai_usage · claim_mail_send · handover_user | 3 (complete_onboarding · reassign_task · handover_user) |
+| public 보조 집계 | 2 | stats_category_minutes · stats_task_minutes | 0 |
+| public 앱 RPC | 12 | complete_onboarding · upsert_work_log · move_task · set_task_dates · add_subtask · reassign_task · promote_issue_to_task · set_leave · delete_leave · claim_ai_usage · claim_mail_send · handover_user | 3 (complete_onboarding · reassign_task · handover_user) |
 | public 트리거 함수 | 20 | set_updated_at · sync_completed_at · auto_start_task · tasks_column_guard · tasks_hierarchy_guard · task_issues_guard · profiles_admin_guard · profiles_last_admin_guard · work_log_entries_limit_guard · team_members_delete_guard · notifications_column_guard · task_activity_log · notify_task_activity · notify_task_issue · notify_task_comment · notify_task_attachment · notify_team_member · notify_leave_inserted · notify_leave_updated · notify_leave_deleted | 13 |
 
-호출형 공개 함수 24 = 팀 집계 4 + 본인 래퍼 1 + 보조 집계 5 + 앱 RPC 14다. 앱 RPC 14종 중 definer는 complete_onboarding · reassign_task · handover_user 3종이며, 나머지 11종은 invoker다.
+호출형 공개 함수 18 = 팀 집계 3 + 본인 래퍼 1 + 보조 집계 2 + 앱 RPC 12다. 앱 RPC 12종 중 definer는 complete_onboarding · reassign_task · handover_user 3종이며, 나머지 9종은 invoker다.
 
-### security definer 전수 29종
+**0640이 미사용 RPC 6종(dashboard_today · my_access_history · set_daily_schedule · wbs_tree · week_grid · copy_previous_slot)을 DROP했다** — 위 표는 그 이후 상태다([10_migrations_seed.md](./10_migrations_seed.md)).
+
+### security definer 전수 28종
 
 **private 8** — calc_efficiency_core · is_admin · is_my_member · led_team_ids · my_team_ids · notify_person_label · push_notification · shares_team
 
-**public 호출형 8** — calc_efficiency · complete_onboarding · handover_user · member_summary · member_task_entries · my_access_history · reassign_task · team_overview
+**public 호출형 7** — calc_efficiency · complete_onboarding · handover_user · member_summary · member_task_entries · reassign_task · team_overview
 
 **public 트리거 함수 13** — notify_leave_deleted · notify_leave_inserted · notify_leave_updated · notify_task_activity · notify_task_attachment · notify_task_comment · notify_task_issue · notify_team_member · profiles_admin_guard · profiles_last_admin_guard · task_activity_log · tasks_hierarchy_guard · team_members_delete_guard
 
-8 + 8 + 13 = **29**. 판정 기준은 "invoker면 판정이 틀리는가" 하나다 — 컬럼 가드 6종(set_updated_at · sync_completed_at · auto_start_task · tasks_column_guard · task_issues_guard · work_log_entries_limit_guard)은 OLD·NEW 튜플만 비교하므로 invoker다. **notifications_column_guard도 invoker다.**
+8 + 7 + 13 = **28**. 판정 기준은 "invoker면 판정이 틀리는가" 하나다 — 컬럼 가드 6종(set_updated_at · sync_completed_at · auto_start_task · tasks_column_guard · task_issues_guard · work_log_entries_limit_guard)은 OLD·NEW 튜플만 비교하므로 invoker다. **notifications_column_guard도 invoker다.**
 
 **타인 효율 집계는 함수 시그니처가 강제한다** — public.calc_efficiency에는 대상 지정 인자가 없어 세션에서 타인을 지정할 방법이 없고, 팀원 효율은 검증·감사를 진 팀 집계 definer 2종(team_overview · member_summary)만 반환한다.
 
@@ -85,15 +87,13 @@ NULL 열 표기: **N** = 필수(NOT NULL), **Y** = 선택(nullable). 키 표기:
 
 ### Storage 버킷
 
-정본은 **2종**이다 — avatars · task-files. storage.objects 정책은 **7개**(avatars 4 · task-files 3)이며 db_migration/1000_storage_buckets_and_realtime.sql이 만든다.
+정본은 **1종**이다 — task-files. storage.objects 정책은 **3개**이며 db_migration/1000_storage_buckets_and_realtime.sql이 만들었다.
 
 | 버킷 | 공개 | 상한 | 경로 규약 | 읽기 | 쓰기·삭제 |
 |------|:----:|------|-----------|------|-----------|
-| **avatars** | 공개 | 5MB · mime 4종(png · jpeg · webp · gif) | {user_id}/{filename} | 버킷 전체 공개 | 경로 첫 세그먼트가 auth.uid()인 본인 또는 admin. UPDATE·DELETE 정책도 같은 조건 |
 | **task-files** | 비공개 | 10MB · mime 15종 | {task_id}/{uuid}_{file_name} | 첫 세그먼트 태스크가 invoker RLS로 보이는 사용자. 다운로드는 수명 60초 서명 URL | 업로드는 private.is_my_member(태스크 담당자)가 참인 사용자, 삭제는 객체 owner 또는 같은 조건. **UPDATE 정책이 없다** — 교체는 삭제 후 재업로드다 |
 
-- **task-attachments 버킷이 실재한다** — 2026-07-22 reference 프로젝트 시절에 만들어져 객체 2건이 남아 있고, 어느 마이그레이션도 생성·삭제하지 않으며 **정책이 0개**라 authenticated로는 접근 경로가 없다. 코드도 이 버킷을 쓰지 않는다. 현행 첨부 경로는 task-files다.
-- 읽기가 공개인지가 두 버킷의 갈림점이다 — 아바타는 팀 UI 어디서나 표시하므로 공개, 첨부는 태스크 가시성을 상속해야 하므로 비공개 + 서명 URL이다.
+- **avatars 버킷·정책 4종과 reference 프로젝트 시절의 잔재 버킷 task-attachments는 0640에서 함께 제거됐다** — avatars는 프로필 사진 업로드가 구현된 적이 없어 객체 0개였고, task-attachments는 2026-07-22 reference 프로젝트 시절에 만들어져 객체 2건이 남아 있었으나 어느 마이그레이션도 소유하지 않고 **정책이 0개**라 authenticated로는 접근 경로가 없었다. 현행 첨부 경로는 task-files뿐이다.
 - 버킷의 file_size_limit·allowed_mime_types는 버킷 설정이라 SQL로 강제되지 않는다. 메타 원장 task_attachments가 CHECK로 같은 10MB 상한을 DB에서도 강제한다([04_tasks.md](./04_tasks.md)).
 
 ### realtime
@@ -113,22 +113,22 @@ supabase_realtime publication 등재는 **2종**이다 — public.tasks(1000_sto
 | 파일 | 도메인 | 테이블 수 | 컬럼 |
 |------|--------|:---------:|:----:|
 | [erd.md](./erd.md) | **전역 ERD** — 조감도·표기 규약·관계 요약 | — | — |
-| [01_profiles_settings.md](./01_profiles_settings.md) | 프로필·알림 설정·메일 수신 설정 | 3 (profiles · notification_settings · mail_settings) | 26 |
+| [01_profiles_settings.md](./01_profiles_settings.md) | 프로필·알림 설정·메일 수신 설정 | 3 (profiles · notification_settings · mail_settings) | 24 |
 | [02_categories.md](./02_categories.md) | 업무 카테고리(전사 공용) | 1 (categories) | 9 |
 | [03_work_logs.md](./03_work_logs.md) | 업무 기록(핵심) | 2 (work_logs · work_log_entries) | 15 |
 | [04_tasks.md](./04_tasks.md) | 태스크·이슈·이력·협업 | 5 (tasks · task_issues · task_activities · task_comments · task_attachments) | 49 |
-| [05_ai.md](./05_ai.md) | AI 요약·사용 이력 | 2 (ai_summaries · ai_usage_logs) | 16 |
+| [05_ai.md](./05_ai.md) | AI 요약·사용 이력 | 2 (ai_summaries · ai_usage_logs) | 15 |
 | [06_mail.md](./06_mail.md) | 메일 발송 이력 | 1 (mail_logs) | 8 |
 | [11_calendar.md](./11_calendar.md) | 공휴일·휴가 | 2 (holidays · leaves) | 11 |
-| [12_teams.md](./12_teams.md) | 팀·역할(RBAC)·열람 감사 | 3 (teams · team_members · team_access_logs) | 15 |
+| [12_teams.md](./12_teams.md) | 팀·역할(RBAC)·열람 감사 | 3 (teams · team_members · team_access_logs) | 14 |
 | [13_notifications.md](./13_notifications.md) | 인앱 알림 수신함 | 1 (notifications) | 14 |
-| [14_work_schedules_policy.md](./14_work_schedules_policy.md) | 자율출근제·회사 정책 | 2 (daily_work_schedules · app_settings) | 16 |
+| [14_work_schedules_policy.md](./14_work_schedules_policy.md) | 자율출근제·회사 정책 | 2 (daily_work_schedules · app_settings) | 15 |
 | [07_constraints_integrity.md](./07_constraints_integrity.md) | enum·CHECK·UNIQUE·인덱스·FK ON DELETE·복합 FK | — | — |
-| [08_rls_policies.md](./08_rls_policies.md) | RLS 정책 전수(public 62 + storage 7) | — | — |
-| [09_functions_triggers.md](./09_functions_triggers.md) | 함수 53종·효율 v5 코어·definer 29·트리거 38 | — | — |
+| [08_rls_policies.md](./08_rls_policies.md) | RLS 정책 전수(public 62 + storage 3) | — | — |
+| [09_functions_triggers.md](./09_functions_triggers.md) | 함수 47종·효율 v5 코어·definer 28·트리거 38 | — | — |
 | [10_migrations_seed.md](./10_migrations_seed.md) | 마이그레이션 44파일 ↔ 적용 50버전·시드·GUC | — | — |
 
-테이블 수 합계는 3 + 1 + 2 + 5 + 2 + 1 + 2 + 3 + 1 + 2 = **22**, 컬럼 합계는 26 + 9 + 15 + 49 + 16 + 8 + 11 + 15 + 14 + 16 = **179**이다. auth.users는 Supabase Auth가 관리하므로 컬럼 명세를 두지 않고 소유권 앵커로만 참조한다. 도메인 파일 번호가 06 다음 11로 이어지는 이유는 횡단 문서 07~10으로 들어오는 타 폴더 링크를 보존하기 위해서다 — 읽는 순서는 본 목차(01~06 → 11~14 → 07~10)를 따른다.
+테이블 수 합계는 3 + 1 + 2 + 5 + 2 + 1 + 2 + 3 + 1 + 2 = **22**, 컬럼 합계는 24 + 9 + 15 + 49 + 15 + 8 + 11 + 14 + 14 + 15 = **174**이다. auth.users는 Supabase Auth가 관리하므로 컬럼 명세를 두지 않고 소유권 앵커로만 참조한다. 도메인 파일 번호가 06 다음 11로 이어지는 이유는 횡단 문서 07~10으로 들어오는 타 폴더 링크를 보존하기 위해서다 — 읽는 순서는 본 목차(01~06 → 11~14 → 07~10)를 따른다.
 
 ---
 
@@ -137,22 +137,22 @@ supabase_realtime publication 등재는 **2종**이다 — public.tasks(1000_sto
 | 항목 | 기준 | 정본 |
 |------|------|------|
 | 테이블 | **22개** + Supabase 관리 auth.users | 본 문서의 이름 집합 |
-| 컬럼 | **179개** | 도메인 파일 01~06·11~14의 컬럼 명세 표 합산 |
+| 컬럼 | **174개** | 도메인 파일 01~06·11~14의 컬럼 명세 표 합산 |
 | enum | **10종 · 라벨 38** | [07_constraints_integrity.md](./07_constraints_integrity.md) |
-| CHECK 제약 | **30개** | [07_constraints_integrity.md](./07_constraints_integrity.md) |
+| CHECK 제약 | **28개** | [07_constraints_integrity.md](./07_constraints_integrity.md) |
 | 인덱스 | **51개** — 제약 부수 30(PK 22 + UQ 8) + 독립 21 | [07_constraints_integrity.md](./07_constraints_integrity.md) |
 | FK | **36개** — CASCADE 23 · SET NULL 11 · RESTRICT 1 · NO ACTION 1 | [07_constraints_integrity.md](./07_constraints_integrity.md) |
-| RLS 정책 | **public 62**(SELECT 22 · INSERT 16 · UPDATE 15 · DELETE 9) + **storage.objects 7** | [08_rls_policies.md](./08_rls_policies.md) |
-| 함수 | **53종** — public 44(트리거 20 + 호출형 24) + private 9 | [09_functions_triggers.md](./09_functions_triggers.md) |
-| security definer | **29종** — private 8 + public 호출형 8 + public 트리거 13 | [09_functions_triggers.md](./09_functions_triggers.md) |
+| RLS 정책 | **public 62**(SELECT 22 · INSERT 16 · UPDATE 15 · DELETE 9) + **storage.objects 3** | [08_rls_policies.md](./08_rls_policies.md) |
+| 함수 | **47종** — public 38(트리거 20 + 호출형 18) + private 9 | [09_functions_triggers.md](./09_functions_triggers.md) |
+| security definer | **28종** — private 8 + public 호출형 7 + public 트리거 13 | [09_functions_triggers.md](./09_functions_triggers.md) |
 | 트리거 | **38개** — set_updated_at 13 · 가드 8 · 자동화 2 · 이력 4 · 알림 11 | [09_functions_triggers.md](./09_functions_triggers.md) |
 | 마이그레이션 | **파일 44 · 적용 50버전** | [10_migrations_seed.md](./10_migrations_seed.md) |
-| Storage 버킷 | 정본 **2종**(avatars · task-files) + 잔재 1(task-attachments, 정책 0) | 본 문서 |
+| Storage 버킷 | 정본 **1종**(task-files) | 본 문서 |
 | realtime | **2종** — tasks · notifications | 본 문서 |
 | 효율 가중치 | **6축 v5** — 기록 충실도 15 · 업무 집중 비중 15 · 계획 이행률 22 · 납기 준수율 18 · 공수 정확도 18 · 공수 소화율 12 = 100 | [09_functions_triggers.md](./09_functions_triggers.md) |
 | 등급 컷오프 | A ≥ 85 · B ≥ 70 · C ≥ 55 · 미만 D (app_settings 저장값) | [14_work_schedules_policy.md](./14_work_schedules_policy.md) |
 | 컬럼 가드 잠금 | **6컬럼** — difficulty · estimated_minutes · user_id · team_id · start_date · due_date | [04_tasks.md](./04_tasks.md) |
-| 슬롯 항목 상한 | **두지 않는다**(v5). app_settings.max_entries_per_slot 컬럼과 값 6은 존치하되 강제되지 않는다 | [03_work_logs.md](./03_work_logs.md) |
+| 슬롯 항목 상한 | **두지 않는다**(v5). app_settings.max_entries_per_slot 컬럼은 0640에서 제거됐다 | [03_work_logs.md](./03_work_logs.md) |
 | 운영 상한 | AI 20/일 · 메일 개인 5/일 · 메일 전역 500/일 — **GUC 영구 설정이 0건이라 함수 폴백값이 실효값** | [10_migrations_seed.md](./10_migrations_seed.md) |
 
 기능 152 · 화면 20본 · 에러 코드 51종 같은 폴더 밖 수치의 정본은 [../README.md](../README.md)다.

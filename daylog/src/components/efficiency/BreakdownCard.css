@@ -1,4 +1,4 @@
-/* 구성요소 6분해 카드 (v4 — 15/15/22/18/18/12) */
+/* 구성요소 3분해 카드 (v6 — 45/30/25) */
 .eff-breakdown {
   display: flex;
   flex-direction: column;
@@ -21,7 +21,7 @@
   color: var(--color-on-surface);
 }
 
-/* 6축이라 한 줄에 다 들어가지 않는다 — nowrap을 풀어 카드 폭 안에서 접는다 */
+/* 성분 3개라도 라벨이 길어 한 줄에 다 들어가지 않을 수 있다 — nowrap을 풀어 카드 폭 안에서 접는다 */
 .eff-breakdown__formula {
   font-size: var(--text-label-sm);
   color: var(--color-on-surface-variant);

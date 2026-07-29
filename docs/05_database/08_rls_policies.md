@@ -1,10 +1,10 @@
 # 08_rls_policies — RLS 정책 정본
 
-> **대상**: DayLog — public 22테이블의 RLS 정책 62개 + storage.objects 정책 7개 전수
+> **대상**: DayLog — public 22테이블의 RLS 정책 62개 + storage.objects 정책 3개 전수
 > **작성일**: 2026-07-29
-> **원천**: 라이브 Supabase 실측(2026-07-29 — pg_policies · pg_class.relrowsecurity 전수 조회) · db_migration/0200_rls_helpers.sql · db_migration/0210_rls_policies.sql · db_migration/0210_tasks_insert_team_required_fix.sql · db_migration/0600_notifications.sql · db_migration/0610_remove_timesheets.sql · db_migration/1000_storage_buckets_and_realtime.sql
+> **원천**: 라이브 Supabase 실측(2026-07-29 — pg_policies · pg_class.relrowsecurity 전수 조회) · db_migration/0200_rls_helpers.sql · db_migration/0210_rls_policies.sql · db_migration/0210_tasks_insert_team_required_fix.sql · db_migration/0600_notifications.sql · db_migration/0610_remove_timesheets.sql · db_migration/1000_storage_buckets_and_realtime.sql · db_migration/0640_drop_unused_objects.sql
 
-접근 통제의 정본이다. **22테이블 전부 ROW LEVEL SECURITY가 ENABLE이고 FORCE는 0개**이며, public 정책은 **62개**(SELECT 22 · INSERT 16 · UPDATE 15 · DELETE 9), storage.objects 정책은 **7개**다.
+접근 통제의 정본이다. **22테이블 전부 ROW LEVEL SECURITY가 ENABLE이고 FORCE는 0개**이며, public 정책은 **62개**(SELECT 22 · INSERT 16 · UPDATE 15 · DELETE 9), storage.objects 정책은 **3개**다.
 
 **전 정책의 대상 롤이 authenticated 단일이다.** anon 정책이 하나도 없으므로 미인증 세션은 어떤 행도 보지 못한다.
 
@@ -228,22 +228,18 @@ app_settings는 **INSERT·DELETE가 없다** — CHECK id = 1과 함께 싱글�
 
 ---
 
-## storage.objects 정책 7개
+## storage.objects 정책 3개
 
 | # | 정책명 | cmd | 조건 |
 |---|--------|-----|------|
-| 1 | avatars_select | SELECT | bucket_id = 'avatars' — 버킷 전체 공개 |
-| 2 | avatars_insert | INSERT | bucket_id = 'avatars' AND (foldername[1] = uid::text OR is_admin()) |
-| 3 | avatars_update | UPDATE | 위와 동일(USING·WITH CHECK 양쪽) |
-| 4 | avatars_delete | DELETE | 위와 동일 |
-| 5 | task_files_select | SELECT | bucket_id = 'task-files' AND foldername[1]이 uuid 형식 AND EXISTS(tasks t WHERE t.id = foldername[1]::uuid) |
-| 6 | task_files_insert | INSERT | 위 조건 + is_my_member(t.user_id) |
-| 7 | task_files_delete | DELETE | bucket_id = 'task-files' AND (owner = uid OR (uuid 폴더 AND EXISTS(tasks … is_my_member(t.user_id)))) |
+| 1 | task_files_select | SELECT | bucket_id = 'task-files' AND foldername[1]이 uuid 형식 AND EXISTS(tasks t WHERE t.id = foldername[1]::uuid) |
+| 2 | task_files_insert | INSERT | 위 조건 + is_my_member(t.user_id) |
+| 3 | task_files_delete | DELETE | bucket_id = 'task-files' AND (owner = uid OR (uuid 폴더 AND EXISTS(tasks … is_my_member(t.user_id)))) |
 
-- cmd별 SELECT 2 · INSERT 2 · UPDATE 1 · DELETE 2 = **7**. 버킷별로는 avatars 4 · task-files 3이다.
+- cmd별 SELECT 1 · INSERT 1 · DELETE 1 = **3**. 전부 task-files 버킷 정책이다.
 - **task-files에 UPDATE 정책이 없다** — 교체 규약이 삭제 후 재업로드라 DB의 task_attachments UPDATE 부재와 정합한다.
 - **task_files_select가 tasks의 RLS를 상속한다**: EXISTS 서브쿼리가 invoker 권한으로 평가되므로 태스크가 안 보이면 첨부 객체도 안 보인다. 경로 첫 세그먼트를 태스크 id로 둔 설계가 이 상속을 가능하게 한다.
-- **task-attachments 버킷에는 정책이 0개다** — reference 프로젝트 시절의 잔재 버킷이며 authenticated로는 접근 경로가 없다(객체 2건이 남아 있다). 어느 마이그레이션도 이 버킷을 만들거나 지우지 않는다.
+- **avatars 버킷·정책 4종(avatars_select·insert·update·delete)과 reference 프로젝트 시절의 잔재 버킷 task-attachments(정책 0개·객체 2건)는 0640에서 함께 제거됐다** — avatars는 프로필 사진 업로드가 구현된 적이 없어 객체 0개였고, task-attachments는 어느 마이그레이션도 소유하지 않던 잔재였다. 현재 정본 버킷은 **task-files 1종뿐**이다.
 
 ---
 

@@ -31,15 +31,12 @@ export interface UpdateProfileInput {
   timezone: string;
   /** "HH:MM" (벽시계) */
   workStart: string;
-  /** "HH:MM" (벽시계) */
-  workEnd: string;
   /**
-   * 프로필 사진 경로(avatars 버킷). 생략하면 건드리지 않고, null이면 지운다 —
-   * "안 보냄"과 "비움"이 구분되어야 사진 없는 저장이 기존 사진을 지우지 않는다.
+   * "HH:MM" (벽시계).
    * is_admin·email·disclosure_ack_at은 여기서 다루지 않는다(각각 profiles_admin_guard·
    * 발급 경로·complete_onboarding 소관).
    */
-  avatarUrl?: string | null;
+  workEnd: string;
 }
 
 /** F-SET-01 — 표시명·시간대·근무시간 저장. work_start/end는 "HH:MM" 그대로 time 컬럼에 저장. */
@@ -61,9 +58,6 @@ export async function updateProfile(input: UpdateProfileInput): Promise<void> {
         timezone: input.timezone,
         work_start: input.workStart,
         work_end: input.workEnd,
-        ...(input.avatarUrl !== undefined
-          ? { avatar_url: input.avatarUrl }
-          : {}),
       })
       .eq("id", userId);
     if (error) throw toApiError(error);
@@ -127,16 +121,14 @@ export async function createCategory(input: {
 }
 
 /**
- * F-SET-03 · F-SET-08 — 이름/색/생산성 가중치 편집.
- * 이름은 활성 중복 차단, 색은 #RRGGBB 형식, 가중치는 0~1이다.
+ * F-SET-03 — 이름/색 편집. 이름은 활성 중복 차단, 색은 #RRGGBB 형식이다.
  *
- * **가중치가 여기 있는 이유**: productivity_weight는 효율의 업무 집중 비중 산출 입력이고
- * (REQ-SET-11) 쓰기는 admin 전용이다(categories_update = is_admin()). 카테고리 이름으로
- * 업무 여부를 판단하는 로직을 두지 않기 위한 축이라, 이름·색과 같은 편집 경로에 둔다.
+ * 생산성 가중치 컬럼은 효율 v6에서 사라졌다 — 그 값의 유일한 소비처였던
+ * 업무 집중 비중 성분이 폐기됐다(0630 §⑤). 이 함수는 이름·색만 다룬다.
  */
 export async function updateCategory(
   id: string,
-  patch: { name?: string; color?: string; productivityWeight?: number },
+  patch: { name?: string; color?: string },
 ): Promise<void> {
   const supabase = sb();
   await requireUserId();
@@ -161,15 +153,6 @@ export async function updateCategory(
       throw validationError("색상은 #RRGGBB 형식이어야 합니다.");
     }
     update.color = patch.color;
-  }
-  if (patch.productivityWeight !== undefined) {
-    const weight = patch.productivityWeight;
-    if (!Number.isFinite(weight) || weight < 0 || weight > 1) {
-      throw validationError("생산성 가중치는 0~1 사이여야 합니다.");
-    }
-    // 컬럼이 numeric(3,2)라 소수 셋째 자리부터는 DB가 반올림해 저장한다. 화면에 남은 값과
-    // 저장된 값이 갈리지 않도록 보내기 전에 같은 자리로 맞춘다.
-    update.productivity_weight = Math.round(weight * 100) / 100;
   }
   try {
     const { error } = await supabase
@@ -235,8 +218,8 @@ export async function updateNotificationSettings(
     }
     update.interval_minutes = patch.intervalMinutes;
   }
-  // snooze_minutes는 다루지 않는다 — 스누즈는 알림센터의 알림별 축(notifications.snooze_until)
-  // 하나뿐이며, 컬럼은 하위 호환으로만 남아 있다(NotificationSection.tsx 헤더).
+  // 스누즈는 알림센터의 알림별 축(notifications.snooze_until) 하나뿐이다 —
+  // 전역 기본값 컬럼(snooze_minutes)은 마이그레이션 0640에서 삭제됐다.
   if (patch.excludeWeekends !== undefined) {
     update.exclude_weekends = patch.excludeWeekends;
   }

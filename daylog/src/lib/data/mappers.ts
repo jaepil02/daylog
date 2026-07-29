@@ -13,7 +13,7 @@
 //    문자열을 갈아끼우면 한쪽만 빠뜨렸을 때 조용히 컬럼이 비는 사고가 난다.
 
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
-import { addDays } from "@/lib/time";
+import { addDays, dueAtToLocalParts } from "@/lib/time";
 import type {
   AiSummary,
   AiSummaryContent,
@@ -121,7 +121,6 @@ export function dbToProfile(row: Tables<"profiles">, email?: string): Profile {
     workStart: row.work_start.slice(0, 5),
     workEnd: row.work_end.slice(0, 5),
     onboardedAt: row.onboarded_at,
-    avatarUrl: row.avatar_url,
     isAdmin: row.is_admin,
   };
 }
@@ -132,7 +131,6 @@ export function dbToCategory(row: Tables<"categories">): Category {
     name: row.name,
     color: row.color,
     sortOrder: row.sort_order,
-    productivityWeight: Number(row.productivity_weight),
     archivedAt: row.archived_at,
   };
 }
@@ -170,6 +168,13 @@ export function dbToWorkLog(row: WorkLogRow, tz: string): WorkLog {
   };
 }
 
+/**
+ * tasks → Task.
+ *
+ * 마감은 정본(dueAt · 시각)과 **파생 dueDate(뷰어 로컬 날짜)** 두 필드로 나간다 —
+ * 판정(초과·정렬)은 시각으로, 표시·기하 계산(간트·WBS·위젯)은 날짜 문자열로 하기 때문이다.
+ * 환산은 **여기 한 곳**이며, 소비처가 각자 new Date(...)로 날짜를 뽑으면 경계일이 갈린다.
+ */
 export function dbToTask(row: Tables<"tasks">): Task {
   return {
     id: row.id,
@@ -177,14 +182,13 @@ export function dbToTask(row: Tables<"tasks">): Task {
     description: row.description,
     status: taskStatusFromDb(row.status),
     priority: row.priority,
-    dueDate: row.due_date,
-    estimatedMinutes: row.estimated_minutes,
+    dueAt: row.due_at,
+    dueDate: row.due_at === null ? null : dueAtToLocalParts(row.due_at).date,
     sortKey: Number(row.sort_key),
     completedAt: row.completed_at,
     createdAt: row.created_at,
     userId: row.user_id,
     teamId: row.team_id,
-    createdBy: row.created_by,
     // DB CHECK(1~5)가 최종 강제 — 경계 밖 값은 기본값 3으로 흡수한다
     difficulty: (row.difficulty >= 1 && row.difficulty <= 5
       ? row.difficulty
@@ -201,22 +205,20 @@ export function dbToNotificationSettings(
     enabled: row.enabled,
     intervalMinutes: (row.interval_minutes === 60 ? 60 : 30) as 30 | 60,
     exclusions: (row.exclusions as unknown as TimeRange[]) ?? [],
-    // snooze_minutes는 매핑하지 않는다 — 소비처가 없는 하위 호환 컬럼이다(types.ts 주석)
     excludeWeekends: row.exclude_weekends,
   };
 }
 
 /**
  * notifications → AppNotification.
- * kind는 DB에서 text+CHECK(enum 봉인 관례 회피, 0002 헤더)라 생성 타입이 string으로 온다 —
- * 카탈로그 18종 밖 값은 DB CHECK가 막으므로 여기서는 단순 단언으로 좁힌다.
+ * kind는 DB에서 text라 생성 타입이 string으로 온다(enum 봉인 관례 회피, 0002 헤더).
+ * DB CHECK(notifications_kind_chk)는 `kind = upper(kind)`만 강제할 뿐 카탈로그를 좁히지
+ * 않는다 — 종류 17종의 정본은 앱의 NotificationKind 유니온이라 여기서는 단순 단언을 쓴다.
  */
 export function dbToNotification(row: Tables<"notifications">): AppNotification {
   return {
     id: row.id,
     kind: row.kind as NotificationKind,
-    actorId: row.actor_id,
-    taskId: row.task_id,
     title: row.title,
     body: row.body,
     linkPath: row.link_path,
@@ -224,7 +226,6 @@ export function dbToNotification(row: Tables<"notifications">): AppNotification 
     readAt: row.read_at,
     snoozeUntil: row.snooze_until,
     createdAt: row.created_at,
-    updatedAt: row.updated_at,
   };
 }
 
@@ -256,7 +257,6 @@ export function dbToAiSummary(row: Tables<"ai_summaries">): AiSummary {
     model: row.model,
     content: row.content as unknown as AiSummaryContent,
     editedContent: row.edited_content,
-    generatedAt: row.generated_at,
     createdAt: row.created_at,
   };
 }
@@ -265,7 +265,6 @@ export function dbToTeam(row: Tables<"teams">): Team {
   return {
     id: row.id,
     name: row.name,
-    description: row.description,
     createdAt: row.created_at,
   };
 }
@@ -310,7 +309,6 @@ export function dbToHoliday(row: Tables<"holidays">): Holiday {
   return {
     holidayDate: row.holiday_date,
     name: row.name,
-    source: row.source,
   };
 }
 
@@ -347,10 +345,6 @@ export function dbToAppSettings(row: Tables<"app_settings">): AppSettings {
     checkinWindowEnd: row.checkin_window_end.slice(0, 5),
     baseWorkMinutes: row.base_work_minutes,
     breakMinutes: row.break_minutes,
-    gradeAMin: Number(row.grade_a_min),
-    gradeBMin: Number(row.grade_b_min),
-    gradeCMin: Number(row.grade_c_min),
-    maxEntriesPerSlot: row.max_entries_per_slot,
   };
 }
 
@@ -383,11 +377,8 @@ const EMPTY_TOTALS: SnapshotTotals = {
   occupiedMinutes: 0,
   concurrency: null,
   logRate: 0,
-  focusRate: 0,
-  planRate: null,
   dueRate: null,
-  estimateRate: null,
-  throughputRate: null,
+  difficultyRate: null,
   score: null,
   grade: null,
 };
@@ -395,9 +386,9 @@ const EMPTY_TOTALS: SnapshotTotals = {
 /**
  * calc_efficiency 반환(일자별 + 합계 행 day=null)을 EfficiencySummary로 변환한다.
  *
- * log_rate·focus_rate는 분모가 0인 날 DB가 null을 주지만 화면은 0을 기대하므로 여기서 좁힌다.
- * 태스크 계열 4축은 모집단 0이면 null이며 **그대로 둔다** — 0으로 채우면 "성분이 없다"와
- * "성분이 0이다"가 구분되지 않아 재정규화된 점수와 화면 설명이 어긋난다.
+ * log_rate는 분모가 0인 날 DB가 null을 주지만 화면은 0을 기대하므로 여기서 좁힌다.
+ * 태스크 계열 2축(due·difficulty)은 모집단 0이면 null이며 **그대로 둔다** — 0으로 채우면
+ * "성분이 없다"와 "성분이 0이다"가 구분되지 않아 재정규화된 점수와 화면 설명이 어긋난다.
  */
 export function rpcToEfficiencySummary(rows: EffRow[]): EfficiencySummary {
   const days: EfficiencyDay[] = [];
@@ -412,11 +403,8 @@ export function rpcToEfficiencySummary(rows: EffRow[]): EfficiencySummary {
       score: numOrNull(r.score),
       grade: asGrade(r.grade),
       logRate: num0(r.log_rate),
-      focusRate: num0(r.focus_rate),
-      planRate: numOrNull(r.plan_rate),
       dueRate: numOrNull(r.due_rate),
-      estimateRate: numOrNull(r.estimate_rate),
-      throughputRate: numOrNull(r.throughput_rate),
+      difficultyRate: numOrNull(r.difficulty_rate),
       loggedSlots: int0(r.logged_slots),
       skippedSlots: int0(r.skipped_slots),
       totalSlots: int0(r.total_slots),
@@ -428,11 +416,8 @@ export function rpcToEfficiencySummary(rows: EffRow[]): EfficiencySummary {
     score: numOrNull(total?.score),
     grade: asGrade(total?.grade),
     logRate: num0(total?.log_rate),
-    focusRate: num0(total?.focus_rate),
-    planRate: numOrNull(total?.plan_rate),
     dueRate: numOrNull(total?.due_rate),
-    estimateRate: numOrNull(total?.estimate_rate),
-    throughputRate: numOrNull(total?.throughput_rate),
+    difficultyRate: numOrNull(total?.difficulty_rate),
     loggedSlots: int0(total?.logged_slots),
     skippedSlots: int0(total?.skipped_slots),
     totalSlots: int0(total?.total_slots),
@@ -459,29 +444,24 @@ export function rpcToCategoryMinutes(
 }
 
 /**
- * stats_task_minutes 반환에 태스크 status·estimatedMinutes를 병합해 TaskMinutes 복원.
- * allocated_minutes는 배분 축(산식 v5)이며 구 세대 응답에 없을 수 있어 int0가 0으로 좁힌다.
+ * stats_task_minutes 반환에 태스크 status를 병합해 TaskMinutes 복원.
+ * RPC 반환은 (task_id, title, total_minutes) 셋뿐이다 — 배분 투입 분(allocated_minutes)은
+ * 효율 v6에서 소비처와 함께 사라져 반환에서도 빠졌다.
  */
 export function rpcToTaskMinutes(
   rows: {
     task_id: string;
     title: string;
     total_minutes: number;
-    allocated_minutes?: number | null;
   }[],
-  tasksById: Map<string, { status: TaskStatus; estimatedMinutes: number | null }>,
+  tasksById: Map<string, { status: TaskStatus }>,
 ): TaskMinutes[] {
-  return rows.map((r) => {
-    const t = tasksById.get(r.task_id);
-    return {
-      taskId: r.task_id,
-      title: r.title,
-      status: t?.status ?? "BACKLOG",
-      estimatedMinutes: t?.estimatedMinutes ?? null,
-      minutes: int0(r.total_minutes),
-      allocatedMinutes: int0(r.allocated_minutes),
-    };
-  });
+  return rows.map((r) => ({
+    taskId: r.task_id,
+    title: r.title,
+    status: tasksById.get(r.task_id)?.status ?? "BACKLOG",
+    minutes: int0(r.total_minutes),
+  }));
 }
 
 // ── member_summary(jsonb) → TimesheetSnapshot ───────────────────────────────
@@ -515,11 +495,8 @@ function parseTotals(raw: unknown): SnapshotTotals {
     occupiedMinutes: int0(t.occupied_minutes),
     concurrency: numOrNull(t.concurrency),
     logRate: num0(t.log_rate),
-    focusRate: num0(t.focus_rate),
-    planRate: numOrNull(t.plan_rate),
     dueRate: numOrNull(t.due_rate),
-    estimateRate: numOrNull(t.estimate_rate),
-    throughputRate: numOrNull(t.throughput_rate),
+    difficultyRate: numOrNull(t.difficulty_rate),
     score: numOrNull(t.score),
     grade: asGrade(t.grade),
   };
@@ -563,7 +540,6 @@ export function parseTimesheetSnapshot(
       taskId: String(t.task_id ?? ""),
       title: String(t.title ?? ""),
       status: taskStatusFromDb((t.status ?? "BACKLOG") as DbTaskStatus),
-      estimatedMinutes: numOrNull(t.estimated_minutes),
       actualMinutes: int0(t.actual_minutes),
     })),
     // 0550 확장 전 확정본에는 두 키가 없다 — 빈 배열이면 화면이 "표기 없음"으로 렌더한다
@@ -582,9 +558,9 @@ export function parseTimesheetSnapshot(
  * 팀원 상세 스냅샷 → EfficiencySummary.
  *
  * **일자별 행의 한계**: member_summary의 by_day[]는 기록률 축(logged/skipped/total·log_rate)만
- * 담고 태스크 계열 4축·점수·등급은 담지 않는다(그 값들은 기간 단일값이라 totals에만 있다).
- * 그래서 days[]의 score·grade·plan/due/estimate/throughput은 null이며, 이는 "산출 실패"가
- * 아니라 **일자 축에 정의되지 않은 값**이다. 일자별 점수 추이가 필요한 화면은 본인 경로
+ * 담고 태스크 계열 2축·점수·등급은 담지 않는다(그 값들은 기간 단일값이라 totals에만 있다).
+ * 그래서 days[]의 score·grade·due/difficulty는 null이며, 이는 "산출 실패"가 아니라
+ * **일자 축에 정의되지 않은 값**이다. 일자별 점수 추이가 필요한 화면은 본인 경로
  * (calc_efficiency)에서만 성립한다.
  */
 export function snapshotToEfficiencySummary(
@@ -595,11 +571,8 @@ export function snapshotToEfficiencySummary(
     score: t.score,
     grade: t.grade,
     logRate: t.logRate,
-    focusRate: t.focusRate,
-    planRate: t.planRate,
     dueRate: t.dueRate,
-    estimateRate: t.estimateRate,
-    throughputRate: t.throughputRate,
+    difficultyRate: t.difficultyRate,
     loggedSlots: t.loggedSlots,
     skippedSlots: t.skippedSlots,
     totalSlots: t.totalSlots,
@@ -610,11 +583,8 @@ export function snapshotToEfficiencySummary(
       score: null,
       grade: null,
       logRate: d.logRate,
-      focusRate: 0,
-      planRate: null,
       dueRate: null,
-      estimateRate: null,
-      throughputRate: null,
+      difficultyRate: null,
       loggedSlots: d.loggedSlots,
       skippedSlots: d.skippedSlots,
       totalSlots: d.totalSlots,
