@@ -112,6 +112,11 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
+  /* 남은 높이는 슬롯 행(minmax(--tc-row-h, 1fr) — WeekCanvas.tsx gridStyle)만 흡수한다.
+     기본값 normal(=stretch)은 남은 높이를 auto 트랙에 균등 분배해 날짜 헤더·확장 로우를
+     부풀린다 — 세로 해상도가 커질 때 레이아웃이 깨진 원인이었다. start로 그 분배를 끊어
+     행 높이가 미확정인 경우(모바일 페이지 스크롤 — 부모가 자연 높이)에도 헤더 높이를 지킨다. */
+  align-content: start;
 }
 
 .tc-canvas--selecting {

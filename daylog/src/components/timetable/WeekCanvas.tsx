@@ -559,7 +559,15 @@ export function WeekCanvas({
   const ROW_OFFSET = 2;
   const gridStyle: CSSProperties = {
     gridTemplateColumns: `var(--tc-rail) repeat(${visibleDates.length}, minmax(0, 1fr))`,
-    gridTemplateRows: `auto auto repeat(${slots.length}, var(--tc-row-h)) auto`,
+    // 슬롯 행은 minmax(행 높이, 1fr) — 남는 높이의 **유일한 흡수처**다(WeekHeatmap과 같은 계약).
+    // 고정 var(--tc-row-h)로 두면 남은 높이를 흡수할 트랙이 없어 grid의 기본
+    // align-content: stretch가 auto 트랙(헤더·확장 로우 2개)을 균등 확대한다 —
+    // 세로 해상도가 커질수록 날짜 헤더와 펼치기 버튼만 부풀어 레이아웃이 깨졌다
+    // (1440px에서 헤더 77→164px, 확장 로우 30→117px 실측). fr이 여유를 전부 가져가면
+    // auto 트랙은 콘텐츠 높이를 유지한다. 넘칠 때는 min(--tc-row-h)으로 클램프돼
+    // 캔버스가 내부 스크롤을 갖는다(표준 §5-4). .tc-canvas의 align-content: start는
+    // 높이가 미확정인 경우(모바일 페이지 스크롤)를 위한 이중 방어다.
+    gridTemplateRows: `auto auto repeat(${slots.length}, minmax(var(--tc-row-h), 1fr)) auto`,
   };
   // 시간축 레일은 요일 공통이라 그리드 범위(합집합) 밖(=확장 구간)만 톤다운한다.
   const isOffHoursRail = (hm: string) => hm < gridStart || hm >= gridEnd;
