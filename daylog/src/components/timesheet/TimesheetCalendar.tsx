@@ -291,7 +291,21 @@ export function TimesheetCalendar({
               const occupied = row?.occupiedMinutes ?? 0;
               const worked = row?.workedMinutes ?? 0;
               const rate = row?.logRate ?? null;
-              const ratePct = rate === null ? null : Math.round(rate * 100);
+              /**
+               * 기록률은 **기록이 있는 날에만** 낸다(2026-07-30 사용자 확정).
+               *
+               * logRate는 byDay에 행이 있으면 값이 잡히는데, 그 행은 점유 0분인 날에도
+               * 들어온다(근무 슬롯이 있으면 분모가 생기므로). 그래서 종전에는 아직 오지
+               * 않은 날·기록을 안 한 날이 전부 "0%"로 채워졌다 — 2026-07 실측으로 31일 중
+               * 16일이 0%였고, 그 잡음에 실제 기록이 있는 날의 값이 묻혔다.
+               *
+               * 판정은 점유 분(= 기록 슬롯 × 30)으로 한다. `unlogged`를 쓰면 휴가·공휴일이
+               * 제외돼, 휴가인데 기록이 없는 날에 0%가 그대로 남는다.
+               * 미기록이라는 사실은 aria-label의 dayKindLabel("미기록")이 이미 전하므로
+               * 여기서 %를 빼도 잃는 정보가 없다.
+               */
+              const ratePct =
+                rate === null || occupied <= 0 ? null : Math.round(rate * 100);
               const cellDisabled = !active || disabled;
               // 상세 팝업은 상호작용 여부와 무관하게 활성 셀에서 열린다 — 읽기 전용
               // 렌더(설정 '내 타임시트')에서도 그날의 근거를 볼 값은 같다
