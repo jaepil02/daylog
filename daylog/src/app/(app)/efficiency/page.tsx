@@ -1,7 +1,8 @@
 "use client";
 
 // EFF-STATS (/efficiency) — 효율 지표 (F-EFF-01~11 · docs/02_features/08_efficiency.md)
-// 지표·통계는 서버 RPC 조회 훅(useEfficiency·useCategoryMinutes·useTaskMinutes)으로 로드한다(null=로딩).
+// 지표·통계는 서버 RPC 조회 훅(useEfficiency·useCategoryMinutes·useTaskMinutes·useMemberSummary)으로
+// 로드한다(null=로딩).
 //
 // **기간 합계 행 계약**: 본인 경로 calc_efficiency 반환의 day IS NULL 행이 기간 합계다.
 // 총점 카드·3분해 카드는 그 합계 행을, 추이 차트는 day ≠ null 일자별 행만 쓴다.
@@ -12,6 +13,11 @@
 // 본인 전용 래퍼다. 팀원 조회는 member_summary(p_user_id, …) jsonb 경로이며 useEfficiency가
 // userId 유무로 내부 분기한다 — 화면은 시그니처 하나만 안다.
 //
+// **팀원·전사 조회의 카테고리·태스크·일자별 점수(0670)**: member_summary가 by_category·by_task·
+// by_day(score 포함)를 함께 반환하므로 leader(팀원)·admin(전 구성원)이 본인과 동일한 3종 위젯을
+// 그대로 본다. memberSnapshot은 useMemberSummary(targetId, from, to)로 직접 읽으며, useEfficiency
+// 내부의 member 경로와 **같은 queryKey(qk.memberSummary)를 공유**해 왕복이 늘지 않는다.
+//
 // 레이아웃(UI/UX 원칙 2·7): 루트가 flex-1/min-h-0 수납형이고 페이지 자체는 스크롤하지 않는다.
 // 헤더·기간/대상자 컨트롤은 고정이고 지표 본문만 스크롤을 소유한다. 폭 좁힘(max-w)은 두지 않는다.
 
@@ -20,6 +26,7 @@ import { useRouter } from "next/navigation";
 import {
   useCategoryMinutes,
   useEfficiency,
+  useMemberSummary,
   useProfile,
   useTaskMinutes,
   useTeamMembers,
@@ -39,7 +46,6 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { Icon } from "@/components/ui/Icon";
 import { SegmentedButton } from "@/components/ui/SegmentedButton";
 import { Select } from "@/components/ui/Select";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -161,17 +167,20 @@ export default function EfficiencyPage() {
 
   // 조회 훅 — null=로딩. 커스텀 입력은 from ≤ to 일 때만 range 를 갱신하므로 유효 구간만 질의된다.
   const summary = useEfficiency(from, to, viewingSelf ? undefined : targetId);
+  // 본인 경로 전용(대상자 인자가 없고 auth.uid() 고정 — stats_category_minutes·stats_task_minutes).
   const categories = useCategoryMinutes(from, to);
   const tasks = useTaskMinutes(from, to);
+  /**
+   * 팀원·전사 조회의 카테고리·태스크 원본(0670) — member_summary가 이미 by_category·by_task를
+   * 담아 돌려주므로 대상자 잠금 걱정 없이 그대로 쓴다. useEfficiency 내부의 member 경로와
+   * **queryKey(qk.memberSummary)가 같아** 같은 응답을 공유한다(왕복이 늘지 않는다).
+   */
+  const memberSnapshot = useMemberSummary(viewingSelf ? null : targetId, from, to);
 
   /**
    * 일자별 추이 — **day ≠ null 행만**(mapper가 합계 행을 days에서 제외한다).
    * 주말·휴무일(totalSlots=0) 제외, score=null인 날은 선 끊김 (F-EFF-05).
-   *
-   * **팀원 경로의 일자별 행에는 점수가 없다** — member_summary의 by_day는 기록 축
-   * (logged_slots·log_rate·entry_count)만 담고 태스크 계열 2축(납기 준수율·이행 난이도 비중)은
-   * 기간 단일값이라 totals에만 있다. 그래서 팀원 조회에서는 같은 차트를 기록률 추이로
-   * 돌린다(빈 차트를 내지 않는다).
+   * 본인·팀원 두 경로 모두 by_day에 score가 실려 있어(0670) 분기 없이 그대로 쓴다.
    */
   const trendData = useMemo<EffTrendPoint[]>(() => {
     if (!summary) return [];
@@ -179,21 +188,41 @@ export default function EfficiencyPage() {
       .filter((d) => d.totalSlots > 0)
       .map((d) => ({
         x: d.day,
-        y: viewingSelf ? d.score : Math.round(d.logRate * 100),
+        y: d.score,
         logRate: d.logRate,
       }));
-  }, [summary, viewingSelf]);
+  }, [summary]);
 
-  /**
-   * 카테고리·태스크 통계는 **본인 조회에서만** 낸다.
-   * stats_category_minutes·stats_task_minutes는 대상자 인자가 없고 auth.uid()로 고정돼 있어
-   * 팀원을 선택한 상태에서 그리면 조회자 본인 데이터가 팀원 것처럼 표시된다.
-   * 팀원의 카테고리·태스크 분포는 /team 드릴다운(member_summary의 by_category·by_task)이 담당한다.
-   */
-  const selfOnlyReady = categories !== null && tasks !== null;
+  /** 카테고리별 누적 시간 — 본인은 stats_category_minutes, 팀원·전사는 memberSnapshot.byCategory */
+  const categoryRows = viewingSelf
+    ? categories
+    : memberSnapshot
+      ? memberSnapshot.byCategory.map((c) => ({
+          categoryId: c.categoryId,
+          name: c.name,
+          color: c.color,
+          minutes: c.minutes,
+        }))
+      : null;
+
+  /** 태스크별 투입 시간 — 본인은 stats_task_minutes, 팀원·전사는 memberSnapshot.byTask */
+  const taskRows = viewingSelf
+    ? tasks
+    : memberSnapshot
+      ? memberSnapshot.byTask.map((t) => ({
+          taskId: t.taskId,
+          title: t.title,
+          status: t.status,
+          minutes: t.actualMinutes,
+        }))
+      : null;
+
+  const statsReady = viewingSelf
+    ? categories !== null && tasks !== null
+    : memberSnapshot !== null;
 
   let body: ReactNode;
-  if (summary === null || (viewingSelf && !selfOnlyReady)) {
+  if (summary === null || !statsReady) {
     body = (
       <div className="flex flex-col gap-4">
         <div className="grid gap-4 lg:grid-cols-2">
@@ -207,7 +236,7 @@ export default function EfficiencyPage() {
     );
   } else if (
     summary.loggedSlots === 0 &&
-    (!viewingSelf || (categories ?? []).length === 0)
+    (categoryRows ?? []).length === 0
   ) {
     body = viewingSelf ? (
       <EmptyState
@@ -238,13 +267,9 @@ export default function EfficiencyPage() {
 
         <Card variant="outlined" className="flex flex-col gap-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-title-md text-on-surface">
-              {viewingSelf ? "일자별 점수 추이" : "일자별 기록률 추이"}
-            </h2>
+            <h2 className="text-title-md text-on-surface">일자별 점수 추이</h2>
             <span className="text-body-sm text-on-surface-variant">
-              {viewingSelf
-                ? "주말·휴무일 제외 · 기록 4슬롯 미만인 날은 점수 미표시"
-                : "주말·휴무일 제외 · 팀원 집계의 일자별 행은 기록 축만 담습니다"}
+              주말·휴무일 제외 · 기록 4슬롯 미만인 날은 점수 미표시
             </span>
           </div>
           {trendData.length === 0 ? (
@@ -259,11 +284,9 @@ export default function EfficiencyPage() {
               renderTooltip={(p) => (
                 <>
                   <div className="chart-tooltip__title">{formatDateKo(p.x)}</div>
-                  {viewingSelf && (
-                    <div className="chart-tooltip__line">
-                      점수 {p.y === null ? "산출 불가" : `${p.y}점`}
-                    </div>
-                  )}
+                  <div className="chart-tooltip__line">
+                    점수 {p.y === null ? "산출 불가" : `${p.y}점`}
+                  </div>
                   <div className="chart-tooltip__line">
                     기록 충실도 {Math.round(p.logRate * 100)}%
                   </div>
@@ -273,52 +296,29 @@ export default function EfficiencyPage() {
           )}
         </Card>
 
-        {viewingSelf ? (
-          <>
-            <Card variant="outlined" className="flex flex-col gap-4">
-              <h2 className="text-title-md text-on-surface">
-                카테고리별 누적 시간
-              </h2>
-              {(categories ?? []).length === 0 ? (
-                <p className="py-8 text-center text-body-md text-on-surface-variant">
-                  이 기간에 카테고리 기록이 없습니다.
-                </p>
-              ) : (
-                <CategoryBarChart
-                  data={(categories ?? []).map((c) => ({
-                    id: c.categoryId,
-                    name: c.name,
-                    value: c.minutes,
-                    color: c.color,
-                  }))}
-                  formatValue={formatMinutes}
-                />
-              )}
-            </Card>
-
-            <Card variant="outlined" className="flex flex-col gap-4">
-              <h2 className="text-title-md text-on-surface">
-                태스크별 투입 시간
-              </h2>
-              <TaskMinutesTable rows={tasks ?? []} />
-            </Card>
-          </>
-        ) : (
-          <Card variant="outlined" className="flex items-start gap-2">
-            <Icon
-              name="info"
-              size={18}
-              className="mt-0.5 text-on-surface-variant"
-            />
-            <p className="text-body-sm text-on-surface-variant">
-              팀원 조회에서는 점수·구성요소 분해·일자별 기록률만 표시합니다.
-              카테고리·태스크 통계는 본인 조회 전용입니다 — 해당 통계 함수가 대상자
-              지정을 받지 않아 조회자 본인 데이터를 팀원 것처럼 보여 줄 위험이 있기
-              때문입니다. 팀원의 카테고리·태스크 분포는 팀 관리 화면의 팀원 드릴다운에서
-              봅니다.
+        <Card variant="outlined" className="flex flex-col gap-4">
+          <h2 className="text-title-md text-on-surface">카테고리별 누적 시간</h2>
+          {(categoryRows ?? []).length === 0 ? (
+            <p className="py-8 text-center text-body-md text-on-surface-variant">
+              이 기간에 카테고리 기록이 없습니다.
             </p>
-          </Card>
-        )}
+          ) : (
+            <CategoryBarChart
+              data={(categoryRows ?? []).map((c) => ({
+                id: c.categoryId,
+                name: c.name,
+                value: c.minutes,
+                color: c.color,
+              }))}
+              formatValue={formatMinutes}
+            />
+          )}
+        </Card>
+
+        <Card variant="outlined" className="flex flex-col gap-4">
+          <h2 className="text-title-md text-on-surface">태스크별 투입 시간</h2>
+          <TaskMinutesTable rows={taskRows ?? []} />
+        </Card>
       </div>
     );
   }

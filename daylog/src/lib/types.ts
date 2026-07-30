@@ -438,15 +438,25 @@ export interface SnapshotTotals {
   grade: EfficiencyGrade | null;
 }
 
-/** by_day[] — 일자별 행. 태스크 계열 축은 담지 않는다(기간 단일값이라 totals에만 있다) */
+/**
+ * by_day[] — 일자별 행(0670).
+ * score·grade·dueRate·difficultyRate는 private.calc_efficiency_core가 이미 계산해 둔 값이다 —
+ * dueRate·difficultyRate는 기간 단일값을 모든 날에 broadcast한 것이라 날짜별로 다르지 않다.
+ */
 export interface SnapshotDay {
   /** YYYY-MM-DD */
   day: string;
+  /** 0~100(소수 1자리). 표본 부족(기록 슬롯 < 4)이면 null */
+  score: number | null;
+  /** score가 null이면 null */
+  grade: EfficiencyGrade | null;
   loggedSlots: number;
   skippedSlots: number;
   totalSlots: number;
   occupiedMinutes: number;
   logRate: number;
+  dueRate: number | null;
+  difficultyRate: number | null;
   /** 그날 기록된 항목 수(슬롯 수가 아니다 — 동시 진행 포함) */
   entryCount: number;
 }

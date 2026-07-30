@@ -522,11 +522,15 @@ export function parseTimesheetSnapshot(
     totals: parseTotals(root.totals),
     byDay: asArray(root.by_day).map<SnapshotDay>((d) => ({
       day: String(d.day ?? ""),
+      score: numOrNull(d.score),
+      grade: asGrade(d.grade),
       loggedSlots: int0(d.logged_slots),
       skippedSlots: int0(d.skipped_slots),
       totalSlots: int0(d.total_slots),
       occupiedMinutes: int0(d.occupied_minutes),
       logRate: num0(d.log_rate),
+      dueRate: numOrNull(d.due_rate),
+      difficultyRate: numOrNull(d.difficulty_rate),
       entryCount: int0(d.entry_count),
     })),
     byCategory: asArray(root.by_category).map<SnapshotCategory>((c) => ({
@@ -557,11 +561,10 @@ export function parseTimesheetSnapshot(
 /**
  * 팀원 상세 스냅샷 → EfficiencySummary.
  *
- * **일자별 행의 한계**: member_summary의 by_day[]는 기록률 축(logged/skipped/total·log_rate)만
- * 담고 태스크 계열 2축·점수·등급은 담지 않는다(그 값들은 기간 단일값이라 totals에만 있다).
- * 그래서 days[]의 score·grade·due/difficulty는 null이며, 이는 "산출 실패"가 아니라
- * **일자 축에 정의되지 않은 값**이다. 일자별 점수 추이가 필요한 화면은 본인 경로
- * (calc_efficiency)에서만 성립한다.
+ * member_summary의 by_day[]는 0670부터 score·grade·due_rate·difficulty_rate도 담는다
+ * (private.calc_efficiency_core가 본인 경로와 똑같이 계산해 둔 값을 그대로 노출한 것 — 새 산식이
+ * 아니다). due_rate·difficulty_rate는 기간 단일값이 모든 날에 broadcast된 것이라 날짜별로
+ * 다르지 않다. concurrency만 일자 축에 없어(항목 수 대비 슬롯 수를 by_day가 나르지 않는다) null로 둔다.
  */
 export function snapshotToEfficiencySummary(
   snapshot: TimesheetSnapshot,
@@ -580,11 +583,11 @@ export function snapshotToEfficiencySummary(
     concurrency: t.concurrency,
     days: snapshot.byDay.map<EfficiencyDay>((d) => ({
       day: d.day,
-      score: null,
-      grade: null,
+      score: d.score,
+      grade: d.grade,
       logRate: d.logRate,
-      dueRate: null,
-      difficultyRate: null,
+      dueRate: d.dueRate,
+      difficultyRate: d.difficultyRate,
       loggedSlots: d.loggedSlots,
       skippedSlots: d.skippedSlots,
       totalSlots: d.totalSlots,
