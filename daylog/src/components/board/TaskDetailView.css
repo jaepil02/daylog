@@ -1,15 +1,21 @@
 /* 태스크 상세 — 라우트가 아니라 제자리 다이얼로그 본문이다(UI 원칙 5) */
 
 /**
- * 다이얼로그 패널 폭 확장.
- * Dialog 컴포넌트는 size 3종(sm 400 / md 560 / lg 720)만 받고 className을 받지 않는다.
- * 상세는 필드 그리드 + 탭 패널이라 720px로는 세로로 길어져 상한 min(85dvh,720px)을
- * 넘긴다(개정된 Dialog는 overflow:hidden이라 넘치면 잘린다) —
- * 폭을 넓혀 세로를 줄이는 편이 무스크롤 수납에 맞다(UI 원칙 1·7).
- * 공용 Dialog.css를 건드리지 않고 **이 본문을 가진 패널만** :has()로 좁혀 잡는다.
+ * 다이얼로그 패널 크기 — 폭 확장 + 세로 상한 완화.
+ * 상세는 필드 그리드 + 탭 패널 5종이라 공용 lg(720px)로는 세로로 길어져 상한을 넘긴다
+ * (Dialog는 overflow:hidden이라 넘치면 잘린다). 폭을 넓혀 세로를 줄이는 편이 무스크롤
+ * 수납에 맞다(UI 원칙 1·7). 공용 Dialog.css를 건드리지 않고 **이 본문을 가진 패널만**
+ * :has()로 좁혀 잡는다.
+ *
+ * 세로 상한을 공용 min(85dvh,720px)에서 min(90dvh,780px)로 넓히는 근거(2026-07-30 실측):
+ * 720px 높이 화면에서 85dvh는 612px에 불과해 **계보가 없는 태스크에서도 첨부 탭이 10px
+ * 잘렸다**. 이슈 승격 계보(0660)가 한 줄 더해지면서 잘림이 다른 탭까지 번졌다.
+ * 90dvh여도 스크림 여백은 화면당 위아래 36px씩 남아 팝업이 화면에 닿지 않는다
+ * (스크림 패딩 16px보다 크다). 이 규칙은 폭과 함께 **이 팝업 하나에만** 적용된다.
  */
 .m3-dialog:has(.task-detail) {
   max-width: min(1000px, 96vw);
+  max-height: min(90dvh, 780px);
 }
 
 .task-detail {
@@ -107,6 +113,104 @@
 .task-detail__tree-chip:hover {
   background: var(--color-surface-container-high);
   color: var(--color-on-surface);
+}
+
+/* ── 이슈 승격 계보 (0660) ──────────────────────────────────────────────────
+   상하위 트리 칩과 시각적으로 구분해야 한다 — 둘 다 "다른 태스크로 가는 칩"이지만
+   축이 다르다(WBS 계층 ↔ 이슈에서 파생된 사슬). 그래서 배경이 있는 한 덩이로 묶는다. */
+
+/* 라벨과 사슬을 **한 줄**로 눕힌다 — 2줄 구성은 67px을 먹어 이슈 탭이 팝업 상한을 넘겼다.
+   좁아지면 사슬만 아래로 접힌다(wrap). */
+.task-detail__origin {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius-m3-sm);
+  background: var(--color-surface-container-low);
+  border-left: 3px solid var(--color-tertiary);
+}
+
+.task-detail__origin-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  font-size: var(--text-label-sm);
+  font-weight: 700;
+  color: var(--color-on-surface-variant);
+  cursor: help;
+}
+
+/* 근원 태스크 — 사용자가 찾는 "맨 처음"이라 사슬 안에서 색으로 끌어올린다 */
+.task-detail__origin-chip--root {
+  border-color: var(--color-tertiary);
+  color: var(--color-on-surface);
+}
+
+.task-detail__origin-chain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.task-detail__origin-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.task-detail__origin-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 200px;
+  padding: 2px 9px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-m3-full);
+  background: var(--color-surface-container-lowest);
+  color: var(--color-on-surface-variant);
+  font-size: var(--text-label-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.task-detail__origin-chip:hover {
+  background: var(--color-surface-container-high);
+  color: var(--color-on-surface);
+}
+
+/* 현재 태스크 — 지금 열려 있으므로 이동 대상이 아니다(버튼이 아니라 span) */
+.task-detail__origin-chip--current {
+  border-color: var(--color-primary);
+  background: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+  cursor: default;
+}
+
+.task-detail__origin-chip--current em {
+  font-style: normal;
+  font-size: var(--text-label-sm);
+  font-weight: 700;
+  opacity: 0.7;
+}
+
+/* 단계 사이 화살표 — 근거 이슈는 글자로 적지 않는다(툴팁이 갖는다. TSX 주석 참조).
+   승격이 이슈 내용을 그대로 다음 태스크 제목으로 쓰므로 적으면 같은 글자가 두 번 나온다. */
+.task-detail__origin-arrow {
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-outline);
+  cursor: help;
 }
 
 /* ── 탭 패널 ─────────────────────────────────────────────────────────────── */
@@ -250,6 +354,35 @@
 }
 
 /* ── 이슈 스레드 (F-TEAM-07·08) ─────────────────────────────────────────── */
+
+/* 탭 패널 안 빈 상태 — 팝업 밀도로 낮춘다(탭 공통).
+   기본 .m3-empty는 패딩 40px + 64px 아이콘 원이라 이슈 213px·첨부 234px을 먹는다.
+   그건 **화면 하나를 채우는** 빈 상태의 치수이고, 여기서는 팝업 안 패널 한 칸의 안내다.
+   그 치수 때문에 팝업 상한을 넘겨 잘렸다(2026-07-30 실측: 이슈 68px·첨부 21px 초과).
+   팝업은 스크롤이 아니라 수납으로 맞춘다는 계약(Dialog.css §1·2)에 따른 조정이며,
+   탭별로 클래스를 따로 두지 않고 패널 하위 전체에 걸어 탭 간 밀도를 맞춘다. */
+.task-detail__panel .m3-empty {
+  padding: 14px 16px;
+  gap: 4px;
+}
+
+.task-detail__panel .m3-empty__icon-wrap {
+  width: 36px;
+  height: 36px;
+  margin-bottom: 2px;
+}
+
+.task-detail__panel .m3-empty__icon-wrap .material-symbols-outlined {
+  font-size: 20px;
+}
+
+.task-detail__panel .m3-empty__title {
+  font-size: var(--text-body-md);
+}
+
+.task-detail__panel .m3-empty__desc {
+  font-size: var(--text-body-sm);
+}
 
 .task-issues__form {
   display: flex;

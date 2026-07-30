@@ -947,6 +947,18 @@ export type Database = {
           total_minutes: number
         }[]
       }
+      task_promotion_chain: {
+        Args: { p_task_id: string }
+        Returns: {
+          depth: number
+          spawned_issue_content: string
+          spawned_issue_created_at: string
+          spawned_issue_id: string
+          task_id: string
+          task_status: Database["public"]["Enums"]["task_status"]
+          task_title: string
+        }[]
+      }
       team_overview: {
         Args: { p_from?: string; p_team_id: string; p_to?: string }
         Returns: {

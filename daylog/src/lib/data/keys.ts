@@ -106,6 +106,9 @@ export const qk = {
   /** 팀 집계 모드는 taskId = null */
   taskIssues: (taskId?: string | null) =>
     ["task-issues", taskId ?? null] as const,
+  /** 이슈 승격 계보(0660) — 대상 태스크 한 건의 사슬 */
+  taskPromotionChain: (taskId?: string | null) =>
+    ["task-promotion-chain", taskId ?? null] as const,
   /** 멤버 드릴다운(기록·휴가 탭) — 대상자 id가 앞, 기간이 뒤 */
   teamDrilldown: (userId: string, from: string, to: string) =>
     ["team-drilldown", userId, from, to] as const,

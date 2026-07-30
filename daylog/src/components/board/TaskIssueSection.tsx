@@ -213,15 +213,17 @@ export function TaskIssueSection({
           <Skeleton className="h-16 w-full" />
         </div>
       ) : issues.length === 0 ? (
+        /* 밀도는 탭 패널 공통 규칙이 낮춘다(.task-detail__panel .m3-empty — TaskDetailView.css).
+           보고 방법 안내는 바로 위 폼이 이미 하고 있어 권한이 있을 때는 설명을 접는다.
+           권한이 없을 때만 "누가 보고하는지"를 남긴다 — 그건 폼이 없어 알 길이 없다. */
         <EmptyState
           icon="check_circle"
           title="보고된 이슈가 없습니다"
           description={
             canReport
-              ? "수행 중 문제가 생기면 위에서 보고할 수 있습니다."
+              ? undefined
               : "이슈는 태스크 담당자 또는 팀 리더가 보고합니다."
           }
-          className="py-6"
         />
       ) : (
         <>

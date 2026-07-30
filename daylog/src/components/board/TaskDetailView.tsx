@@ -53,6 +53,7 @@ import {
   useProfile,
   useTask,
   useTaskMinutes,
+  useTaskPromotionChain,
   useTasks,
 } from "@/lib/data/queries";
 import { useTaskLogs } from "@/lib/data/task-logs";
@@ -72,6 +73,7 @@ import {
   type Task,
   type TaskDifficulty,
   type TaskPriority,
+  type TaskPromotionStep,
   type TaskStatus,
 } from "@/lib/types";
 import { formatTimestampKo } from "./task-format";
@@ -81,6 +83,7 @@ import { DifficultyStars } from "./DifficultyStars";
 import { DueAtField } from "./DueAtField";
 import { SectionPager, usePaged } from "./SectionPager";
 import { TaskIssueSection } from "./TaskIssueSection";
+import { cn } from "@/lib/utils";
 import "./TaskDetailView.css";
 
 type DetailTab = "info" | "logs" | "issues" | "files" | "comments";
@@ -260,6 +263,12 @@ function TaskDetailBody({
     () => (allTasks ?? []).filter((t) => t.parentId === task.id),
     [allTasks, task.id],
   );
+
+  /**
+   * 이슈 승격 계보(0660) — 이 태스크가 이슈에서 파생됐다면 근원까지의 사슬.
+   * 길이 1(자기 자신뿐)이면 승격 이력이 없다는 뜻이라 PromotionChain이 아무것도 그리지 않는다.
+   */
+  const promotionChain = useTaskPromotionChain(id);
 
   // 투입 시간 — useTaskMinutes 단건 모드 (F-TASK-02). null=로딩, 0=기록 없음
   const taskMinutes = useTaskMinutes(undefined, undefined, id);
@@ -517,6 +526,10 @@ function TaskDetailBody({
           </div>
         )}
 
+        {/* 이슈 승격 계보 — 탭 **밖**에 둔다. 이슈 탭에서 새 이슈를 적을 때도 "이 태스크가
+            어디서 시작됐는지"가 보여야 한다는 요구(2026-07-30)를 한 곳으로 만족시킨다. */}
+        <PromotionChain chain={promotionChain} onOpenTask={onOpenTask} />
+
         <Tabs tabs={TABS} value={tab} onChange={setTab} />
 
         <div className="task-detail__panel" role="tabpanel">
@@ -767,5 +780,91 @@ function TaskDetailBody({
         </div>
       </div>
     </Dialog>
+  );
+}
+
+/**
+ * 이슈 승격 계보 — "이 태스크는 『A』의 이슈에서 시작됐다"를 사슬로 보여준다(0660 · 2026-07-30).
+ *
+ * 승격은 태스크를 새로 만들기만 하고 원본과의 연결을 화면에 남기지 않았다. 그래서 이슈 →
+ * 승격 → 또 이슈 → 승격이 이어지면 각 태스크가 서로 무관해 보였다. 여기서 근원부터의 사슬을
+ * 그려 **맨 처음 어느 태스크에서 시작됐는지**를 한 줄로 읽게 한다.
+ *
+ * 화살표에 붙는 이슈 내용은 그 화살표 **왼쪽** 태스크에서 발생한 이슈다(RPC의 spawnedIssue*가
+ * 이미 그 방향이라 인접 행을 짝지을 필요가 없다). 근원 칩만 강조하고 — 사용자가 찾는 것이
+ * "맨 처음"이다 — 마지막(현재) 칩은 클릭 대상이 아니다(지금 열려 있는 태스크다).
+ *
+ * chain이 null(로딩)이거나 길이 1(승격 이력 없음)이면 아무것도 그리지 않는다 — 대다수 태스크가
+ * 후자라 자리만 차지하는 빈 줄이 생기면 안 된다.
+ */
+function PromotionChain({
+  chain,
+  onOpenTask,
+}: {
+  chain: TaskPromotionStep[] | null;
+  onOpenTask: (taskId: string) => void;
+}) {
+  if (!chain || chain.length < 2) return null;
+
+  return (
+    /* 한 줄로 눕힌다 — 헤더와 사슬을 2줄로 두면 67px을 먹어 이슈 탭이 팝업 상한(720px)을
+       넘겨 잘렸다(2026-07-30 실측: 초과 68px). 팝업은 스크롤이 아니라 수납으로 맞춘다는
+       계약이라(Dialog.css §1·2) 사슬 자체를 라벨과 같은 줄에 붙였다. "시작: X" 문구도
+       걷어냈다 — 사슬 첫 칩이 곧 근원이고 flag 아이콘으로 이미 구분된다. */
+    <div className="task-detail__origin">
+      <p className="task-detail__origin-head" title="이슈에서 파생된 업무입니다">
+        <Icon name="account_tree" size={14} />
+        파생
+      </p>
+      <ol className="task-detail__origin-chain">
+        {chain.map((step, i) => {
+          const isCurrent = i === chain.length - 1;
+          return (
+            <li key={step.taskId} className="task-detail__origin-step">
+              {isCurrent ? (
+                <span className="task-detail__origin-chip task-detail__origin-chip--current">
+                  {step.taskTitle}
+                  <em>현재</em>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  className={cn(
+                    "task-detail__origin-chip",
+                    i === 0 && "task-detail__origin-chip--root",
+                  )}
+                  onClick={() => onOpenTask(step.taskId)}
+                  title={
+                    i === 0
+                      ? `『${step.taskTitle}』 열기 — 이 사슬이 시작된 업무입니다`
+                      : `『${step.taskTitle}』 열기`
+                  }
+                >
+                  {i === 0 && <Icon name="flag" size={13} />}
+                  {step.taskTitle}
+                </button>
+              )}
+              {/* 다음 단계로 넘어간 근거 이슈 — 마지막 칩 뒤에는 화살표를 두지 않는다.
+                  이슈 내용을 화살표에 **적지 않는다**: promote_issue_to_task가 이슈 내용을
+                  그대로 새 태스크 제목으로 쓰므로(left(content,100)) 바로 다음 칩과 같은
+                  글자가 두 번 나와 사슬이 읽히지 않는다. 전문은 툴팁이 갖는다 —
+                  100자를 넘겨 제목이 잘린 경우에는 툴팁만이 온전한 내용이다. */}
+              {!isCurrent && (
+                <span
+                  className="task-detail__origin-arrow"
+                  title={
+                    step.spawnedIssueContent
+                      ? `이 업무의 이슈로 다음 업무가 만들어졌습니다\n이슈: ${step.spawnedIssueContent}`
+                      : "이 업무의 이슈로 다음 업무가 만들어졌습니다"
+                  }
+                >
+                  <Icon name="arrow_forward" size={14} />
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
   );
 }

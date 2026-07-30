@@ -31,6 +31,7 @@ import type {
   Task,
   TaskIssue,
   TaskMinutes,
+  TaskPromotionStep,
   TaskStatus,
   Team,
   TeamMember,
@@ -60,6 +61,7 @@ import {
   rpcToEfficiencySummary,
   rpcToTaskMinutes,
   snapshotToEfficiencySummary,
+  taskStatusFromDb,
   utcToLocalSlot,
 } from "./mappers";
 import type { WorkLogRow } from "./mappers";
@@ -1085,6 +1087,44 @@ export function useTaskIssues(taskId?: string | null): TaskIssue[] | null {
       const { data, error } = await q;
       if (error) throw error;
       return (data ?? []).map(dbToTaskIssue);
+    },
+  });
+  return query.data ?? null;
+}
+
+/**
+ * 이슈 승격 계보 — "이 태스크가 맨 처음 어느 태스크에서 시작됐는지"(0660).
+ *
+ * 재귀 역추적이라 PostgREST 임베드로는 표현할 수 없어 RPC를 쓴다(임베드는 고정 깊이).
+ * RPC가 security invoker라 **보이는 태스크·이슈만** 사슬에 들어온다 — 권한 밖 구간은
+ * 조용히 빠지므로 화면은 "보이는 범위의 계보"를 그린다.
+ *
+ * 승격 이력이 없으면 자기 자신 한 단계만 온다. 호출부는 length > 1로 계보 유무를 판정한다.
+ */
+export function useTaskPromotionChain(
+  taskId?: string | null,
+): TaskPromotionStep[] | null {
+  const query = useQuery({
+    queryKey: qk.taskPromotionChain(taskId),
+    // 태스크 상세를 열 때만 필요한 조회다 — id가 없으면 아예 왕복하지 않는다
+    enabled: !!taskId,
+    queryFn: async () => {
+      const { data, error } = await sb().rpc("task_promotion_chain", {
+        p_task_id: taskId!,
+      });
+      if (error) throw error;
+      return (data ?? []).map(
+        (r): TaskPromotionStep => ({
+          depth: r.depth,
+          taskId: r.task_id,
+          taskTitle: r.task_title,
+          // 도메인은 PLANNED, DB는 TODO다 — 매퍼를 거치지 않으면 라벨이 비어 보인다(mappers.ts §매핑 규칙)
+          taskStatus: taskStatusFromDb(r.task_status),
+          spawnedIssueId: r.spawned_issue_id,
+          spawnedIssueContent: r.spawned_issue_content,
+          spawnedIssueCreatedAt: r.spawned_issue_created_at,
+        }),
+      );
     },
   });
   return query.data ?? null;

@@ -382,6 +382,23 @@ export interface TaskIssue {
   createdAt: string;
 }
 
+/**
+ * 이슈 승격 계보의 한 단계 — RPC task_promotion_chain(0660) 한 행.
+ *
+ * 사슬은 근원(depth 0)부터 조회 대상 태스크까지 순서대로 온다. spawnedIssue*는 **그 태스크에서
+ * 발생해 바로 다음 단계의 태스크를 만든** 이슈이므로 마지막 단계(=조회 대상)에서는 null이다.
+ * 승격 이력이 없는 태스크는 자기 자신 한 단계만 돌아온다(호출부는 length > 1로 계보 유무를 판정).
+ */
+export interface TaskPromotionStep {
+  depth: number;
+  taskId: string;
+  taskTitle: string;
+  taskStatus: TaskStatus;
+  spawnedIssueId: string | null;
+  spawnedIssueContent: string | null;
+  spawnedIssueCreatedAt: string | null;
+}
+
 // ── 휴가·공휴일 ─────────────────────────────────────────────────────────────
 
 export interface Leave {
