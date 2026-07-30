@@ -15,11 +15,11 @@ import { IconButton } from "@/components/ui/IconButton";
 import { SegmentedButton } from "@/components/ui/SegmentedButton";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/Switch";
-import { TextField } from "@/components/ui/TextField";
+import { TimeSelect } from "@/components/ui/TimeSelect";
 import { useToast } from "@/components/ui/Toast";
 import { updateNotificationSettings } from "@/lib/data/mutations/settings";
 import { useNotificationSettings } from "@/lib/data/queries";
-import { hmToMinutes } from "@/lib/time";
+import { hmToMinutes, isTimeStepBoundary, TIME_STEP_MINUTES } from "@/lib/time";
 import type { NotificationSettings } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { SettingRow, SettingsSection } from "./SettingsSection";
@@ -64,6 +64,12 @@ export function NotificationSection() {
     e.preventDefault();
     if (!exStart || !exEnd) {
       setExError("시작·종료 시각을 입력해 주세요.");
+      return;
+    }
+    if (!isTimeStepBoundary(exStart) || !isTimeStepBoundary(exEnd)) {
+      // TimeSelect는 10분 선택지만 주므로 화면에서는 걸릴 일이 없다 —
+      // 단위 변경 전에 저장된 값이 그대로 다시 올라오는 경우를 위한 안전망이다.
+      setExError(`제외 시간대는 ${TIME_STEP_MINUTES}분 단위로 선택해 주세요.`);
       return;
     }
     if (hmToMinutes(exEnd) <= hmToMinutes(exStart)) {
@@ -200,38 +206,43 @@ export function NotificationSection() {
             ))}
           </ul>
         )}
-        <form
-          className="mt-3 flex flex-wrap items-start gap-2"
-          onSubmit={addExclusion}
-        >
-          <TextField
-            type="time"
-            step={1800}
-            value={exStart}
-            onChange={(e) => setExStart(e.target.value)}
-            aria-label="제외 시작 시각"
-            className="w-32"
-          />
-          <span className="mt-3.5 text-body-md text-on-surface-variant">~</span>
-          <TextField
-            type="time"
-            step={1800}
-            value={exEnd}
-            onChange={(e) => setExEnd(e.target.value)}
-            aria-label="제외 종료 시각"
-            error={exError}
-            className="w-40"
-          />
-          <Button
-            type="submit"
-            variant="tonal"
-            size="sm"
-            icon="add"
-            loading={addingExclusion}
-            className="mt-1.5"
-          >
-            추가
-          </Button>
+        {/* 입력 줄과 오류 줄을 분리한다 — 라벨이 있는 TimeSelect 옆에 라벨 없는 요소(~·버튼)를
+            두면 매직 마진으로 높이를 맞춰야 하고, 오류가 뜨는 순간 그 보정이 다시 어긋난다.
+            입력 줄은 items-end로 **입력 박스 아래선**에 맞추고(그래서 TimeSelect에 오류를
+            넘기지 않는다), 오류는 줄 밖에서 폼 전체 폭으로 알린다. */}
+        <form className="mt-3 flex flex-col gap-1.5" onSubmit={addExclusion}>
+          <div className="flex flex-wrap items-end gap-2">
+            <TimeSelect
+              label="제외 시작"
+              value={exStart}
+              onChange={setExStart}
+              className="w-40"
+            />
+            <span className="pb-2.5 text-body-md text-on-surface-variant">
+              ~
+            </span>
+            <TimeSelect
+              label="제외 종료"
+              value={exEnd}
+              onChange={setExEnd}
+              className="w-40"
+            />
+            <Button
+              type="submit"
+              variant="tonal"
+              size="sm"
+              icon="add"
+              loading={addingExclusion}
+              className="mb-0.5"
+            >
+              추가
+            </Button>
+          </div>
+          {exError && (
+            <p className="text-body-sm text-error" role="alert">
+              {exError}
+            </p>
+          )}
         </form>
       </div>
 

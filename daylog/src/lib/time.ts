@@ -92,6 +92,34 @@ export function isSlotBoundary(hm: string): boolean {
   return minute === 0 || minute === 30;
 }
 
+// ── 시각 입력 단위 (2026-07-30 사용자 확정) ─────────────────────────────────
+//
+// 시각을 고르는 UI는 **10분 단위**로 통일한다. 종전에는 표면마다 달랐다 —
+// 근무 시작·종료와 알림 제외 시간대는 30분(step=1800), 회사 정책의 출근 창은 브라우저
+// 기본값인 1분, 일별 근무 스케줄만 10분(step=600)이었다.
+//
+// 30분 강제를 풀어도 되는 근거(2026-07-30 실측):
+//   · DB에 격자 제약이 없다 — profiles/app_settings/daily_work_schedules 모두 순서 CHECK뿐이고
+//     notification_settings.exclusions는 배열 타입 검사뿐이다.
+//   · 서버 효율 분모(private.calc_efficiency_core의 day_slots)가 이미 분 단위 window를
+//     `(ws_min/30)*30 … ((we_min+29)/30)*30`으로 격자에 스냅한다. 클라이언트의
+//     floorToSlotHm/ceilToSlotHm과 같은 규칙이다(REQ-LOG-26).
+//   · 제외 시간대 판정은 서버·클라이언트 모두 **슬롯 시작 시각**이 [start, end)에 드는지를
+//     보므로(isExcluded) 경계가 10분 단위여도 판정이 흔들리지 않는다.
+// 즉 30분 격자는 슬롯 축의 규칙이지 window 입력의 규칙이 아니었고, 그 강제는 클라이언트
+// UI에만 남아 있던 잔재다.
+
+/** 시각 입력의 단위(분) — step 속성과 검증이 같은 값을 본다 */
+export const TIME_STEP_MINUTES = 10;
+
+/** `<input type="time">`의 step 속성값(초) */
+export const TIME_STEP_SECONDS = TIME_STEP_MINUTES * 60;
+
+/** "HH:MM"이 시각 입력 단위(10분) 위에 있는지 */
+export function isTimeStepBoundary(hm: string): boolean {
+  return hmToMinutes(hm) % TIME_STEP_MINUTES === 0;
+}
+
 /** 근무 window 시작을 30분 격자로 내림 — 부분 슬롯 포함(REQ-LOG-26) */
 export function floorToSlotHm(hm: string): string {
   return minutesToHm(Math.floor(hmToMinutes(hm) / 30) * 30);

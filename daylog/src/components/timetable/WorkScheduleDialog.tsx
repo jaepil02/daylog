@@ -11,7 +11,12 @@ import { Chip } from "@/components/ui/Chip";
 import { Dialog } from "@/components/ui/Dialog";
 import { TextField } from "@/components/ui/TextField";
 import { useToast } from "@/components/ui/Toast";
-import { formatDateKo, hmToMinutes, pad2 } from "@/lib/time";
+import {
+  formatDateKo,
+  hmToMinutes,
+  pad2,
+  TIME_STEP_SECONDS,
+} from "@/lib/time";
 import { computeCheckoutHm } from "@/lib/work-slots";
 import {
   deleteWorkSchedule,
@@ -192,7 +197,7 @@ export function WorkScheduleDialog({
           <TextField
             label="직접 입력"
             type="time"
-            step={600}
+            step={TIME_STEP_SECONDS}
             value={start}
             onChange={(e) => applyStart(e.target.value)}
           />
@@ -210,7 +215,7 @@ export function WorkScheduleDialog({
           <TextField
             label="직접 입력"
             type="time"
-            step={600}
+            step={TIME_STEP_SECONDS}
             value={end}
             error={invalidOrder ? "퇴근은 출근보다 늦어야 합니다." : null}
             onChange={(e) => {

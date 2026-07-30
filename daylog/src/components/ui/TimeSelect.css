@@ -1,0 +1,55 @@
+/* 시각 선택(시·분 셀렉트 2개) — 라벨·보조문구 치수는 m3-field와 맞춘다.
+   같은 폼 안에서 TextField·Select와 나란히 서므로 라벨 줄 높이가 어긋나면 안 된다. */
+
+.time-select {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.time-select__label {
+  font-size: var(--text-label-md);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+}
+
+.time-select__label--required::after {
+  content: " *";
+  color: var(--color-error);
+}
+
+/* 시 : 분 — 두 셀렉트가 남는 폭을 반씩 갖는다(좁은 칸에서도 옵션 글자가 잘리지 않게) */
+.time-select__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.time-select__row > .m3-field {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 셀렉트 자체는 라벨·보조문구 없이 박스만 쓴다 — 그 두 줄은 이 컴포넌트가 소유한다 */
+.time-select__row .m3-field__supporting {
+  display: none;
+}
+
+.time-select__colon {
+  flex: none;
+  font-size: var(--text-body-md);
+  font-weight: 700;
+  color: var(--color-on-surface-variant);
+}
+
+.time-select__supporting {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+  min-height: 1rem;
+}
+
+.time-select__supporting--error {
+  color: var(--color-error);
+}

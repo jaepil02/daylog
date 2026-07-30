@@ -10,10 +10,11 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { TextField } from "@/components/ui/TextField";
+import { TimeSelect } from "@/components/ui/TimeSelect";
 import { useToast } from "@/components/ui/Toast";
 import { useIsAdmin } from "@/lib/data/queries";
 import { useAppSettings, updateAppSettings } from "@/lib/data/work-schedules";
-import { formatMinutes } from "@/lib/time";
+import { formatMinutes, isTimeStepBoundary, TIME_STEP_MINUTES } from "@/lib/time";
 import type { AppSettings } from "@/lib/types";
 import { SettingsSection } from "./SettingsSection";
 
@@ -66,6 +67,12 @@ function PolicyForm({ settings }: { settings: AppSettings }) {
       setError("출근 창 시작·종료 시각을 입력해 주세요.");
       return;
     }
+    if (!isTimeStepBoundary(winStart) || !isTimeStepBoundary(winEnd)) {
+      // TimeSelect는 10분 선택지만 주므로 화면에서는 걸릴 일이 없다 —
+      // 단위 변경 전에 저장된 값이 그대로 다시 올라오는 경우를 위한 안전망이다.
+      setError(`출근 창은 ${TIME_STEP_MINUTES}분 단위로 선택해 주세요.`);
+      return;
+    }
     if (winEnd <= winStart) {
       setError("출근 창 종료 시각은 시작 시각보다 늦어야 합니다.");
       return;
@@ -98,20 +105,16 @@ function PolicyForm({ settings }: { settings: AppSettings }) {
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <TextField
+        <TimeSelect
           label="출근 창 시작"
-          type="time"
           value={winStart}
-          leadingIcon="login"
-          onChange={(e) => setWinStart(e.target.value)}
+          onChange={setWinStart}
         />
-        <TextField
+        <TimeSelect
           label="출근 창 종료"
-          type="time"
           value={winEnd}
-          leadingIcon="logout"
-          supportingText="출근 창은 소프트 제약입니다(창 밖 입력도 허용)."
-          onChange={(e) => setWinEnd(e.target.value)}
+          supportingText={`${TIME_STEP_MINUTES}분 단위 · 출근 창은 소프트 제약입니다(창 밖 입력도 허용).`}
+          onChange={setWinEnd}
         />
         <TextField
           label="기준 근무 시간(분)"

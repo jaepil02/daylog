@@ -280,7 +280,6 @@ export function OnboardingWizard() {
                 </Select>
                 <WorkTimeFields
                   className="onb-times"
-                  withIcon
                   disabled={submitting}
                   workStart={workStart}
                   workEnd={workEnd}
