@@ -13,11 +13,13 @@ const LAST_ADMIN_HINT =
 /** ApiError면 코드별 보정 문구, 아니면 null(호출부가 toast.apiError로 폴백) */
 export function teamErrorMessage(err: unknown): string | null {
   if (!(err instanceof ApiError)) return null;
+  // 코드는 문구에 붙이지 않는다 — 이 함수의 반환값은 그대로 토스트로 가고, 토스트는
+  // 에러 코드를 노출하지 않는다(Toast.apiError와 같은 규칙 · 2026-07-30 사용자 지시).
   switch (err.code) {
     case "team.not_admin":
-      return `${LAST_ADMIN_HINT} (${err.code})`;
+      return LAST_ADMIN_HINT;
     case "common.conflict":
-      return `이미 해당 팀에 배정된 사용자입니다. 역할만 바꾸려면 역할 변경을 사용하세요. (${err.code})`;
+      return "이미 해당 팀에 배정된 사용자입니다. 역할만 바꾸려면 역할 변경을 사용하세요.";
     default:
       return null;
   }

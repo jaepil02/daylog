@@ -62,6 +62,13 @@
   opacity: 1;
 }
 
+/* 제목 읽기 전용 — 비리더(0650 잠금 컬럼). 편집 버튼의 패딩만 맞춰 줄 위치를 유지한다 */
+.task-detail__title-static {
+  max-width: 100%;
+  padding: 4px 8px;
+  min-width: 0;
+}
+
 .task-detail__title-field {
   flex: 1;
 }
@@ -356,7 +363,7 @@
   color: var(--color-on-surface-variant);
 }
 
-/* 리더 전용 컬럼의 읽기 전용 표시(난이도·제한 시간·담당자) */
+/* 리더 전용 컬럼의 읽기 전용 표시(난이도·마감일·담당자·우선순위·설명 — 0650) */
 .task-detail__locked {
   display: flex;
   flex-direction: column;
@@ -367,6 +374,14 @@
   font-size: var(--text-label-md);
   font-weight: 600;
   color: var(--color-on-surface-variant);
+}
+
+/* 설명 읽기 전용 — 여러 줄 원문을 그대로 살린다(TextArea 자리를 대신하므로) */
+.task-detail__locked-desc {
+  font-size: var(--text-body-md);
+  color: var(--color-on-surface);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* ── 모바일 ──────────────────────────────────────────────────────────────── */

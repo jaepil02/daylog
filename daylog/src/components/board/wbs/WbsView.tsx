@@ -260,6 +260,8 @@ export function WbsView() {
                 const canManage =
                   isAdmin || ledTeams.some((t) => t.id === task.teamId);
                 const isOwner = task.userId === profile?.id;
+                // canEdit는 **진행 상태 전용**이다 — 담당자(MEMBER)에게 남은 유일한 편집
+                // 권한이 status이기 때문이다(0650). 제목·계층은 canManage가 가른다.
                 const canEdit = canManage || isOwner;
 
                 return (
@@ -272,6 +274,7 @@ export function WbsView() {
                       (isOwner ? "나" : "알 수 없음")
                     }
                     canEdit={canEdit}
+                    canManage={canManage}
                     canEditScoring={canManage}
                     canAssign={canManage}
                     hasChildren={node.children.length > 0}

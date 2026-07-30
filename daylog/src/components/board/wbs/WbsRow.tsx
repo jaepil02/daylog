@@ -59,8 +59,17 @@ export interface WbsRowProps {
   members: TeamMemberOption[];
   /** 담당자 표시명(셀렉트가 비활성일 때의 텍스트) */
   assigneeName: string;
-  /** 제목·상태·기간 편집 가능 — 소유자 또는 그 팀 리더 */
+  /**
+   * **진행 상태** 편집 가능 — 소유자 또는 그 팀 리더.
+   * 담당자(MEMBER)에게 남은 유일한 편집 권한이다(0650) — 제목·계층은 canManage가 가른다.
+   */
   canEdit: boolean;
+  /**
+   * 제목·계층 이동(승격·강등) 가능 — 그 팀 리더·admin만.
+   * title·parent_id는 tasks_column_guard의 잠금 컬럼이라(0650) 담당자가 고치면
+   * team.field_locked로 되돌아온다 — 기간(canEditScoring)과 같은 이유로 잠근다.
+   */
+  canManage: boolean;
   /** 난이도 편집 가능 — 팀 태스크는 그 팀 리더만(자기 채점 차단) */
   canEditScoring: boolean;
   /** 담당자 변경 가능 — 그 팀 리더만 */
@@ -101,6 +110,7 @@ export function WbsRow({
   members,
   assigneeName,
   canEdit,
+  canManage,
   canEditScoring,
   canAssign,
   hasChildren,
@@ -262,10 +272,17 @@ export function WbsRow({
           ) : (
             <button
               type="button"
-              className={cn("wbs-title__text", !canEdit && "wbs-title__text--ro")}
-              onClick={() => canEdit && setTitleDraft(task.title)}
-              disabled={!canEdit}
-              title={canEdit ? "클릭해 제목 편집" : "편집 권한이 없습니다"}
+              className={cn(
+                "wbs-title__text",
+                !canManage && "wbs-title__text--ro",
+              )}
+              onClick={() => canManage && setTitleDraft(task.title)}
+              disabled={!canManage}
+              title={
+                canManage
+                  ? "클릭해 제목 편집"
+                  : "제목은 팀 리더가 관리합니다 (진행 상태는 변경할 수 있습니다)"
+              }
             >
               {task.title}
             </button>
@@ -421,14 +438,17 @@ export function WbsRow({
             }
             onClick={onAddChild}
           />
+          {/* 승격·강등은 parent_id를 바꾼다(reparentTask) — 0650의 잠금 컬럼이라
+              canEdit(담당자 포함)이 아니라 canManage로 잠근다. 열어 두면 담당자에게는
+              "눌렀는데 team.field_locked로 되돌아오는" 버튼이 된다. */}
           <IconButton
             icon="format_indent_decrease"
             label="승격"
             size="sm"
-            disabled={!canEdit || !canPromote || busy}
+            disabled={!canManage || !canPromote || busy}
             title={
-              !canEdit
-                ? "편집 권한이 없습니다"
+              !canManage
+                ? "계층 이동은 팀 리더·관리자만 할 수 있습니다"
                 : !canPromote
                   ? "이미 최상위입니다"
                   : promoteTargetTitle
@@ -441,10 +461,10 @@ export function WbsRow({
             icon="format_indent_increase"
             label="강등"
             size="sm"
-            disabled={!canEdit || !canDemote || busy}
+            disabled={!canManage || !canDemote || busy}
             title={
-              !canEdit
-                ? "편집 권한이 없습니다"
+              !canManage
+                ? "계층 이동은 팀 리더·관리자만 할 수 있습니다"
                 : !canDemote
                   ? "직전 형제가 없거나 3단계를 넘습니다"
                   : `강등 — "${demoteTargetTitle}"의 하위로 이동`

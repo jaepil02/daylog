@@ -75,6 +75,8 @@ export function MailSection() {
       await sendMailNow();
       toast.success("메일을 발송했습니다.");
     } catch (err) {
+      // 당일 기록 0건(mail.empty_period)을 포함한 모든 실패 문구는 apiError가 담당한다 —
+      // 코드 접미사는 Toast.apiError가 더는 붙이지 않으므로 여기서 분기할 이유가 없다.
       toast.apiError(err);
     } finally {
       setSending(false);

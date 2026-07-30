@@ -450,9 +450,15 @@ function TaskDetailBody({
       }
     >
       <div className="task-detail">
-        {/* 제목 인라인 편집 — 다이얼로그 헤더는 문자열만 받으므로 본문 최상단이 제목 줄이다 */}
+        {/* 제목 인라인 편집 — 다이얼로그 헤더는 문자열만 받으므로 본문 최상단이 제목 줄이다.
+            title은 tasks_column_guard의 잠금 컬럼이라(0650) 비리더에게는 편집 진입점을 주지
+            않는다 — 남겨 두면 눌러서 고친 뒤 저장에서 team.field_locked로 되돌아간다. */}
         <div className="task-detail__titlebar">
-          {titleEditing ? (
+          {!canManage ? (
+            <p className="task-detail__title-static">
+              <span className="task-detail__title-text">{task.title}</span>
+            </p>
+          ) : titleEditing ? (
             <TextField
               value={titleDraft}
               maxLength={100}
@@ -535,21 +541,31 @@ function TaskDetailBody({
                     </option>
                   ))}
                 </Select>
-                <Select
-                  label="우선순위"
-                  value={priorityDraft}
-                  onChange={(e) =>
-                    void commitPriority(e.target.value as TaskPriority)
-                  }
-                >
-                  {(Object.keys(TASK_PRIORITY_LABEL) as TaskPriority[]).map(
-                    (p) => (
-                      <option key={p} value={p}>
-                        {TASK_PRIORITY_LABEL[p]}
-                      </option>
-                    ),
-                  )}
-                </Select>
+                {/* 중요도 — 난이도와 같은 평가 축이라 리더 전용이다(0650 잠금 컬럼) */}
+                {canManage ? (
+                  <Select
+                    label="우선순위"
+                    value={priorityDraft}
+                    onChange={(e) =>
+                      void commitPriority(e.target.value as TaskPriority)
+                    }
+                  >
+                    {(Object.keys(TASK_PRIORITY_LABEL) as TaskPriority[]).map(
+                      (p) => (
+                        <option key={p} value={p}>
+                          {TASK_PRIORITY_LABEL[p]}
+                        </option>
+                      ),
+                    )}
+                  </Select>
+                ) : (
+                  <div className="task-detail__locked">
+                    <p className="task-detail__locked-label">우선순위</p>
+                    <p className="text-body-md text-on-surface">
+                      {TASK_PRIORITY_LABEL[task.priority]}
+                    </p>
+                  </div>
+                )}
                 {/* 마감일 — tasks_team_guard가 잠그는 컬럼이라 canManage 분기 안에서만
                     편집 가능하게 둔다(비리더는 읽기전용 표기, 파일 상단 주석 참조) */}
                 {canManage ? (
@@ -615,22 +631,35 @@ function TaskDetailBody({
                 </div>
               </div>
 
-              <TextArea
-                label="설명"
-                rows={2}
-                placeholder="세부 내용을 적어 두세요"
-                supportingText="입력 후 바깥을 클릭하면 저장됩니다."
-                value={descDraft}
-                onChange={(e) => setDescDraft(e.target.value)}
-                onBlur={() => void commitDescription()}
-              />
+              {/* 설명은 지시 내용이라 리더 전용이다(0650) — 담당자의 작업 메모는
+                  댓글·이슈 탭이 받는다(작성자가 남고 알림도 발화한다). */}
+              {canManage ? (
+                <TextArea
+                  label="설명"
+                  rows={2}
+                  placeholder="세부 내용을 적어 두세요"
+                  supportingText="입력 후 바깥을 클릭하면 저장됩니다."
+                  value={descDraft}
+                  onChange={(e) => setDescDraft(e.target.value)}
+                  onBlur={() => void commitDescription()}
+                />
+              ) : (
+                <div className="task-detail__locked">
+                  <p className="task-detail__locked-label">설명</p>
+                  <p className="task-detail__locked-desc">
+                    {task.description?.trim()
+                      ? task.description
+                      : "작성된 설명이 없습니다."}
+                  </p>
+                </div>
+              )}
 
               <p className="task-detail__caption">
                 생성 {formatTimestampKo(task.createdAt)}
                 {task.completedAt &&
                   ` · 완료 ${formatTimestampKo(task.completedAt)}`}
                 {!canManage &&
-                  " · 마감일·난이도·담당자는 팀 리더가 관리합니다."}
+                  " · 진행 상태만 변경할 수 있습니다 — 제목·설명·우선순위·난이도·마감일·담당자는 팀 리더가 관리합니다."}
               </p>
             </>
           )}

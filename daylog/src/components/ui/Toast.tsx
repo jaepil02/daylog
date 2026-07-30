@@ -51,7 +51,7 @@ interface ToastApi {
   ) => void;
   success: (message: string) => void;
   error: (message: string) => void;
-  /** ApiError면 메시지·코드를, 그 외는 기본 문구를 토스트로 표시 */
+  /** ApiError면 그 메시지를, 그 외는 기본 문구를 토스트로 표시 */
   apiError: (err: unknown, fallback?: string) => void;
 }
 
@@ -91,8 +91,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       success: (m) => show(m, "success"),
       error: (m) => show(m, "error"),
       apiError: (err, fallback = "요청을 처리하지 못했습니다.") => {
+        // 에러 코드(mail.empty_period 등)는 토스트에 붙이지 않는다 — 사용자가 취할 행동을
+        // 바꾸지 못하는 내부 식별자라 안내 문구만 흐려진다(2026-07-30 사용자 지시).
+        // 코드가 필요한 진단은 서버 로그와 mail_logs.error_message가 갖는다.
         if (err instanceof ApiError) {
-          show(`${err.message} (${err.code})`, "error");
+          show(err.message, "error");
         } else {
           show(fallback, "error");
         }
