@@ -1,10 +1,14 @@
-/* 간트 차트 (BOARD-GANTT) — CSS grid 자체 구현 (ADR-17, 외부 라이브러리 금지).
-   구조: 단일 grid(1열 = 라벨, 이후 열 1개 = 하루). 헤더 행은 sticky top,
-   라벨 열은 sticky left — JS 스크롤 동기화가 없다(design_w0_gantt_e2e.md §2). */
+/* 간트 차트 (BOARD-GANTT) — DHTMLX Gantt v10 위에 DayLog M3 토큰을 입힌다.
+   (2026-07-31 전환. 종전 CSS grid 자체 구현은 backup/gantt_before_dhtmlx_20260731/ 참고)
 
-/* 남은 높이를 받아 내부에서 스크롤한다 (F-CMN-10 / QM-11) —
-   calc(100dvh - N) 하드코딩은 상단 요소가 바뀔 때마다 N이 틀어지므로 쓰지 않는다. */
+   방침: dhtmlx 클래스를 직접 덮어쓰는 대신 **라이브러리가 노출한 --dhx-gantt-* 변수에
+   DayLog 토큰을 대입한다.** 클래스 오버라이드는 라이브러리 갱신 때 조용히 깨지지만,
+   변수는 공개 계약이라 안전하다. 클래스 오버라이드는 변수로 표현할 수 없는 것
+   (상태별 바 색·비근무일 음영·묶음 행 브래킷)에만 쓴다. */
+
 .gantt-view {
+  /* 남은 높이를 받아 내부에서 스크롤한다 (F-CMN-10 / QM-11) —
+     calc(100dvh - N) 하드코딩은 상단 요소가 바뀔 때마다 N이 틀어지므로 쓰지 않는다. */
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -12,7 +16,7 @@
   min-height: 0;
 }
 
-/* ── 툴바 ──────────────────────────────────────────────────────────────── */
+/* ── 툴바 ────────────────────────────────────────────────────────────────── */
 
 .gantt-toolbar {
   display: flex;
@@ -22,22 +26,20 @@
   gap: 8px;
 }
 
-.gantt-toolbar__nav {
+.gantt-toolbar__group {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
-.gantt-toolbar__range {
-  min-width: 150px;
-  text-align: center;
-  font-size: var(--text-title-sm);
-  font-weight: 600;
-  color: var(--color-on-surface);
-  white-space: nowrap;
+.gantt-legend {
+  font-size: var(--text-body-sm);
+  line-height: var(--text-body-sm--line-height);
+  color: var(--color-on-surface-variant);
 }
 
-/* ── 그리드 컨테이너 ───────────────────────────────────────────────────── */
+/* ── 컨테이너 ────────────────────────────────────────────────────────────── */
 
 .gantt-surface {
   display: flex;
@@ -50,280 +52,247 @@
   overflow: hidden;
 }
 
-.gantt-scroll {
-  overflow: auto;
+/* dhtmlx가 자기 DOM을 채우는 빈 노드 — 높이를 주지 않으면 0으로 접힌다 */
+.gantt-host {
   flex: 1;
-  min-height: 200px;
-  -webkit-overflow-scrolling: touch;
+  min-height: 240px;
+  width: 100%;
 }
 
-.gantt-grid {
-  /* grid-template-columns/rows 는 GanttGrid가 인라인으로 세팅(일수·행수 가변) */
-  display: grid;
-  --gantt-label-w: 220px;
-  width: max-content;
-  min-width: 100%;
+/* ── 테마 변수 대입 ──────────────────────────────────────────────────────── */
+
+.gantt-surface .gantt_container {
+  --dhx-gantt-font-family: var(--font-sans);
+  --dhx-gantt-font-size: var(--text-body-md);
+
+  --dhx-gantt-base-colors-primary: var(--color-primary);
+  --dhx-gantt-base-colors-primary-hover: var(--color-primary);
+  --dhx-gantt-base-colors-primary-active: var(--color-primary);
+  --dhx-gantt-base-colors-primary-lighter: var(--color-primary-container);
+  --dhx-gantt-base-colors-error: var(--color-error);
+  --dhx-gantt-base-colors-error-text: var(--color-error);
+  --dhx-gantt-base-colors-error-lighter: var(--color-error-container);
+  --dhx-gantt-base-colors-success: var(--color-success);
+  --dhx-gantt-base-colors-warning: var(--color-warning);
+
+  --dhx-gantt-base-colors-background: var(--color-surface-container-lowest);
+  --dhx-gantt-base-colors-background-alt: var(--color-surface-container-low);
+  --dhx-gantt-base-colors-border: var(--color-outline-variant);
+  --dhx-gantt-base-colors-border-light: var(--color-surface-container-high);
+  --dhx-gantt-base-colors-text-base: var(--color-on-surface);
+  --dhx-gantt-base-colors-text-light: var(--color-on-surface-variant);
+  --dhx-gantt-base-colors-icons: var(--color-on-surface-variant);
+  --dhx-gantt-base-colors-select: var(--color-primary-container);
+  --dhx-gantt-base-colors-hover-color: var(--color-surface-container);
+
+  --dhx-gantt-container-background: var(--color-surface-container-lowest);
+  --dhx-gantt-container-color: var(--color-on-surface);
+  --dhx-gantt-grid-body-background: var(--color-surface-container-lowest);
+  --dhx-gantt-grid-scale-background: var(--color-surface-container-low);
+  --dhx-gantt-grid-scale-color: var(--color-on-surface-variant);
+  --dhx-gantt-scale-background: var(--color-surface-container-low);
+  --dhx-gantt-scale-color: var(--color-on-surface-variant);
+  --dhx-gantt-timeline-scale-background: var(--color-surface-container-low);
+  --dhx-gantt-timeline-scale-color: var(--color-on-surface-variant);
+
+  --dhx-gantt-task-border-radius: var(--radius-m3-xs);
+  --dhx-gantt-border-radius: var(--radius-m3-sm);
+  --dhx-gantt-link-background: var(--color-outline);
+  --dhx-gantt-link-background-hover: var(--color-primary);
+  --dhx-gantt-link-handle-background: var(--color-primary);
+  --dhx-gantt-link-handle-border: var(--color-primary);
+
+  --dhx-gantt-tooltip-background: var(--color-inverse-surface);
+  --dhx-gantt-tooltip-color: var(--color-inverse-on-surface);
+  --dhx-gantt-tooltip-border: var(--color-inverse-surface);
+  --dhx-gantt-tooltip-border-radius: var(--radius-m3-sm);
+
+  border: 0;
 }
 
-@media (width < 768px) {
-  .gantt-grid {
-    --gantt-label-w: 140px;
-  }
-}
+/* ── 그리드(왼쪽 표) ─────────────────────────────────────────────────────── */
 
-/* ── 헤더 (sticky top) ─────────────────────────────────────────────────── */
-
-.gantt-corner {
-  position: sticky;
-  top: 0;
-  left: 0;
-  z-index: 30;
-  grid-row: 1;
-  grid-column: 1;
-  display: flex;
-  align-items: center;
-  padding: 0 16px;
-  background: var(--color-surface-container-low);
-  border-bottom: 1px solid var(--color-outline-variant);
-  border-right: 1px solid var(--color-outline-variant);
+.gantt-surface .gantt_grid_head_cell {
   font-size: var(--text-label-md);
-  font-weight: 600;
+  font-weight: var(--text-label-md--font-weight);
   color: var(--color-on-surface-variant);
 }
 
-.gantt-day-head {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  grid-row: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1px;
-  background: var(--color-surface-container-low);
-  border-bottom: 1px solid var(--color-outline-variant);
-  font-size: var(--text-body-sm);
-  color: var(--color-on-surface-variant);
+.gantt-surface .dlg-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gantt-surface .dlg-title--overdue,
+.gantt-surface .dlg-overdue {
+  color: var(--color-error);
+  font-weight: 600;
+}
+
+/* 상태 뱃지 — 칸반 카드의 상태 색과 같은 축을 쓴다 */
+.gantt-surface .dlg-status {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: var(--radius-m3-full);
+  font-size: var(--text-label-sm);
+  font-weight: var(--text-label-sm--font-weight);
+  line-height: 1.5;
   white-space: nowrap;
 }
 
-.gantt-day-head__date {
-  font-size: var(--text-title-sm);
-  font-weight: 600;
-  color: var(--color-on-surface);
-  line-height: 1.1;
+.gantt-surface .dlg-status--BACKLOG {
+  background: var(--color-surface-container-highest);
+  color: var(--color-on-surface-variant);
 }
 
-.gantt-day-head--sat .gantt-day-head__date {
-  color: var(--color-primary);
+.gantt-surface .dlg-status--PLANNED {
+  background: var(--color-secondary-container);
+  color: var(--color-on-secondary-container);
 }
 
-.gantt-day-head--sun .gantt-day-head__date {
-  color: var(--color-error);
-}
-
-.gantt-day-head--today {
+.gantt-surface .dlg-status--IN_PROGRESS {
   background: var(--color-primary-container);
-}
-
-.gantt-day-head--today .gantt-day-head__date {
   color: var(--color-on-primary-container);
 }
 
-/* ── 배경 열(격자선·주말 음영) — 행 수와 무관하게 열당 1개 ──────────────── */
-
-.gantt-col {
-  border-left: 1px solid var(--color-surface-container-high);
-  pointer-events: none;
-  z-index: 0;
+.gantt-surface .dlg-status--DONE {
+  background: var(--color-success-container);
+  color: var(--color-on-success-container);
 }
 
-.gantt-col--weekend {
+/* 묶음 행(자식 보유) · 담당자 그룹 머리글 */
+.gantt-surface .dlg-row--summary .dlg-title {
+  font-weight: 600;
+}
+
+.gantt-surface .dlg-row--group {
+  background: var(--color-surface-container);
+  font-weight: 600;
+}
+
+/* ── 타임라인 ────────────────────────────────────────────────────────────── */
+
+/* 주말·공휴일 음영 — 일 단위 줌에서만 걸린다(gantt-setup.shadeOffDays) */
+.gantt-surface .gantt_task_cell.dlg-offday {
   background: var(--color-surface-container-low);
 }
 
-/* 오늘 세로선 — 해당 열 중앙의 2px 수직 라인 (F-BOARD-18) */
-.gantt-today {
-  position: relative;
+.gantt-surface .gantt_scale_cell.dlg-offday-head {
+  background: var(--color-surface-container);
+  color: var(--color-error);
+}
+
+/* 상태별 바 색 — 종전 자체 구현의 색 축을 그대로 옮겼다(F-BOARD-18) */
+.gantt-surface .gantt_task_line.dlg-bar {
+  border: 1px solid transparent;
+}
+
+.gantt-surface .gantt_task_line.dlg-bar--BACKLOG {
+  background: var(--color-surface-container-highest);
+  --dhx-gantt-task-progress: var(--color-outline);
+}
+
+.gantt-surface .gantt_task_line.dlg-bar--PLANNED {
+  background: var(--color-secondary-container);
+  --dhx-gantt-task-progress: var(--color-secondary);
+}
+
+.gantt-surface .gantt_task_line.dlg-bar--IN_PROGRESS {
+  background: var(--color-primary-container);
+  --dhx-gantt-task-progress: var(--color-primary);
+}
+
+.gantt-surface .gantt_task_line.dlg-bar--DONE {
+  background: var(--color-success-container);
+  --dhx-gantt-task-progress: var(--color-success);
+}
+
+.gantt-surface .gantt_task_line.dlg-bar .gantt_task_progress {
+  background: var(--dhx-gantt-task-progress);
+  opacity: 0.55;
+}
+
+/* 마감 초과 — 상태 색을 뺏지 않고 테두리로 덧입힌다(두 정보를 함께 보여 준다) */
+.gantt-surface .gantt_task_line.dlg-bar--overdue {
+  border-color: var(--color-error);
+  box-shadow: inset 0 0 0 1px var(--color-error);
+}
+
+/* 묶음 행 바 — 자식 기간의 합집합이라 얇은 브래킷으로 구분한다(드래그 불가) */
+.gantt-surface .gantt_task_line.dlg-bar--summary {
+  height: 12px !important;
+  margin-top: 8px;
+  border-radius: 3px;
+  background: var(--color-on-surface-variant);
+  opacity: 0.55;
+}
+
+.gantt-surface .gantt_task_line.dlg-bar--summary .gantt_task_progress {
+  display: none;
+}
+
+/* 담당자 그룹 머리글의 가상 바 — 클릭 대상이 아니다 */
+.gantt-surface .gantt_task_line.dlg-bar--group {
+  opacity: 0.25;
   pointer-events: none;
-  z-index: 3;
 }
 
-.gantt-today::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: calc(50% - 1px);
-  width: 2px;
-  border-radius: 1px;
-  background: var(--color-primary);
-  opacity: 0.7;
-}
-
-/* ── 행 ────────────────────────────────────────────────────────────────── */
-
-.gantt-row-label {
-  position: sticky;
-  left: 0;
-  z-index: 10;
-  grid-column: 1;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 12px 0 16px;
-  background: var(--color-surface-container-lowest);
-  border-bottom: 1px solid var(--color-surface-container-high);
-  border-right: 1px solid var(--color-outline-variant);
-  min-width: 0;
-}
-
-/* 상세 열기 트리거 — 라우트 이동이 아니라 제자리 다이얼로그라 button이다.
-   앵커 시절 모양을 유지하려고 버튼 기본 스타일(배경·테두리·가운데 정렬)을 지운다. */
-.gantt-row-label__link {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  color: var(--color-on-surface);
-  text-decoration: none;
-  background: none;
-  border: 0;
-  padding: 0;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.gantt-row-label__link:hover .gantt-row-label__title {
-  text-decoration: underline;
-}
-
-.gantt-row-label__parent-icon {
-  flex-shrink: 0;
+/* 바 오른쪽 담당자 라벨 */
+.gantt-surface .gantt_side_content.gantt_right {
+  font-size: var(--text-label-sm);
   color: var(--color-on-surface-variant);
 }
 
-.gantt-row-label__title {
-  font-size: var(--text-body-md, 0.875rem);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* 오늘 마커 */
+.gantt-surface .gantt_marker.dlg-marker-today {
+  background: var(--color-primary);
+  opacity: 0.75;
 }
 
-.gantt-row-label__badge {
-  flex-shrink: 0;
+.gantt-surface .gantt_marker.dlg-marker-today .gantt_marker_content {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-size: var(--text-label-sm);
+  font-weight: var(--text-label-sm--font-weight);
 }
 
-/* 행 밑줄 — 트랙 영역 전용(라벨 열은 자체 border) */
-.gantt-row-line {
-  border-bottom: 1px solid var(--color-surface-container-high);
-  pointer-events: none;
-  z-index: 1;
+/* ── 리소스(담당자) 부하 히스토그램 ──────────────────────────────────────── */
+
+.gantt-surface .gantt_histogram_fill {
+  background: color-mix(in srgb, var(--color-primary) 45%, transparent);
 }
 
-/* ── 바 ────────────────────────────────────────────────────────────────── */
-
-.gantt-bar-cell {
-  display: flex;
-  align-items: center;
-  padding: 0 1px;
-  min-width: 0;
-  z-index: 2;
+.gantt-surface .dlg-histogram--overload .gantt_histogram_fill {
+  background: color-mix(in srgb, var(--color-error) 45%, transparent);
 }
 
-.gantt-bar {
-  position: relative;
-  width: 100%;
-  height: 26px;
-  border-radius: 8px;
-  cursor: grab;
-  touch-action: none; /* Pointer Events 드래그 — 터치 스크롤과 분리 */
-  overflow: hidden;
+.gantt-surface .gantt_histogram_label {
+  font-size: var(--text-label-sm);
+  color: var(--color-on-surface-variant);
 }
 
-.gantt-bar--dragging {
-  cursor: grabbing;
-  box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
-  opacity: 0.92;
+/* ── 툴팁 ────────────────────────────────────────────────────────────────── */
+
+.gantt_tooltip {
+  font-family: var(--font-sans);
+  font-size: var(--text-body-sm);
+  line-height: 1.55;
+  max-width: 320px;
+  z-index: 100;
 }
 
-/* 부모 롤업 — 표시만(드래그 불가), 얇은 브래킷 형태로 구분 */
-.gantt-bar--parent {
-  height: 14px;
-  cursor: pointer;
-  border-radius: 4px;
+/* ── 접근성 ──────────────────────────────────────────────────────────────── */
+
+.gantt-surface .gantt_task_line:focus-visible,
+.gantt-surface .gantt_row:focus-visible,
+.gantt-surface .gantt_grid_data .gantt_cell:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
 }
 
-/* 창 밖으로 잘린 변은 라운딩을 없애 "이어짐"을 표현 */
-.gantt-bar--clip-start {
-  border-top-left-radius: 0;
-  border-bottom-left-radius: 0;
-}
-
-.gantt-bar--clip-end {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
-}
-
-/* 상태별 색상 (F-BOARD-18) — 효율 v6(제한시간 폐지)로 진행률 오버레이가 없어져
-   트랙 색만 남는다. */
-.gantt-bar--BACKLOG {
-  background: var(--color-surface-container-highest);
-}
-
-.gantt-bar--PLANNED {
-  background: var(--color-secondary-container);
-}
-
-.gantt-bar--IN_PROGRESS {
-  background: var(--color-primary-container);
-}
-
-.gantt-bar--DONE {
-  background: var(--color-success-container);
-}
-
-/* 좌·우 리사이즈 핸들 — hover 시 그립 노출 */
-.gantt-bar__handle {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 10px;
-  cursor: ew-resize;
-  z-index: 1;
-}
-
-.gantt-bar__handle--left {
-  left: 0;
-}
-
-.gantt-bar__handle--right {
-  right: 0;
-}
-
-.gantt-bar__handle::after {
-  content: "";
-  position: absolute;
-  top: 6px;
-  bottom: 6px;
-  width: 3px;
-  border-radius: 2px;
-  background: var(--color-on-surface);
-  opacity: 0;
-  transition: opacity 120ms ease;
-}
-
-.gantt-bar__handle--left::after {
-  left: 3px;
-}
-
-.gantt-bar__handle--right::after {
-  right: 3px;
-}
-
-.gantt-bar:hover .gantt-bar__handle::after,
-.gantt-bar--dragging .gantt-bar__handle::after {
-  opacity: 0.45;
+@media (width < 768px) {
+  .gantt-surface .gantt_grid {
+    /* 좁은 화면에서는 그리드가 화면을 다 먹지 않도록 dhtmlx 기본 폭을 줄인다 */
+    max-width: 60vw;
+  }
 }

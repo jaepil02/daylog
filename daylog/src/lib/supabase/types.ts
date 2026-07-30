@@ -596,6 +596,48 @@ export type Database = {
           },
         ]
       }
+      task_links: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          link_type: Database["public"]["Enums"]["task_link_type"]
+          source_id: string
+          target_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          link_type?: Database["public"]["Enums"]["task_link_type"]
+          source_id: string
+          target_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          link_type?: Database["public"]["Enums"]["task_link_type"]
+          source_id?: string
+          target_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_links_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_links_target_id_fkey"
+            columns: ["target_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tasks: {
         Row: {
           completed_at: string | null
@@ -1002,6 +1044,7 @@ export type Database = {
         | "ISSUE_REPORTED"
         | "ISSUE_RESOLVED"
         | "PROMOTED_FROM_ISSUE"
+      task_link_type: "FS" | "SS" | "FF" | "SF"
       task_priority: "LOW" | "MEDIUM" | "HIGH"
       task_status: "BACKLOG" | "TODO" | "IN_PROGRESS" | "DONE"
       user_role: "LEADER" | "MEMBER"
@@ -1155,6 +1198,7 @@ export const Constants = {
         "ISSUE_RESOLVED",
         "PROMOTED_FROM_ISSUE",
       ],
+      task_link_type: ["FS", "SS", "FF", "SF"],
       task_priority: ["LOW", "MEDIUM", "HIGH"],
       task_status: ["BACKLOG", "TODO", "IN_PROGRESS", "DONE"],
       user_role: ["LEADER", "MEMBER"],

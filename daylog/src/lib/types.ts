@@ -176,6 +176,33 @@ export interface Task {
   parentId: string | null;
 }
 
+/**
+ * 선후행 링크 종류 (task_link_type · db_migration/0680_task_links.sql).
+ * 앞 글자가 선행(source)의 어느 끝, 뒷 글자가 후행(target)의 어느 끝을 묶는지를 뜻한다 —
+ * FS = 선행 종료(Finish) → 후행 시작(Start).
+ */
+export type TaskLinkType = "FS" | "SS" | "FF" | "SF";
+
+export const TASK_LINK_TYPE_LABEL: Record<TaskLinkType, string> = {
+  FS: "종료 → 시작",
+  SS: "시작 → 시작",
+  FF: "종료 → 종료",
+  SF: "시작 → 종료",
+};
+
+/**
+ * 간트 의존관계 1건 — `parentId`(포함 관계)와 축이 다르다. 이쪽은 **시간 선후 제약**이다.
+ * 쓰기 권한은 start_date·due_at와 같은 리더·admin 축이다(0680 설계 ③).
+ */
+export interface TaskLink {
+  id: string;
+  /** 선행 태스크 — 화살표가 나가는 쪽 */
+  sourceId: string;
+  /** 후행 태스크 — 화살표가 들어오는 쪽 */
+  targetId: string;
+  type: TaskLinkType;
+}
+
 export interface SummaryItem {
   title: string;
   categoryName: string;

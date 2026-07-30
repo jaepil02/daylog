@@ -20,9 +20,10 @@ function invalidateTaskViews(): void {
   const client = getQueryClient();
   if (!client) return;
   void client.invalidateQueries({ queryKey: qk.tasks });
-  // gantt-tasks는 (from, to) 인자 키라 접두로 범위 무효화한다
-  void client.invalidateQueries({ queryKey: ["gantt-tasks"] });
   void client.invalidateQueries({ queryKey: qk.wbsTree });
+  // 간트 선후행 링크(0680) — tasks와 같은 채널·같은 무효화 경로를 탄다.
+  // 태스크 삭제는 task_links를 CASCADE로 함께 지우므로 tasks 이벤트만 받아도 링크가 상해 있다.
+  void client.invalidateQueries({ queryKey: qk.taskLinks });
 }
 
 /** 팀 태스크 실시간 동기화. teamId 없으면(개인 태스크만) 구독하지 않는다. */
@@ -38,6 +39,17 @@ export function useRealtimeTeamTasks(teamId: string | null): void {
           table: "tasks",
           filter: `team_id=eq.${teamId}`,
         },
+        () => invalidateTaskViews(),
+      );
+      /**
+       * 링크(task_links)는 **팀 필터 없이** 전 이벤트를 듣는다 — 이 테이블에는 team_id 컬럼이
+       * 없어(양 끝 태스크가 팀을 갖는다) 서버측 filter를 걸 축이 없기 때문이다. 대신 결합이
+       * 무효화뿐이라(페이로드 미사용) 남의 팀 이벤트를 받아도 재조회가 RLS를 다시 통과하며,
+       * 새는 것은 "무언가 바뀌었다"는 사실 하나뿐이다.
+       */
+      channel.on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "task_links" },
         () => invalidateTaskViews(),
       );
     },

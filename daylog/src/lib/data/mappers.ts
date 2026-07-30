@@ -43,6 +43,7 @@ import type {
   TaskAttachment,
   TaskDifficulty,
   TaskIssue,
+  TaskLink,
   TaskMinutes,
   TaskStatus,
   Team,
@@ -195,6 +196,16 @@ export function dbToTask(row: Tables<"tasks">): Task {
       : 3) as TaskDifficulty,
     startDate: row.start_date,
     parentId: row.parent_id,
+  };
+}
+
+/** task_links 1행 → 도메인. enum 값이 도메인 값과 같아 변환이 없다(status와 달리 별칭이 없다) */
+export function dbToTaskLink(row: Tables<"task_links">): TaskLink {
+  return {
+    id: row.id,
+    sourceId: row.source_id,
+    targetId: row.target_id,
+    type: row.link_type,
   };
 }
 

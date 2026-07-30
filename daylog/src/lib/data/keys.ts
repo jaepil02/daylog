@@ -39,8 +39,21 @@ export const qk = {
   task: (id: string) => ["task", id] as const,
   taskMinutes: (taskId?: string, from?: string, to?: string) =>
     ["task-minutes", taskId ?? null, from ?? null, to ?? null] as const,
-  /** 간트 — start_date·due_at 있는 태스크 */
-  ganttTasks: (from: string, to: string) => ["gantt-tasks", from, to] as const,
+  /**
+   * 간트 선후행 링크(task_links) — 인자 없는 전건 조회다.
+   *
+   * 기간 창으로 좁히지 않는 이유: 링크는 두 태스크를 잇는 관계라 "창 안"이라는 개념이 없다.
+   * 한쪽 끝만 창에 들어온 링크를 서버에서 잘라내면 화살표의 반대쪽이 사라져 화면이 어긋난다.
+   * DHTMLX 간트가 타임라인 창을 스스로 관리하므로 클라이언트가 전건을 들고 있는 편이 맞다
+   * (RLS가 팀 범위로 이미 좁혀 준다).
+   */
+  taskLinks: ["task-links"] as const,
+  /**
+   * id → 표시명 해석(profiles). 대상 id 목록이 그대로 키에 들어간다 — 목록이 바뀌면
+   * 다른 질의이기 때문이다. 호출부가 정렬·중복 제거를 마친 배열을 넘긴다.
+   */
+  displayNames: (userIds: readonly string[]) =>
+    ["display-names", userIds] as const,
   /** WBS — 전 태스크 + parent_id로 클라이언트 트리 구성 */
   wbsTree: ["wbs-tree"] as const,
   /** 첨부 메타 */
