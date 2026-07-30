@@ -111,6 +111,16 @@ interface TaskDetailDialogProps {
   onClose: () => void;
   /** 상하위 태스크로 갈아타기 — 라우트 이동 없이 같은 다이얼로그가 대상만 바꾼다 */
   onOpenTask: (taskId: string) => void;
+  /**
+   * 칸반보드로 이동(선택) — 현재 대상 태스크의 id를 받는다.
+   *
+   * **board 허브 밖**(효율 지표 등)에서 이 팝업을 띄운 화면만 넘긴다. 넘기면 액션에
+   * "칸반보드에서 열기"가 붙어, 상세를 읽다가 보드에서 이어서 다루고 싶을 때 한 번에 간다
+   * (2026-07-30 사용자 요청 — 화면 간 연동). 넘기지 않으면 버튼 자체가 렌더되지 않는다.
+   *
+   * board 허브에서는 **넘기지 않는다** — 이미 그 화면이라 자기 자신으로 가는 버튼이 된다.
+   */
+  onGoToBoard?: (taskId: string) => void;
 }
 
 /**
@@ -121,6 +131,7 @@ export function TaskDetailDialog({
   taskId,
   onClose,
   onOpenTask,
+  onGoToBoard,
 }: TaskDetailDialogProps) {
   if (!taskId) return null;
   return (
@@ -129,6 +140,7 @@ export function TaskDetailDialog({
       id={taskId}
       onClose={onClose}
       onOpenTask={onOpenTask}
+      onGoToBoard={onGoToBoard}
     />
   );
 }
@@ -137,10 +149,12 @@ function TaskDetailLoader({
   id,
   onClose,
   onOpenTask,
+  onGoToBoard,
 }: {
   id: string;
   onClose: () => void;
   onOpenTask: (taskId: string) => void;
+  onGoToBoard?: (taskId: string) => void;
 }) {
   // undefined = 로딩, null = 404(삭제됐거나 가시 범위 밖)
   const task = useTask(id);
@@ -189,6 +203,7 @@ function TaskDetailLoader({
       task={task}
       onClose={onClose}
       onOpenTask={onOpenTask}
+      onGoToBoard={onGoToBoard}
     />
   );
 }
@@ -198,6 +213,7 @@ interface TaskDetailBodyProps {
   task: Task;
   onClose: () => void;
   onOpenTask: (taskId: string) => void;
+  onGoToBoard?: (taskId: string) => void;
 }
 
 function TaskDetailBody({
@@ -205,6 +221,7 @@ function TaskDetailBody({
   task,
   onClose,
   onOpenTask,
+  onGoToBoard,
 }: TaskDetailBodyProps) {
   const toast = useToast();
   const [tab, setTab] = useState<DetailTab>("info");
@@ -454,6 +471,18 @@ function TaskDetailBody({
             <Button variant="text" onClick={onClose}>
               닫기
             </Button>
+            {/* 칸반보드로 이어가기 — board 허브 **밖**에서 띄운 경우에만 붙는다.
+                화면 전환은 이 버튼을 눌렀을 때만 일어난다(팝업을 여는 것 자체는 이동이
+                아니라는 계약을 깨지 않는다 — 알림 상세 팝업과 같은 규칙). */}
+            {onGoToBoard && (
+              <Button
+                icon="open_in_new"
+                onClick={() => onGoToBoard(id)}
+                title="칸반보드에서 이 업무를 엽니다"
+              >
+                칸반보드에서 열기
+              </Button>
+            )}
           </>
         )
       }

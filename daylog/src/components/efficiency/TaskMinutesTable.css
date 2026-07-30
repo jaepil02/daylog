@@ -32,10 +32,18 @@
 }
 
 /* /board?task={id} — 허브 위 제자리 상세 다이얼로그를 여는 링크다(구 /board/[id] 폐지) */
+/* 제목 — 링크가 아니라 팝업을 여는 버튼이다. 표 안에서 링크처럼 읽혀야 하므로
+   버튼 기본 스타일(배경·테두리·중앙 정렬·폰트 상속 끊김)을 걷어낸다. */
 .task-minutes__title {
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
   color: var(--color-primary);
   font-weight: 600;
   text-decoration: none;
+  cursor: pointer;
 }
 
 .task-minutes__title:hover {

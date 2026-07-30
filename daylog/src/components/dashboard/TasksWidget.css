@@ -32,15 +32,22 @@
   flex-shrink: 0;
 }
 
+/* 카드 — 링크가 아니라 상세 팝업을 여는 버튼이다. 겉모습은 그대로 두되
+   버튼 기본 스타일(배경·폰트 상속 끊김·중앙 정렬)을 걷어내고 폭을 채운다. */
 .dash-tasks__item {
   display: flex;
+  width: 100%;
   align-items: center;
   gap: 10px;
   padding: clamp(6px, 1.1dvh, 10px) 12px;
   border: 1px solid var(--color-outline-variant);
   border-radius: var(--radius-m3-md);
+  background: none;
+  font: inherit;
+  text-align: left;
   color: var(--color-on-surface);
   text-decoration: none;
+  cursor: pointer;
 }
 
 .dash-tasks__item-main {
