@@ -1,0 +1,115 @@
+/* ==========================================================================
+   알림 상세 팝업 — 읽기 전용 상세 + 바로가기 하나
+   그룹 톤 아이콘 배경은 NotificationsView.css의 .notif-row__icon--* 를 재사용한다
+   (같은 분류에 같은 색을 쓰는 것이 목록↔팝업 사이의 유일한 연결 고리다).
+   ========================================================================== */
+
+.notif-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* ── 머리: 그룹 아이콘 + 분류·제목 ───────────────────── */
+
+.notif-detail__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+/* 목록 행 아이콘(36px)보다 한 단 크게 — 팝업의 시작점 구실을 한다 */
+.notif-detail__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-m3-md);
+}
+
+.notif-detail__heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.notif-detail__kind {
+  font-size: var(--text-label-md);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+}
+
+/* 목록에서 1줄로 잘리는 제목의 전문 — 말줄임 없이 접는다 */
+.notif-detail__title {
+  font-size: var(--text-title-sm);
+  font-weight: 700;
+  color: var(--color-on-surface);
+  overflow-wrap: anywhere;
+}
+
+/* ── 상태 배지 ───────────────────────────────────────── */
+
+.notif-detail__badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ── 본문 ────────────────────────────────────────────── */
+
+/* 서버가 넣는 개행을 살린다(『제목』 · 값 → 값 형태의 한 줄이 대부분이지만
+   코얼레싱 본문은 여러 줄이 될 수 있다). 내부 스크롤 축은 두지 않는다. */
+.notif-detail__body {
+  font-size: var(--text-body-md);
+  line-height: 1.5;
+  color: var(--color-on-surface);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 12px;
+  border-radius: var(--radius-m3-sm);
+  background: var(--color-surface-container-low);
+}
+
+/* ── 시각 메타 ───────────────────────────────────────── */
+
+.notif-detail__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 2px;
+  border-top: 1px solid var(--color-outline-variant);
+}
+
+.notif-detail__meta-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding-top: 6px;
+}
+
+.notif-detail__meta-row dt {
+  flex: none;
+  width: 44px;
+  font-size: var(--text-label-md);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+}
+
+.notif-detail__meta-row dd {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface);
+  font-variant-numeric: tabular-nums;
+}
+
+.notif-detail__meta-rel {
+  color: var(--color-on-surface-variant);
+}

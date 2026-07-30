@@ -54,8 +54,13 @@ import {
   NOTIFICATION_GROUP_ICON,
   NOTIFICATION_GROUP_LABEL,
 } from "@/lib/notifications/meta";
-import type { NotificationGroup, NotificationTab } from "@/lib/types";
+import type {
+  AppNotification,
+  NotificationGroup,
+  NotificationTab,
+} from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { NotificationDetailDialog } from "./NotificationDetailDialog";
 import { NotificationRow } from "./NotificationRow";
 import "./NotificationsView.css";
 
@@ -203,6 +208,12 @@ export function NotificationsView() {
   /** 행 단위 뮤테이션 왕복 중인 알림 id — 연타 중복 요청을 막는다 */
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [markingAll, setMarkingAll] = useState(false);
+  /**
+   * 상세 팝업 대상. 행 스냅샷을 그대로 들고 있는다 — id만 두고 rows에서 되찾으면
+   * 팝업이 열린 동안 탭·필터·쪽을 바꾸거나 읽음 처리로 목록이 갱신될 때 대상이 사라져
+   * 팝업이 저절로 닫힌다.
+   */
+  const [detail, setDetail] = useState<AppNotification | null>(null);
 
   const panelRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -282,14 +293,35 @@ export function NotificationsView() {
   );
 
   /**
-   * 행 열기 = 읽음 처리 + 딥링크 이동(계약 §4). 읽음 처리를 기다리지 않고 먼저 이동한다 —
-   * 왕복 한 번만큼 이동이 늦으면 클릭이 씹힌 것처럼 보인다. 실패는 토스트로만 알린다
-   * (목록은 invalidate로 어차피 원래 상태를 되찾는다).
+   * 행 열기 = 읽음 처리 + **상세 팝업**(2026-07-30 사용자 확정).
+   *
+   * 종전에는 여기서 곧바로 router.push(linkPath)를 불러 화면이 전환됐다 — 알림을 다 읽기
+   * 전에 화면이 바뀌고, 목록에서 1줄로 잘린 본문을 보려면 되돌아와야 했다. 이제 이동은
+   * 팝업의 바로가기 버튼만 수행한다(navigateFromDetail).
+   *
+   * 읽음 처리는 그대로 팝업을 여는 시점에 한다 — 알림을 확인한 시점이 곧 이때이고,
+   * 이동 여부와는 무관하다. 왕복을 기다리지 않으므로 팝업이 즉시 열린다. 실패는 토스트로만
+   * 알린다(목록은 invalidate로 어차피 원래 상태를 되찾는다).
    */
-  const openNotification = (id: string, readAt: string | null, linkPath: string) => {
-    if (readAt === null) {
-      void markNotificationsRead([id]).catch((err) => toast.apiError(err));
+  const openNotification = (n: AppNotification) => {
+    if (n.readAt === null) {
+      void markNotificationsRead([n.id]).catch((err) => toast.apiError(err));
+      // 팝업 스냅샷에는 읽음을 **낙관적으로** 반영한다 — 여는 행위가 곧 읽음 처리인데
+      // 스냅샷의 readAt이 null로 남으면 방금 확인한 알림이 팝업에서 "미읽음"으로 보인다.
+      // 시각은 표시용이라 클라이언트 시계로 충분하다(정본은 서버가 쓴 read_at이고,
+      // 목록은 invalidate로 그 값을 받는다). 실패해도 토스트가 알리고 목록이 되돌아온다.
+      setDetail({ ...n, readAt: new Date().toISOString() });
+      return;
     }
+    setDetail(n);
+  };
+
+  /** 팝업의 바로가기 — 화면 전환의 유일한 경로다. 이동 전에 팝업을 닫아 뒤로 돌아왔을 때
+      떠 있던 팝업이 남지 않게 한다(딥링크 도착 화면이 자체 팝업을 여는 경우도 있다). */
+  const navigateFromDetail = () => {
+    if (!detail) return;
+    const { linkPath } = detail;
+    setDetail(null);
     router.push(linkPath);
   };
 
@@ -384,7 +416,7 @@ export function NotificationsView() {
                   // 아래 절반의 행은 메뉴를 위로 편다 — 마지막 행에서 아래로 펴면
                   // 셸(overflow:hidden)에 잘려 항목이 보이지 않는다
                   flipMenu={index >= Math.ceil(rows.length / 2)}
-                  onOpen={() => openNotification(n.id, n.readAt, n.linkPath)}
+                  onOpen={() => openNotification(n)}
                   onToggleRead={() =>
                     void runRowAction(n.id, () =>
                       n.readAt === null
@@ -434,6 +466,18 @@ export function NotificationsView() {
           </>
         )}
       </div>
+
+      {/* 조건부 마운트 — 대상이 바뀌면 새로 마운트돼 상태가 남지 않는다(앱 공통 계약) */}
+      {detail && (
+        <NotificationDetailDialog
+          key={detail.id}
+          notification={detail}
+          timeZone={timeZone}
+          now={now}
+          onClose={() => setDetail(null)}
+          onNavigate={navigateFromDetail}
+        />
+      )}
     </div>
   );
 }

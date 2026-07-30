@@ -121,6 +121,47 @@ export function notificationKindLabel(kind: NotificationKind): string {
   return NOTIFICATION_KIND_LABEL[kind] ?? "알림";
 }
 
+// ── 딥링크 대상 표기 ─────────────────────────────────────────────────────────
+
+/**
+ * 딥링크 경로의 첫 세그먼트 → 화면명. 사이드바 라벨(components/layout/Sidebar.tsx)과
+ * 같은 문구를 쓴다 — 알림 상세의 "바로가기"가 어디로 가는지 사이드바에서 찾을 수 있어야 한다.
+ * 실측(2026-07-30 notifications 테이블)으로 실제 쓰이는 경로는 /board·/team 둘이지만,
+ * 트리거가 새 경로를 싣기 시작해도 문구가 비지 않도록 화면 전체를 적어 둔다.
+ */
+const LINK_ROUTE_LABEL: Record<string, string> = {
+  "/dashboard": "대시보드",
+  "/notifications": "알림",
+  "/timetable": "타임테이블",
+  "/board": "칸반보드",
+  "/board/wbs": "WBS",
+  "/board/gantt": "간트",
+  "/summary": "AI 요약",
+  "/efficiency": "효율 지표",
+  "/team": "팀",
+  "/admin/users": "직원 관리",
+  "/timesheet": "타임시트",
+  "/settings": "설정",
+};
+
+/**
+ * 알림 상세의 바로가기 버튼 문구 — "{대상} 열기".
+ *
+ * 조사가 붙는 "…(으)로 이동" 대신 "… 열기"를 쓴다: 대상 화면명의 받침에 따라 로/으로가
+ * 갈려(팀으로 · 칸반보드로) 문구를 만들려면 조사 규칙이 필요한데, "열기"는 그 규칙 없이
+ * 모든 대상에서 자연스럽다.
+ *
+ * `?task=`가 실린 딥링크는 도착 화면에서 그 업무의 상세 팝업이 열리므로(기존 딥링크 규약)
+ * 화면명이 아니라 그 사실을 그대로 적는다 — 무엇이 열릴지가 사용자의 판단 근거다.
+ */
+export function notificationLinkLabel(linkPath: string): string {
+  const [pathname, query = ""] = linkPath.split("#")[0].split("?");
+  if (new URLSearchParams(query).has("task")) return "업무 상세 열기";
+  const route = pathname.replace(/\/+$/, "");
+  const label = LINK_ROUTE_LABEL[route];
+  return label ? `${label} 열기` : "바로가기";
+}
+
 // ── 상태 판정 ───────────────────────────────────────────────────────────────
 
 /**

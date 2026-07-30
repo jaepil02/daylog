@@ -114,7 +114,10 @@ export function NotificationRow({
       <button
         type="button"
         className="notif-row__open state-layer"
-        aria-label={`${notificationKindLabel(n.kind)} — ${n.title}. ${absolute}. 선택하면 관련 화면으로 이동합니다.`}
+        // 선택은 상세 팝업만 연다 — 화면 전환은 팝업의 바로가기 버튼이 담당한다
+        // (2026-07-30 사용자 확정). 안내 문구가 실제 동작과 어긋나면 스크린리더
+        // 사용자는 "이동한다"는 예고를 믿고 누른 뒤 방향을 잃는다.
+        aria-label={`${notificationKindLabel(n.kind)} — ${n.title}. ${absolute}. 선택하면 상세 내용을 봅니다.`}
         onClick={onOpen}
       >
         <span
