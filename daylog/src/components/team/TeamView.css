@@ -112,7 +112,7 @@
 .team-table th,
 .team-table td {
   padding: 10px 12px;
-  text-align: left;
+  text-align: center;
   white-space: nowrap;
   border-bottom: 1px solid var(--color-outline-variant);
 }
@@ -199,7 +199,6 @@
 .team-table__score {
   display: inline-flex;
   align-items: center;
-  justify-content: flex-end;
   gap: 6px;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
@@ -207,16 +206,10 @@
 }
 
 .team-table__cell--num {
-  text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
-.team-table__cell--num .team-table__sort {
-  justify-content: flex-end;
-}
-
 .team-table__cell--actions {
-  text-align: right;
   white-space: nowrap;
 }
 
@@ -247,7 +240,7 @@
 }
 
 /* ── 수치 셀 — 클릭 가능(지표 상세 팝업, MetricDialog.tsx) ─────────────────
-   지금 뱃지·숫자로 그려지는 셀의 겉모습(우측 정렬·뱃지 표기)은 그대로 두고
+   지금 뱃지·숫자로 그려지는 셀의 겉모습(중앙 정렬·뱃지 표기)은 그대로 두고
    눌리는 느낌(hover/focus-visible)만 얹는다. */
 
 .team-table__metric {
@@ -273,9 +266,9 @@
   filter: brightness(0.94);
 }
 
-/* 숫자형 셀(미완료 태스크·휴가) — 우측 정렬을 유지하며 밑줄로 눌림 신호를 낸다 */
+/* 숫자형 셀(미완료 태스크·휴가) — 중앙 정렬을 유지하며 밑줄로 눌림 신호를 낸다 */
 .team-table__metric--plain {
-  justify-content: flex-end;
+  justify-content: center;
   width: 100%;
   font-variant-numeric: tabular-nums;
   color: var(--color-on-surface);
