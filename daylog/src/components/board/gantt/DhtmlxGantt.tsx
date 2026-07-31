@@ -344,6 +344,9 @@ export function DhtmlxGantt({
     });
     ganttRef.current = gantt;
 
+    /** 상세를 열 때 예약한 툴팁 정리 타이머 — 언마운트 때 함께 거둔다 */
+    const tooltipSweeps = new Set<ReturnType<typeof setTimeout>>();
+
     const handlers = [
       // 진행률은 파생값이라 끌 수 없고, 묶음 행은 기간이 자식 합집합이라 옮길 수 없다
       gantt.attachEvent("onBeforeTaskDrag", (id, mode) => {
@@ -390,6 +393,24 @@ export function DhtmlxGantt({
       // 인라인 편집기가 열려 있는 중의 더블클릭은 편집 조작이라 가로채지 않는다.
       gantt.attachEvent("onTaskDblClick", (id) => {
         if (gantt.ext.inlineEditors.isVisible()) return false;
+        /**
+         * 툴팁 노드를 손수 걷어낸다. 다이얼로그가 간트를 덮으면 포인터가 바를 "떠나는"
+         * 이벤트가 영영 오지 않아, dhtmlx가 툴팁을 내릴 계기를 잃는다 — 마우스를 화면
+         * 구석으로 옮겨도 그대로 남는다(2026-07-31 실측).
+         *
+         * 떠 있는 동안 가리는 일은 CSS가 맡고(GanttView.css의 `body:has([role=dialog])`),
+         * 여기서는 **노드 자체를 없앤다** — 그러지 않으면 다이얼로그를 닫는 순간 숨김이
+         * 풀리며 낡은 툴팁이 도로 나타난다.
+         *
+         * 지연을 두는 이유: 곧바로 부르면 dhtmlx의 표시 타이머가 뒤늦게 발화해 툴팁을
+         * 다시 만든다(같은 날 실측: hide() 직후 0.3초 시점에 재등장). 그 타이머가 끝난
+         * 뒤에 걷어내야 남지 않는다.
+         */
+        const tooltipSweep = setTimeout(() => {
+          gantt.ext.tooltips.tooltip.hide();
+          tooltipSweeps.delete(tooltipSweep);
+        }, TOOLTIP_SWEEP_MS);
+        tooltipSweeps.add(tooltipSweep);
         latest.current.onOpenTask(String(id));
         return false;
       }),
@@ -419,6 +440,8 @@ export function DhtmlxGantt({
 
     return () => {
       for (const h of handlers) gantt.detachEvent(h);
+      for (const t of tooltipSweeps) clearTimeout(t);
+      tooltipSweeps.clear();
       gantt.ext.inlineEditors.detachEvent(editorGuard);
       onInstance(null);
       ganttRef.current = null;
@@ -546,6 +569,12 @@ function preserveHistory(
   undo.setRedoStack(redoStack);
   return { canUndo: undoStack.length > 0, canRedo: redoStack.length > 0 };
 }
+
+/**
+ * 상세를 연 뒤 툴팁 노드를 걷어내기까지 기다리는 시간(ms). dhtmlx의 표시 타이머가
+ * 더블클릭 직후 한 번 더 발화하므로(실측 ~0.3초) 그보다 넉넉히 뒤에 치운다.
+ */
+const TOOLTIP_SWEEP_MS = 400;
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
