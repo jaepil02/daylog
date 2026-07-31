@@ -26,7 +26,7 @@ DayLog 클라이언트 계층의 기술 구성과 화면 규약을 정한다. �
 | 입력 검증 | **Zod 4**(^4.4.3) | LLM 구조화 출력 스키마 검증. 변이 선검증은 UX 보조이며 최종 무결성은 DB CHECK·RLS·트리거가 판정한다 |
 | 인증 클라이언트 | **@supabase/ssr**(^0.12.3) | 쿠키 기반 세션(PKCE 강제). proxy.ts·서버 컴포넌트에서 사용자를 식별하고 역할 라우트 가드도 여기서 1차 판정한다 |
 | DB·RPC 클라이언트 | **@supabase/supabase-js**(^2.110.7) | PostgREST·RPC·Realtime·Storage·Admin API |
-| LLM SDK | **ai**(^7.0.31) + **@ai-sdk/google**(^4.0.18) | generateObject 구조화 생성 |
+| LLM SDK | **ai**(^7.0.31) + **@ai-sdk/anthropic**(^4.0.25) | generateObject 구조화 생성 |
 | 메일 | **nodemailer**(^9.0.3) | 네이버 SMTP 발송(서버 전용) |
 
 앱 경계는 단일 웹 서비스다. 별도 앱 접두사 없이 {도메인}-{의미} 형식 화면 코드를 쓴다.

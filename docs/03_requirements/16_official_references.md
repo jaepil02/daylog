@@ -68,7 +68,7 @@
 |------|-----------|----------|
 | AI SDK 개요 | [AI SDK 문서](https://ai-sdk.dev/docs/introduction) | REQ-GLB-15 · REQ-AI-04 |
 | 구조화 출력(generateObject) | [generateObject 레퍼런스](https://ai-sdk.dev/docs/reference/ai-sdk-core/generate-object) | REQ-GLB-15 · REQ-AI-12 |
-| Google Generative AI 프로바이더 | [Google 프로바이더 문서](https://ai-sdk.dev/providers/ai-sdk-providers/google-generative-ai) | REQ-AI-10 |
+| Anthropic 프로바이더 | [Anthropic 프로바이더 문서](https://ai-sdk.dev/providers/ai-sdk-providers/anthropic) | REQ-AI-10 |
 | Zod 4 스키마 | [Zod 문서](https://zod.dev/) | REQ-GLB-15 · REQ-AI-12 |
 
 ---

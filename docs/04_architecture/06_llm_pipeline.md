@@ -1,10 +1,11 @@
 # 06 LLM 파이프라인 (LLM Pipeline)
 
-> **대상**: Gemini 단일 연동 · 서버 경유 요약 생성 파이프라인 · 캐시 · 1일 상한 원자 소모 · 구조화 출력 · 모델 폴백 · 인젝션 방어 실태
+> **대상**: Claude 단일 연동 · 서버 경유 요약 생성 파이프라인 · 캐시 · 1일 상한 원자 소모 · 구조화 출력 · 모델 폴백 · 인젝션 방어 실태
 > **작성일**: 2026-07-29
+> **개정일**: 2026-07-31 — LLM 프로바이더를 Gemini에서 Anthropic(Claude)으로 전환
 > **원천**: daylog/src/app/api/summary/route.ts(전문 정독) · daylog/src/lib/types.ts · daylog/src/lib/data/mutations/summary.ts · db_migration/0060_ai.sql · 0530_rpc_ops.sql · 라이브 claim_ai_usage 실측(2026-07-28)
 
-AI 업무 요약은 **서버 경유만**이다 — Route Handler(nodejs 런타임)가 Vercel AI SDK로 Gemini를 호출하고 클라이언트 번들에는 키가 들어가지 않는다. 파이프라인은 **캐시 → 조회·집계 → 상한 원자 선점 → 구조화 생성 → 숫자 보정 → 저장** 순이며 각 단계가 금지 항목 하나씩을 담당한다.
+AI 업무 요약은 **서버 경유만**이다 — Route Handler(nodejs 런타임)가 Vercel AI SDK로 Claude를 호출하고 클라이언트 번들에는 키가 들어가지 않는다. 파이프라인은 **캐시 → 조회·집계 → 상한 원자 선점 → 구조화 생성 → 숫자 보정 → 저장** 순이며 각 단계가 금지 항목 하나씩을 담당한다.
 
 요약 대상은 **호출자 본인의 기록뿐**이다. ai_summaries에 팀 확장 정책이 없어 결과물도 본인만 본다 — 업무 메모가 요약을 통해 조직 내부로 흐르는 경로가 이 도메인에서 생기지 않는다.
 
@@ -23,7 +24,7 @@ POST /api/summary { period, force? }
  ⑦ 건너뜀 제외 + sort_order 정렬 → 0건이면 ai.empty_period / 422
  ⑧ categories·tasks 병렬 조회로 이름·색상·제목 주입, loggedAt은 사용자 시간대 벽시계로 변환
  ⑨ claim_ai_usage('SUMMARY') — LLM 호출 직전 원자 소모
- ⑩ generateObject(gemini(modelId), SummaryContentSchema, system, prompt)
+ ⑩ generateObject(anthropic(modelId), SummaryContentSchema, system, prompt)
  ⑪ totalMinutes를 서버 계산값으로 덮어쓰고 ai_summaries upsert
  ⑫ 도메인 타입으로 매핑해 반환
 ```
@@ -60,9 +61,9 @@ POST /api/summary { period, force? }
 
 | 항목 | 값 |
 |------|-----|
-| 프로바이더 | **Gemini 단일** — ai SDK + @ai-sdk/google. 프로바이더 분기 코드를 두지 않는다 |
+| 프로바이더 | **Claude 단일** — ai SDK + @ai-sdk/anthropic. 프로바이더 분기 코드를 두지 않는다 |
 | 모델 지정 | 환경변수 LLM_MODEL. 코드에 모델명을 하드코딩하지 않는다 |
-| GA 폴백 상수 | gemini-3.6-flash — 잘못된 모델 ID로 서비스가 죽지 않게 하는 예외적 안전망이다 |
+| GA 폴백 상수 | claude-opus-4-8 — 잘못된 모델 ID로 서비스가 죽지 않게 하는 예외적 안전망이다. 폴백이 등급을 낮추면 env 오설정이 조용한 품질 저하로 바뀌므로 같은 Opus 등급으로 둔다 |
 | 폴백 조건 | 실패 응답이 모델 부재 계열(not found · is not supported · unknown model · 404)이고 현재 모델이 폴백 상수와 다르면 **1회** 재시도한다 |
 | 실패 | 재시도도 실패하면 ai.generation_failed(502). 모델 ID 무효는 환경변수 확인을 안내하는 전용 문구를 쓴다 |
 | 키 미설정 | LLM_API_KEY가 없으면 상한을 소모하기 전에 common.unknown(500)으로 끊는다 |

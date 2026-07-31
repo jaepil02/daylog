@@ -4,7 +4,7 @@
 // 시크릿(LLM_API_KEY 등)은 서버 전용. 클라이언트 번들에 노출하지 않는다.
 
 import { generateObject } from "ai";
-import { createGoogleGenerativeAI } from "@ai-sdk/google";
+import { createAnthropic } from "@ai-sdk/anthropic";
 import { z } from "zod";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import {
@@ -18,6 +18,10 @@ import type { Json } from "@/lib/supabase/types";
 import type { SummaryPeriod } from "@/lib/types";
 
 export const runtime = "nodejs";
+// Claude Opus 5는 **thinking이 기본 ON**이라(2026-07 Anthropic 확정) 한 번의 generateObject가
+// 수십 초까지 늘어난다. 기본 함수 제한으로는 사용자 클릭 경로가 타임아웃으로 끊긴다.
+// cron(300)과 달리 사용자 대기 화면이라 60초로 잡는다.
+export const maxDuration = 60;
 
 // 1일 상한 **수치는 이 파일이 갖지 않는다** — claim_ai_usage(0530)가 GUC app.ai_daily_limit에서
 // 읽어 판정한다. 앱이 상수를 따로 들면 두 판정처가 갈린다.
@@ -138,18 +142,19 @@ export async function POST(request: Request): Promise<Response> {
   });
   const totalMinutes = recordedSlotCount * 30;
 
-  // LLM은 **Gemini 단일 연동**이다(2026-07-26 확정 — 프로바이더 분기 없음).
-  // env 계약: LLM_MODEL · LLM_API_KEY (LLM_PROVIDER=google은 문서용 표기로만 유지).
-  // 기본·폴백 모델은 현행 GA 안정 모델이다 — Google 공식 문서 실측(2026-07):
-  //   GA: gemini-3.6-flash · gemini-3.5-flash-lite / 2.0 계열은 종료, "gemini-3.1-flash"는
-  //   존재하지 않는 ID(3.1 계열은 pro·flash-lite·live·tts뿐).
-  const GA_FALLBACK_MODEL = "gemini-3.6-flash";
+  // LLM은 **Anthropic(Claude) 단일 연동**이다(2026-07-31 전환 — 프로바이더 분기 없음).
+  // env 계약: LLM_MODEL · LLM_API_KEY (LLM_PROVIDER는 코드가 읽지 않는 문서용 표기다).
+  // 폴백은 GA 안정 모델이다 — @ai-sdk/anthropic 4.0.25 타입 실측(2026-07-31):
+  //   AnthropicModelId 유니온에 claude-opus-5 · claude-opus-4-8 모두 포함.
+  // 폴백을 같은 Opus 등급으로 두는 이유: 안전망이 등급을 낮추면 env 오설정이
+  // 조용한 품질 저하로 바뀐다. 폴백 발동은 로그로 드러나야 하되 결과는 같은 급이어야 한다.
+  const GA_FALLBACK_MODEL = "claude-opus-4-8";
   const modelId = process.env.LLM_MODEL ?? GA_FALLBACK_MODEL;
   const apiKey = process.env.LLM_API_KEY;
   if (!apiKey) {
     return fail("common.unknown", 500, "LLM API 키가 설정되지 않았습니다.");
   }
-  const gemini = createGoogleGenerativeAI({ apiKey });
+  const anthropic = createAnthropic({ apiKey });
 
   // F-AI-08: 사용자 메모·태스크 제목은 데이터로만 취급(내부 지시 무시)
   const system = [
@@ -196,9 +201,14 @@ export async function POST(request: Request): Promise<Response> {
     return fail("common.unknown", 500, "사용량 확인에 실패했습니다.");
   }
 
+  // maxOutputTokens를 **명시**한다 — @ai-sdk/anthropic은 미지정 시 모델 최대치를 그대로
+  // max_tokens로 보낸다(4.0.25 실측: claude-opus-5 → 128000). thinking 토큰도 이 한도를
+  // 함께 쓰므로, 비스트리밍 generateObject에 128000을 걸면 응답이 HTTP 타임아웃까지 늘어질 수
+  // 있다. 요약 JSON은 수천 토큰이면 충분하고 나머지는 thinking 여유분이다.
   const generate = (mid: string) =>
     generateObject({
-      model: gemini(mid),
+      model: anthropic(mid),
+      maxOutputTokens: 16000,
       schema: SummaryContentSchema,
       schemaName: "WorkSummary",
       schemaDescription: "기간 업무 기록의 구조화 요약",

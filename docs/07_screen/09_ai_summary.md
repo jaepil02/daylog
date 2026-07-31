@@ -54,7 +54,7 @@
 
 **데이터 연동**
 
-- useAiSummaries()·useAiUsageToday()(**ai_usage_logs** count) → **ai_summaries**. generateSummary(period,{force})→POST /api/summary→서버: **claim_ai_usage** RPC(원자 소모)→**work_logs**+**work_log_entries** 조회→Gemini generateObject(Zod)→**ai_summaries** upsert(onConflict:user_id,period_start,period_end)→성공 시 invalidateAll(). **낙관적 갱신 없음, 서버 확정 후 전체 재조회.**
+- useAiSummaries()·useAiUsageToday()(**ai_usage_logs** count) → **ai_summaries**. generateSummary(period,{force})→POST /api/summary→서버: **claim_ai_usage** RPC(원자 소모)→**work_logs**+**work_log_entries** 조회→Claude generateObject(Zod)→**ai_summaries** upsert(onConflict:user_id,period_start,period_end)→성공 시 invalidateAll(). **낙관적 갱신 없음, 서버 확정 후 전체 재조회.**
 
 **담은 기능ID**: F-AI-01 · F-AI-02 · F-AI-03 · F-AI-04 · F-AI-05 · F-AI-06 · F-AI-07 · F-AI-08 · F-AI-09
 

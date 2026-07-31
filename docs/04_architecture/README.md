@@ -4,7 +4,7 @@
 > **작성일**: 2026-07-29
 > **원천**: daylog/src 전수 · db_migration/*.sql 44파일 · daylog/vercel.json · daylog/next.config.ts · 라이브 Supabase 실측(2026-07-28)
 
-DayLog의 **전체 시스템 구조와 설계 원칙**을 담는 폴더다. **Next.js 16.2**(App Router) 단일 앱이 Vercel에서 실행되고 Supabase(PostgreSQL 17.6 · Auth · RLS · Realtime · Storage)가 데이터·인증·실시간·파일을 담당하며, Gemini·네이버 SMTP·공휴일 API가 요약·메일·공휴일을 담당한다.
+DayLog의 **전체 시스템 구조와 설계 원칙**을 담는 폴더다. **Next.js 16.2**(App Router) 단일 앱이 Vercel에서 실행되고 Supabase(PostgreSQL 17.6 · Auth · RLS · Realtime · Storage)가 데이터·인증·실시간·파일을 담당하며, Claude·네이버 SMTP·공휴일 API가 요약·메일·공휴일을 담당한다.
 
 **쿠키 세션 + 초대 기반 계정 발급 + fail-closed 라우트 가드** · **전 22테이블 RLS(기본 소유 + 명시 확장)** · **하이브리드 데이터 접근(조회 select · 변이 write+RPC 18 · Route Handler 15)** · **UTC 저장·사용자 시간대 표시** · **서버 경유 LLM** · **Node 런타임 메일** · **인앱 알림 단일 채널** · **기술결정 ADR-01~38** 을 하나의 청사진으로 묶는다.
 
@@ -33,7 +33,7 @@ DayLog의 **전체 시스템 구조와 설계 원칙**을 담는 폴더다. **Ne
 
 | 항목 | 값 |
 |------|-----|
-| 스택 | Next.js 16.2 · React 19.2 · Tailwind v4 · @supabase/ssr · TanStack Query 5 · ai SDK + @ai-sdk/google(Gemini) · nodemailer · reactCompiler · proxy.ts |
+| 스택 | Next.js 16.2 · React 19.2 · Tailwind v4 · @supabase/ssr · TanStack Query 5 · ai SDK + @ai-sdk/anthropic(Claude) · nodemailer · reactCompiler · proxy.ts |
 | 테이블·정책 | 테이블 22 + auth.users · RLS 정책 public 62(+storage.objects 7) |
 | 함수 | 53(public 44 + private 9) · **security definer 29** · 트리거 38 |
 | 앱 표면 | Route Handler **15본** · 앱 호출 RPC **18종** · 화면 20본 |

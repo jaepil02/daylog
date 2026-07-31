@@ -67,7 +67,7 @@ AI 요약은 DayLog에서 LLM을 부르는 유일한 표면이다. 생성 경로
 | 성공 | 200 · dbToAiSummary(저장 행) — id · periodStart · periodEnd · content · editedContent · model · generatedAt |
 | 가드 | 세션 getUser() 하나. requireAdmin·크론 시크릿을 쓰지 않는다 |
 | 클라이언트 | createServerSupabaseClient()(쿠키 세션) 단일. service role을 만들지 않는다 |
-| LLM | Gemini 단일 연동(@ai-sdk/google의 createGoogleGenerativeAI). 프로바이더 분기가 없다 |
+| LLM | Claude 단일 연동(@ai-sdk/anthropic의 createAnthropic). 프로바이더 분기가 없다 |
 
 **흐름** — 번호가 곧 실행 순서다.
 
@@ -95,7 +95,7 @@ POST /api/summary { period, force? }
         상한 초과                                    → ai.daily_limit_exceeded / 429
         세션 없음                                    → auth.unauthenticated / 401
         그 밖                                        → common.unknown / 500
- ⑭  generateObject(gemini(modelId), SummaryContentSchema, system, prompt)
+ ⑭  generateObject(anthropic(modelId), SummaryContentSchema, system, prompt)
         실패 + 모델 미존재 판정 + modelId ≠ 폴백 → GA 폴백 모델로 1회 재시도
         재시도도 실패 / 폴백 대상 아님                → ai.generation_failed / 502
  ⑮  content = { ...object, totalMinutes }   ← 서버 계산값으로 덮어쓴다

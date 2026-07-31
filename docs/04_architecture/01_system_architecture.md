@@ -4,7 +4,7 @@
 > **작성일**: 2026-07-29
 > **원천**: daylog/src/proxy.ts · daylog/src/app/** · daylog/src/lib/supabase/* · daylog/next.config.ts · daylog/package.json · daylog/vercel.json · db_migration/0200_rls_helpers.sql · db_migration/0210_rls_policies.sql · 라이브 Supabase 실측(2026-07-28)
 
-DayLog는 **Next.js 16.2**(App Router) 단일 애플리케이션이 Vercel에서 실행되고, **Supabase**(PostgreSQL 17.6 · Auth · RLS · Realtime · Storage)가 데이터·인증·실시간·파일을 담당하는 구조다. 별도 백엔드 서버·컨테이너를 두지 않으며, 격리·무결성·집계의 최종 판정은 전부 DB 계층에서 이뤄진다. 외부 의존은 **Gemini(LLM) · 네이버 SMTP · 공휴일 API** 셋이고 전부 서버 경유다.
+DayLog는 **Next.js 16.2**(App Router) 단일 애플리케이션이 Vercel에서 실행되고, **Supabase**(PostgreSQL 17.6 · Auth · RLS · Realtime · Storage)가 데이터·인증·실시간·파일을 담당하는 구조다. 별도 백엔드 서버·컨테이너를 두지 않으며, 격리·무결성·집계의 최종 판정은 전부 DB 계층에서 이뤄진다. 외부 의존은 **Claude(LLM) · 네이버 SMTP · 공휴일 API** 셋이고 전부 서버 경유다.
 
 이 구조의 성격은 한 문장으로 요약된다 — **애플리케이션 코드는 판정하지 않고 표현한다.** 소유자 격리는 RLS 62정책이, 컬럼 권한은 BEFORE 트리거 가드 8종이, 산식과 집계는 DB 함수 53종이, 열람 감사는 security definer 팀 집계 3종이 판정하며, 클라이언트·프록시 가드는 사용성 장치다.
 
@@ -20,7 +20,7 @@ DayLog는 **Next.js 16.2**(App Router) 단일 애플리케이션이 Vercel에서
 | 데이터 접근 | Supabase 클라이언트 **3종** — 브라우저 세션 · 서버 쿠키 세션 · service role. 조회는 직접 select, 변이는 직접 write와 RPC **18종** | lib/supabase/{client,server,service}.ts · lib/data/** |
 | 데이터베이스 | 테이블 22 + auth.users · RLS 정책 62(+storage.objects 7) · 함수 53(public 44 + private 9, security definer 29) · 트리거 38 · enum 10 · 마이그레이션 파일 44(적용 50) | 라이브 실측 |
 | 실시간·파일 | Realtime 등재 2종(tasks · notifications) · Storage 버킷 정본 2종(avatars 공개 5MB · task-files 비공개 10MB) | pg_publication_tables · storage.buckets |
-| 외부 | Gemini(ai SDK + @ai-sdk/google) · 네이버 SMTP(nodemailer) · 공공데이터포털 특일정보 → Nager.Date 폴백 | app/api/summary/route.ts · lib/cron/mailer.ts · lib/cron/sync-holidays.ts |
+| 외부 | Claude(ai SDK + @ai-sdk/anthropic) · 네이버 SMTP(nodemailer) · 공공데이터포털 특일정보 → Nager.Date 폴백 | app/api/summary/route.ts · lib/cron/mailer.ts · lib/cron/sync-holidays.ts |
 
 빌드 설정은 **reactCompiler: true 한 항목뿐**이다(daylog/next.config.ts). 이미지·리라이트·헤더 커스터마이즈를 두지 않으며, 렌더 최적화를 수동 메모이제이션이 아니라 컴파일러에 맡긴다.
 
@@ -51,7 +51,7 @@ flowchart TB
   end
 
   subgraph External["외부"]
-    LLM["Gemini"]
+    LLM["Claude"]
     SMTP["네이버 SMTP"]
     HOL["공휴일 API"]
   end

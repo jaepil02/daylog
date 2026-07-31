@@ -12,7 +12,7 @@ DayLog가 채택하는 기술 스택을 계층별로 정리한다. 선정 이유
 |------|------|
 | [01_frontend.md](./01_frontend.md) | Next.js 16.2.10 · React 19.2.4 · reactCompiler · Tailwind v4 · fontsource 셀프호스팅 · material-symbols · TanStack Query 5 · dnd-kit · Recharts · date-fns · 간트/WBS 자체 구현 |
 | [02_backend_data.md](./02_backend_data.md) | Supabase(PostgreSQL 17 · Auth · RLS · Realtime · Storage) · @supabase/ssr·supabase-js · 클라이언트 3종 · 데이터 접근 패턴 · RPC 18종 · Route Handler 15본 |
-| [03_llm.md](./03_llm.md) | ai SDK 7 · @ai-sdk/google(Gemini) · generateObject · Zod 4 · env 모델명 정본 · GA 폴백 |
+| [03_llm.md](./03_llm.md) | ai SDK 7 · @ai-sdk/anthropic(Claude) · generateObject · Zod 4 · env 모델명 정본 · GA 폴백 |
 | [04_mail.md](./04_mail.md) | nodemailer 9 · 네이버 SMTP 465 · Node.js 런타임 고정 · 발송 상한 · env 4종 |
 | [05_tooling_devops.md](./05_tooling_devops.md) | npm · TypeScript 5 · ESLint 9 · Vercel 배포 · 크론 3종 · db_migration 수동 적용 체계 · 테스트 러너 없음(실브라우저+DB 대조 검증) |
 | [06_decisions_rationale.md](./06_decisions_rationale.md) | 카테고리별 기술 선정 근거 |
@@ -37,7 +37,7 @@ DayLog가 채택하는 기술 스택을 계층별로 정리한다. 선정 이유
 | 날짜 | **date-fns 4** + **date-fns-tz 3** | UTC 저장·사용자 시간대 표시 |
 | 차트 | **Recharts 3** | 효율 지표·추이 시각화 |
 | 스키마 검증 | **Zod 4** | LLM 구조화 출력(generateObject) 검증·입력 선검증 |
-| LLM | **ai 7** + **@ai-sdk/google** | AI 업무 요약 생성 — Gemini 단일 연동, 모델명은 env 정본 |
+| LLM | **ai 7** + **@ai-sdk/anthropic** | AI 업무 요약 생성 — Claude 단일 연동, 모델명은 env 정본 |
 | 메일 | **nodemailer 9** + 네이버 SMTP | 업무 요약 리포트·미기록 리마인더 발송 |
 
 UI 컴포넌트 라이브러리를 별도로 두지 않는다 — Tailwind 유틸리티 + 자체 컴포넌트 + material-symbols 아이콘으로 구성한다.
@@ -68,7 +68,7 @@ flowchart TB
         Supabase["Supabase<br/>PostgreSQL 17 · Auth · RLS"]
         Realtime["Supabase Realtime<br/>tasks · notifications"]
         Storage["Supabase Storage<br/>avatars · task-files"]
-        LLM["Gemini<br/>(ai SDK + @ai-sdk/google)"]
+        LLM["Claude<br/>(ai SDK + @ai-sdk/anthropic)"]
         SMTP["네이버 SMTP<br/>nodemailer"]
         Holiday["공휴일 소스"]
         Vercel["Vercel<br/>자동 배포 · Cron 3종"]

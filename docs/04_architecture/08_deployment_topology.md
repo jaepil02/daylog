@@ -4,7 +4,7 @@
 > **작성일**: 2026-07-29
 > **원천**: daylog/vercel.json · daylog/next.config.ts · daylog/package.json · daylog/src/app/api/** · daylog/src/lib/cron/auth.ts · daylog/src/lib/supabase/service.ts · db_migration/*.sql 44파일 · 라이브 supabase_migrations·storage.buckets·pg_publication_tables 실측(2026-07-28)
 
-DayLog는 **Vercel**(Next.js 애플리케이션 · 크론)과 **Supabase**(PostgreSQL 17.6 · Auth · Realtime · Storage) 두 플랫폼에 배포한다. 별도 서버·컨테이너 인프라를 두지 않으며 외부 의존은 Gemini · 네이버 SMTP · 공휴일 API 셋이다.
+DayLog는 **Vercel**(Next.js 애플리케이션 · 크론)과 **Supabase**(PostgreSQL 17.6 · Auth · Realtime · Storage) 두 플랫폼에 배포한다. 별도 서버·컨테이너 인프라를 두지 않으며 외부 의존은 Claude · 네이버 SMTP · 공휴일 API 셋이다.
 
 **pg_cron과 Supabase Edge Function은 쓰지 않는다.** 정기 실행의 단일 등록처는 vercel.json이고, 서버 로직의 단일 실행처는 Next.js Route Handler다.
 
@@ -29,7 +29,7 @@ flowchart LR
   end
 
   subgraph X["외부"]
-    G["Gemini"]
+    G["Claude"]
     N["네이버 SMTP"]
     H["공휴일 API 2원천"]
   end
@@ -99,7 +99,7 @@ vercel.json이 크론 3종을 등록한다(스케줄과 환산은 [05_time_and_s
 | HOLIDAY_API_KEY | 서버 전용 | 없음 → 키 불요 공개 API 폴백 | 1순위 공공데이터포털 특일정보 |
 
 - **NEXT_PUBLIC_ 접두가 붙은 넷만 클라이언트 번들에 들어간다.** 나머지 아홉은 서버 전용이다.
-- LLM_PROVIDER는 코드에 존재하지 않는다 — Gemini 단일 연동이라 분기 축이 없다.
+- LLM_PROVIDER는 코드에 존재하지 않는다 — Claude 단일 연동이라 분기 축이 없다. 설정해도 동작에 영향을 주지 않는다.
 
 ---
 
