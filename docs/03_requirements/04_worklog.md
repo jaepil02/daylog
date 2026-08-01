@@ -2,6 +2,7 @@
 
 > **대상**: DayLog 업무 기록 도메인(핵심) — 30분 타임테이블·슬롯 다중 기록·범위 입력·건너뜀·휴가·자율출근 근무시간
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-01 — 효율 v6로 폐지된 배분 투입 분 참조를 제거하고, 주간 히트맵 기록률과 효율 log_rate의 분모 처리가 다르다는 사실을 명시
 > **원천**: daylog/src/components/timetable/{TimetableView,WeekCanvas,SlotEditDialog,slotModel}.tsx · daylog/src/components/leave/{LeaveDialog,leave-slots}.ts · daylog/src/components/schedule/WorkScheduleDialog.tsx · daylog/src/lib/data/mutations/{worklog,leaves}.ts · daylog/src/lib/data/work-schedules.ts · daylog/src/lib/time.ts · db_migration/0050_work_logs.sql · 0500_rpc_onboarding_worklog.sql · 0520_rpc_calendar_schedule.sql
 
 LOG-DAY(/timetable)는 DayLog의 핵심 화면이다. 하루를 30분 슬롯으로 나누어 무엇을 했는지 남기고, 한 슬롯에 여러 업무를 동시에 기록할 수 있다(REQ-GLB-06). 슬롯 저장의 유일한 경로는 upsert_work_log RPC이며 항목 배열을 **전량 교체**한다 — 부분 수정 API를 두지 않아 저장 결과가 항상 화면의 항목 목록과 일치한다. 휴가·공휴일 슬롯은 새 입력을 막고 기존 기록은 보존하며, 근무 시간은 자율출근제로 그날 설정이 개인 기본값에 우선한다.
@@ -224,4 +225,4 @@ LOG-DAY(/timetable)는 DayLog의 핵심 화면이다. 하루를 30분 슬롯으�
 - [01_global_rules.md](./01_global_rules.md) — 슬롯 불변식·시간 3축·분모 window(REQ-GLB-05·06·07·11)
 - [05_quick_record.md](./05_quick_record.md) — 빠른 기록(건너뜀 생성·대표 항목 편집)
 - [06_weekly.md](./06_weekly.md) — 같은 화면의 히트맵 뷰
-- [09_efficiency.md](./09_efficiency.md) — 효율 분모·배분 투입 분 소비처
+- [09_efficiency.md](./09_efficiency.md) — 효율 분모 단일 정본·v6 3축

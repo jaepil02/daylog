@@ -2,11 +2,14 @@
 
 > **대상**: MAIL 도메인 — 메일 수신 설정 조회·변이(mail_settings 직접 쿼리) · 발송 이력·당일 잔여 조회(mail_logs) · claim_mail_send RPC(수신 마스터 + 개인 온디맨드 상한 원자 판정) · POST /api/mail/send(온디맨드 발송)
 > **작성일**: 2026-07-29
-> **원천**: daylog/src/app/api/mail/send/route.ts · daylog/src/lib/cron/mailer.ts · daylog/src/lib/data/queries.ts(useMailSettings·useMailLogs·useMailQuota) · daylog/src/lib/data/mutations/settings.ts(updateMailSettings) · daylog/src/lib/data/mutations/mail.ts(sendMailNow) · daylog/src/lib/data/keys.ts · daylog/src/lib/types.ts(MailSettings·MailLog) · daylog/src/components/settings/MailSection.tsx
+> **개정일**: 2026-08-01 — 권한·상한 판정 순서를 라우트 실측으로 재확인(claim_mail_send 통과 뒤에야 service role 생성) · 로컬에 SMTP 자격이 없어 **실제 발송을 검증하지 못했음**을 명시
+> **원천**: daylog/src/app/api/mail/send/route.ts · daylog/src/lib/cron/mailer.ts · daylog/src/lib/data/queries.ts(useMailSettings·useMailLogs·useMailQuota) · daylog/src/lib/data/mutations/settings.ts(updateMailSettings) · daylog/src/lib/data/mutations/mail.ts(sendMailNow) · daylog/src/lib/data/keys.ts · daylog/src/lib/types.ts(MailSettings·MailLog) · daylog/src/components/settings/MailSection.tsx (.omc/handoffs/asbuilt/app_facts.md §3.3-(3) · screen_verify_20260801.md §3)
 
 메일 표면은 직접 쿼리 4개(조회 3 · 변이 1) · RPC 1개(claim_mail_send) · Route Handler 1개(POST /api/mail/send)로 이뤄진다. 발송 자체는 SMTP 자격이 필요해 Route Handler(Node.js 런타임)에서만 일어나고, 설정 조회·이력 조회·당일 잔여 조회는 세션 권한으로 표현 가능해 직접 쿼리로 남는다.
 
-**수신자는 세션 사용자의 이메일 고정이다.** 요청 본문에 수신자 지정이 없다 — 받으면 임의 주소로 보내는 발송기가 된다. **상한은 두 축**이다. 개인 온디맨드 축(사용자 시간대 기준 하루 5회)과 **전 사용자·전 경로 합산 축**(KST 자정 고정 하루 500건)이며, 후자는 소유자 스코프 RLS로 셀 수 없어 claim_mail_send는 판정만 하고 mail_logs 기록·전역 합산은 service role이 맡는다.
+**수신자는 세션 사용자의 이메일 고정이다.** 요청 본문에 수신자 지정이 없다 — 받으면 임의 주소로 보내는 발송기가 된다. 라우트는 **본문 자체를 받지 않는다**(인자 없는 POST 시그니처). **상한은 두 축**이다. 개인 온디맨드 축(사용자 시간대 기준 하루 5회)과 **전 사용자·전 경로 합산 축**(KST 자정 고정 하루 500건)이며, 후자는 소유자 스코프 RLS로 셀 수 없어 claim_mail_send는 판정만 하고 mail_logs 기록·전역 합산은 service role이 맡는다.
+
+**⚠ 실제 발송은 2026-08-01 검증에서 확인하지 못했다.** 로컬 환경에 네이버 SMTP 자격(NAVER_SMTP_*)이 없어 "지금 보내기"를 실행할 수 없었고, 화면에서 확인한 것은 수신 토글 3종과 "오늘 0/5회" 상한 표기·발송 이력 목록뿐이다. 아래 발송 경로·에러 전수 서술은 **코드 정독 기준**이며 실동작으로 단정하지 않는다.
 
 ## 공통 규약
 
@@ -86,7 +89,7 @@ claim_mail_send(p_kind mail_kind) RETURNS boolean
 
 | 항목 | 내용 |
 |------|------|
-| 계층 | RPC(앱 호출 18종 중 1) · security invoker · volatile |
+| 계층 | RPC(앱 호출 **19종** 중 1) · security invoker · volatile |
 | 처리 | ① mail_settings.receive_enabled 확인(꺼져 있으면 mail.disabled) ② 개인 온디맨드 축(사용자 시간대, 폴백 5/일) + 전 경로 합산 축(app.service_timezone, 폴백 Asia/Seoul, 폴백 500/일) 판정 |
 | 반환 | boolean(에러 없이 통과하면 판정 성공) |
 | GUC | app.mail_user_daily_limit(폴백 5) · app.mail_total_daily_limit(폴백 500) · app.service_timezone(폴백 Asia/Seoul) — 전부 **미설정**이라 폴백값이 실효값이다 |

@@ -1,7 +1,8 @@
 # 09. AI요약 (AI)
 
-> **대상**: AI-SUMMARY
+> **대상**: AI-SUMMARY (+ 화면 내 요소 1종 — 요약 재생성 확인 다이얼로그, 아래 F-AI-03 행이 기술한다)
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-01 — 요약 생성·재생성·실패 처리를 프로덕션에서 검증하고 DB 대조 결과를 반영(모델 폴백 경로는 미검증)
 > **원천**: daylog/src/app/(app)/summary/page.tsx · components/summary/* · app/api/summary/route.ts (.omc/handoffs/asbuilt/app_facts.md §1.7·§6 · screen_facts.md §2.13)
 
 ---
@@ -52,10 +53,14 @@
 | 에러 | 생성 실패 EmptyState+재시도+토스트, 1일 상한 초과는 토스트만(상태 미변경) |
 | 권한거부 | 확인 못 함(RLS 실측 필요, UI에는 권한거부 표시 없음) |
 
+**생성 경로는 2026-08-01 프로덕션(daylog.it.kr)에서 검증했다.** 재생성 확인 다이얼로그("이 기간의 요약을 다시 생성할까요? 오늘 생성 횟수 1회가 사용됩니다." · "수정본이 있다면 사라집니다.") → 생성 → ai_summaries.content 갱신과 ai_usage_logs 1행 소모를 DB로 대조했고, 총 시간이 서버 계산값(기록 슬롯 수 × 30)으로 덮어써지는 것도 확인했다. 캐시 히트 시에는 상한 배지가 그대로였다.
+
+**생성 실패 처리도 함께 관측됐다** — 같은 기간을 무거운 모델로 호출했을 때 502로 끊기며 "실패했습니다 잠시 후 다시 시도해 주세요."와 재시도 버튼이 표시됐고, **그 실패분도 상한을 소모했다**(설계된 동작 — [../04_architecture/06_llm_pipeline.md](../04_architecture/06_llm_pipeline.md) 참조). 모델 폴백 경로(무효 모델 ID → GA 상수 재시도)는 여전히 미검증이며 코드 정독 기준이다.
+
 **데이터 연동**
 
 - useAiSummaries()·useAiUsageToday()(**ai_usage_logs** count) → **ai_summaries**. generateSummary(period,{force})→POST /api/summary→서버: **claim_ai_usage** RPC(원자 소모)→**work_logs**+**work_log_entries** 조회→Claude generateObject(Zod)→**ai_summaries** upsert(onConflict:user_id,period_start,period_end)→성공 시 invalidateAll(). **낙관적 갱신 없음, 서버 확정 후 전체 재조회.**
 
 **담은 기능ID**: F-AI-01 · F-AI-02 · F-AI-03 · F-AI-04 · F-AI-05 · F-AI-06 · F-AI-07 · F-AI-08 · F-AI-09
 
-**비고**: **⚠ 실측 불일치(U-2)** — 화면 표시용 1일 한도 상수는 클라이언트 AI_DAILY_LIMIT=20이지만, 서버 강제는 GUC app.ai_daily_limit(미설정 시 폴백 **10**)이다 — 화면에 보이는 한도와 실제 차단선이 다르다. **요약 삭제 기능은 없다**(RLS DELETE 정책 자체가 없음). **과거 요약 이력 목록 UI도 없다**(기간 매칭 1건만 표시). 시간대 계약: 서버는 profiles.timezone(기본 Asia/Seoul)으로 오늘을 산출해 기간 경계를 잡는다.
+**비고**: 1일 한도는 화면 상수 AI_DAILY_LIMIT=20과 서버 강제값이 **일치한다** — 라이브 claim_ai_usage 본문이 coalesce(nullif(current_setting('app.ai_daily_limit', true), '')::integer, **20**)이고 GUC 영구 설정이 없어 폴백 20이 실효값이다(2026-08-01 pg_proc 실측). 구 문서가 폴백을 10으로 적어 "화면과 차단선이 다르다"고 서술했으나 사실이 아니다. **요약 삭제 기능은 없다**(RLS DELETE 정책 자체가 없음). **과거 요약 이력 목록 UI도 없다**(기간 매칭 1건만 표시). 시간대 계약: 서버는 profiles.timezone(기본 Asia/Seoul)으로 오늘을 산출해 기간 경계를 잡는다.

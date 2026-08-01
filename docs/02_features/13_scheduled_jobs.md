@@ -3,6 +3,7 @@
 > **대상**: DayLog 정기작업 명세
 > **작성일**: 2026-07-29
 > **원천**: daylog/vercel.json · daylog/src/app/api/cron · daylog/src/lib/cron
+> **개정일**: 2026-08-01 — 리마인더 판정 결과(decision) 8종 전수를 실측으로 확정 · 연계 기능 ID를 재채번 결과로 갱신
 
 자동화 작업은 **Vercel 크론 3종뿐**이다. 빠른 기록의 30분 경계 자동 팝업·누락 큐 순차 폴링 같은 브라우저 루프는 2026-07-22 수동 전용 결정으로 폐지됐다(F-QUICK-01) — 정기작업은 서버 크론만 남는다. **pg_cron·Supabase Edge Function은 쓰지 않는다.** 세 라우트 모두 Node.js 런타임(runtime="nodejs", maxDuration=300)이며 인증은 Authorization 헤더의 Bearer CRON_SECRET을 node:crypto.timingSafeEqual로 상수 시간 비교한다. **CRON_SECRET 미설정은 401이 아니라 503**으로 구분해 "시크릿 불일치"와 "서버 미구성"을 로그에서 분간한다. 세 라우트 모두 ±59분 창 안에서 실행되므로 정시를 전제한 판정을 두지 않는다.
 
@@ -32,7 +33,7 @@
 
 ## 3. 미기록 리마인더
 
-대상은 receive_enabled=true AND reminder_enabled=true인 사용자 중 그날 근무 window에 미기록 슬롯이 있는 사람이다. **daily_report_enabled는 보지 않는 별개 종류**이며 **실제 출근 여부는 판정에 쓰지 않는다**(근태 도메인이 없다). 당일 판정 상한은 LEAST(work_end, now())로 잘라 아직 도래하지 않은 슬롯을 미기록으로 세지 않는다. 판정 로직은 효율 분모 정의처(private.calc_efficiency_core)를 lib/work-slots.ts가 앱 계층에서 복제한다 — 크론에는 세션이 없어 invoker 함수인 calc_efficiency를 호출할 수 없기 때문이며, 정본이 바뀌면 같은 변경 단위에서 이 복제본을 동반 갱신한다. 멱등 키는 (user_id, kind='REMINDER', sent_on=수신자 시간대 실행일)이다. dry=1이면 decision(no_eligible_slots·no_gap·already_sent_today·no_recipient·quota_exceeded·would_remind) 배열을 반환해 분모 정본과 SQL로 대조할 수 있게 한다. **인앱 알림은 만들지 않는다** — 메일만 발송한다.
+대상은 receive_enabled=true AND reminder_enabled=true인 사용자 중 그날 근무 window에 미기록 슬롯이 있는 사람이다. **daily_report_enabled는 보지 않는 별개 종류**이며 **실제 출근 여부는 판정에 쓰지 않는다**(근태 도메인이 없다). 당일 판정 상한은 LEAST(work_end, now())로 잘라 아직 도래하지 않은 슬롯을 미기록으로 세지 않는다. 판정 로직은 효율 분모 정의처(private.calc_efficiency_core)를 lib/work-slots.ts가 앱 계층에서 복제한다 — 크론에는 세션이 없어 invoker 함수인 calc_efficiency를 호출할 수 없기 때문이며, 정본이 바뀌면 같은 변경 단위에서 이 복제본을 동반 갱신한다. 멱등 키는 (user_id, kind='REMINDER', sent_on=수신자 시간대 실행일)이다. dry=1이면 판정 내역 배열을 반환해 분모 정본과 SQL로 대조할 수 있게 한다. decision 값은 **8종**이다 — no_eligible_slots · work_logs_query_failed · no_gap · mail_logs_query_failed · already_sent_today · no_recipient · quota_exceeded · would_remind. ?date=YYYY-MM-DD로 판정 대상 일자를 덮어쓸 수 있으나 **멱등·상한의 축은 실행일(수신자 시간대)로 고정**이라 override로 "하루 한 통"을 우회할 수 없다. **인앱 알림은 만들지 않는다** — 메일만 발송한다(notifications 테이블은 존재하지만 이 크론이 쓰지 않는다).
 
 ---
 
@@ -61,8 +62,8 @@
 
 | 도메인 | 연계 내용 |
 |--------|-----------|
-| [10_mail.md](./10_mail.md) | 정기 발송·미기록 리마인더의 발송 로직·상한·이력(F-MAIL-04·06) |
-| [08_efficiency.md](./08_efficiency.md) | 리마인더 대상 판정이 효율 분모 정의처를 앱 계층에서 복제해 쓴다 |
+| [10_mail.md](./10_mail.md) | 정기 발송·미기록 리마인더의 발송 로직·상한·이력(F-MAIL-03·04·06) |
+| [08_efficiency.md](./08_efficiency.md) | 리마인더 대상 판정이 효율 분모 정의처를 앱 계층에서 복제해 쓴다(lib/work-slots.ts) |
 | [04_quick_record.md](./04_quick_record.md) | 빠른 기록의 자동 경계 감지·누락 큐 폴링은 폐지됐다 — 클라이언트 정기작업은 더 이상 없다 |
 | [03_worklog.md](./03_worklog.md) | 공휴일 표시·근무 window 폴백 규칙의 소비처 |
 | [12_permission_matrix.md](./12_permission_matrix.md) | 서버 전용 경로 권한과 service role 취급 |

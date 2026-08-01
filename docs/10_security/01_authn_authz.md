@@ -2,7 +2,8 @@
 
 > **대상**: DayLog — 쿠키 세션 · 계정 열거 방지 · 초대 발급 · 비활성화 · 가드 3계층(프록시 → Route Handler → RLS) · 역할 기반 인가 · 인증 에러 코드
 > **작성일**: 2026-07-29
-> **원천**: daylog/src/proxy.ts · daylog/src/app/api/auth/login/route.ts · daylog/src/app/api/admin/_lib/guard.ts · daylog/src/app/api/admin/** · daylog/src/lib/cron/auth.ts · db_migration/0200·0210·0300계 · 라이브 pg_policies·pg_proc 실측(2026-07-28)
+> **개정일**: 2026-08-01 — RLS 수치(66+3)·에러코드(56종·12네임스페이스, efficiency.invalid_period 포함)를 2026-08-01 실측으로 정합, 역할 게이트 차단이 403이 아니라 /dashboard 리다이렉트임을 실브라우저 확인(screen_verify_20260801)으로 명시
+> **원천**: daylog/src/proxy.ts · daylog/src/app/api/auth/login/route.ts · daylog/src/app/api/admin/_lib/guard.ts · daylog/src/app/api/admin/** · daylog/src/lib/cron/auth.ts · db_migration/0200·0210·0300계 · .omc/handoffs/asbuilt/{db_facts,screen_verify_20260801}.md · 라이브 pg_policies·pg_proc 실측(2026-07-28/2026-08-01)
 
 인증은 **@supabase/ssr 쿠키 세션**이고 계정은 **관리자 초대로만** 생긴다. 인가는 세 겹이다 — **프록시가 라우트를 차단하고, Route Handler가 관리자·크론 진입을 판정하며, RLS가 데이터를 판정한다.** 앞의 하나는 사용성 장치이고 뒤의 둘이 통제다.
 
@@ -26,9 +27,9 @@
 
 | 계층 | 위치 | 판정 | 우회 가능성 | 실패 시 |
 |------|------|------|-------------|---------|
-| 1. 프록시 | daylog/src/proxy.ts | 세션 유무 · 온보딩 완료 · 역할(관리자/팀장) | **가능**(직접 API 호출 · matcher 제외 경로) | 리다이렉트 — 데이터는 주지 않는다 |
+| 1. 프록시 | daylog/src/proxy.ts | 세션 유무 · 온보딩 완료 · 역할(관리자/팀장) | **가능**(직접 API 호출 · matcher 제외 경로) | **리다이렉트 — 403 화면이 아니다.** 역할 게이트 불통과는 /dashboard로 되돌린다(ADMIN 게이트는 무조건, LEADER 게이트는 role 조회 실패·팀 미배정도 포함). 데이터는 주지 않는다 |
 | 2. Route Handler | requireAdmin() · requireCronSecret() | 세션 관리자 여부 · 크론 Bearer 시크릿 | 불가 — 그 라우트의 유일한 입구 | 401 · 403 · 503 |
-| 3. RLS | 정책 62 + 헬퍼 5 + 트리거 가드 8 | 행 접근 · 컬럼 권한 · 전이 허용 | 불가(service role 제외) | 0행 또는 오류 |
+| 3. RLS | 정책 public 66 + storage 3 + 헬퍼 5 + 트리거 가드 9 | 행 접근 · 컬럼 권한 · 전이 허용 | 불가(service role 제외) | 0행 또는 오류 |
 
 **프록시 가드를 신뢰 경계로 쓰지 않는 이유**는 matcher가 /api를 제외하기 때문만이 아니다. 프록시는 요청당 얕은 조회 한두 번만 감당할 수 있어 정교한 판정이 애초에 불가능하고, 가능하다 해도 RLS와 이중 정본이 된다.
 
@@ -99,7 +100,7 @@ requireAdmin()의 판정 순서는 **① 세션 getUser()(실패 401) → ② �
 | team.field_locked | 403 | 잠긴 컬럼 변경 시도 |
 | cron.unauthorized | 503 / 401 | 시크릿 미설정 / 불일치 |
 
-전수 정본은 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md)다(51종 · 12네임스페이스).
+전수 정본은 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md)다(56종 · 12네임스페이스).
 
 ---
 

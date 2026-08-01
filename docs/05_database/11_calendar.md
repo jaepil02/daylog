@@ -2,7 +2,8 @@
 
 > **대상**: DayLog — 전역 공휴일 달력과 사용자 휴가(holidays · leaves)
 > **작성일**: 2026-07-29
-> **원천**: db_migration/0080_calendar.sql · db_migration/0210_rls_policies.sql · db_migration/0520_rpc_calendar_schedule.sql · db_migration/0600_notifications.sql · db_migration/0900_seed_global.sql · 라이브 Supabase 실측(2026-07-29)
+> **개정일**: 2026-08-01 — 라이브 재실측 결과 **본문 서술이 전부 일치해 내용을 바꾸지 않는다**. 근거 갱신만 기록한다
+> **원천**: db_migration/0080_calendar.sql · db_migration/0210_rls_policies.sql · db_migration/0520_rpc_calendar_schedule.sql · db_migration/0600_notifications.sql · db_migration/0900_seed_global.sql · 라이브 Supabase 실측(2026-08-01 — holidays 4컬럼·인덱스 1·정책 SELECT 1개·트리거 0개·3행 전수 / leaves 7컬럼·인덱스 2·정책 4·트리거 4종 중 STATEMENT 3 확인)
 
 효율 분모에서 슬롯을 빼는 두 축이다. holidays는 소유자 없는 **전역 달력 lookup**이고, leaves는 사용자가 직접 등록하는 **일 단위 행 모델**이다. 둘 다 근태(출퇴근 실적)가 아니라 **분모 산출용 선언값**이다.
 

@@ -3,6 +3,7 @@
 > **대상**: AI요약(AI) 기능 명세
 > **작성일**: 2026-07-29
 > **원천**: daylog/src/app/api/summary/route.ts · daylog/src/app/(app)/summary/page.tsx · daylog/src/components/summary
+> **개정일**: 2026-08-01 — 연계 기능 ID를 재채번 결과로 갱신(AI는 번호 불변) · 서버가 읽는 환경변수를 실측대로 정정(LLM_PROVIDER는 읽지 않는다)
 
 기간 내 업무 기록을 구조화 요약으로 만드는 화면(AI-SUMMARY · /summary)이다. LLM 호출은 Route Handler(Node.js 런타임, /api/summary)에서만 수행하고 클라이언트 번들에 API 키를 넣지 않는다. 응답은 JSON 문자열 파싱이 아니라 Vercel AI SDK generateObject + Zod 스키마 강제로 받으며, 항목마다 근거 기록 원문을 함께 반환한다. 같은 기간을 다시 조회하면 (user_id, period_start, period_end) 유니크 캐시를 반환해 LLM을 재호출하지 않고, 1일 호출 상한은 claim_ai_usage RPC가 LLM 호출 직전에 원자적으로 소모한다. 요약 대상은 **본인 기록 한정**이다 — 팀원 기록의 AI 요약 생성 경로는 없다.
 
@@ -16,7 +17,7 @@
 | **F-AI-02** | 요약 생성(캐시 히트 즉시 표시·LLM 미소비) | useAiSummaries() 결과에서 periodStart===start && periodEnd===end 건을 즉시 렌더한다(캐시 키=(user_id, period_start, period_end) UQ). "생성하기"는 POST /api/summary {period, force:false}를 호출하되 서버도 force가 아니면 저장본을 반환해 LLM·상한을 소비하지 않는다 | P0 |
 | **F-AI-03** | 재생성(force)·수정본 파기 경고 | "오늘 생성 횟수 1회가 사용됩니다 / 수정본이 있다면 사라집니다" 고지 후 확인 시 force:true로 재호출한다. upsert가 edited_content를 null로 파기한다 | P1 |
 | **F-AI-04** | 1일 한도 표시·서버 원자 강제(claim_ai_usage) | 헤더에 "오늘 생성 N/M회" 칩을 표시한다(사용량=ai_usage_logs의 오늘(used_on) 건수). 서버는 LLM 호출 **직전** claim_ai_usage('SUMMARY') RPC로 원자 소모하며 초과 시 ai.daily_limit_exceeded/429다. 캐시 히트·기록 0건·환경변수 미설정 경로는 상한을 소비하지 않는다 | P0 |
-| **F-AI-05** | 무기록·생성 실패·모델 폴백 처리 | 기간 내 skipped=false 항목이 0건이면 ai.empty_period/422 + 빈 상태("타임테이블로 이동"). 생성 실패는 ai.generation_failed/502(모델 ID 무효면 전용 문구) + 재시도 버튼이다. env LLM_MODEL이 404/미지원이면 GA 폴백 모델로 1회 자동 재시도하고 실제 사용 모델을 ai_summaries.model에 기록한다 | P0 |
+| **F-AI-05** | 무기록·생성 실패·모델 폴백 처리 | 기간 내 skipped=false 항목이 0건이면 ai.empty_period/422 + 빈 상태("타임테이블로 이동"). 생성 실패는 ai.generation_failed/502(모델 ID 무효면 전용 문구) + 재시도 버튼이다. env LLM_MODEL이 404/미지원이면 GA 폴백 모델로 1회 자동 재시도하고 실제 사용 모델을 ai_summaries.model에 기록한다. **서버가 읽는 LLM 환경변수는 LLM_MODEL·LLM_API_KEY 둘뿐**이며 LLM_API_KEY 미설정은 common.unknown/500으로 끊고 상한을 소비하지 않는다 | P0 |
 | **F-AI-06** | 요약 결과 표시(헤드라인·총 시간 서버 보정·항목 카드·근거 펼침·인사이트·메타) | 한 줄 헤드라인 + "총 N시간 M분"(서버가 기록 슬롯 수 × 30분으로 고정 보정 — LLM 산출값을 덮어써 동시 진행 이중 계상을 막는다). 카테고리 색점 칩·소요 시간·제목·설명의 항목별 카드(카테고리별로 묶고 분 내림차순), 항목마다 "근거 기록 N건" 토글로 원문(시각+메모)을 펼치며, 2~4개 인사이트와 "생성됨 · M월 D일 HH:MM · {모델명}"(수정본 있으면 "수정됨" 배지) 메타를 표시한다 | P0 |
 | **F-AI-07** | 마크다운 복사 | 수정본이 있으면 수정본, 없으면 구조화 content를 마크다운으로 변환해 클립보드에 넣는다. 파일 내보내기 기능은 없다 | P2 |
 | **F-AI-08** | 요약 편집·수정본 저장·자체 마크다운 렌더 | "편집" → 14행 TextArea에 수정본(없으면 마크다운 변환본)을 채운다. 저장은 ai_summaries.edited_content 직접 UPDATE(RLS 본인 전용)이다. 자체 최소 렌더러가 #/##/###·- 불릿(2칸 들여쓰기=중첩)·**굵게**·> 인용만 처리한다(표·링크·코드블록 미지원, 외부 라이브러리 미사용) | P1 |
@@ -72,7 +73,7 @@ RPC: **claim_ai_usage**(호출 전 원자 선점). 정본은 [../05_database/09_
 | [03_worklog.md](./03_worklog.md) | 기간 내 기록 항목을 요약 입력으로 사용 |
 | [10_mail.md](./10_mail.md) | 메일 리포트가 저장된 요약이 있으면 참조하고 없으면 결정론적 집계로 대체한다 |
 | [14_team.md](./14_team.md) | 팀원 기록의 AI 요약은 제공하지 않는다 — 팀 데이터는 집계 함수·효율 지표로만 본다 |
-| [11_common.md](./11_common.md) | 3초 이상 작업의 진행 표시(F-CMN-08) |
+| [11_common.md](./11_common.md) | 전역 토스트·다이얼로그·빈 상태 규약(F-CMN-06·07) |
 
 ---
 

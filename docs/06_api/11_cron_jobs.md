@@ -2,11 +2,14 @@
 
 > **대상**: 크론 3종 Route Handler — GET /api/cron/daily-report · GET /api/cron/log-reminder · GET /api/cron/sync-holidays. Bearer CRON_SECRET 가드, vercel.json 스케줄, 멱등 축, 리마인더가 분모 로직을 복제하는 이유
 > **작성일**: 2026-07-29
-> **원천**: daylog/vercel.json · daylog/src/app/api/cron/daily-report/route.ts · log-reminder/route.ts · sync-holidays/route.ts · daylog/src/lib/cron/auth.ts · mailer.ts · daily-report.ts · log-reminder.ts · sync-holidays.ts · daylog/src/lib/work-slots.ts
+> **개정일**: 2026-08-01 — vercel.json 스케줄 3건과 각 라우트 주석의 KST 해석을 재대조(전건 일치) · 로컬 환경 제약으로 **실행 검증을 하지 못했음**을 명시 · 인앱 알림 미발생의 사유 서술 정정
+> **원천**: daylog/vercel.json · daylog/src/app/api/cron/daily-report/route.ts · log-reminder/route.ts · sync-holidays/route.ts · daylog/src/lib/cron/auth.ts · mailer.ts · daily-report.ts · log-reminder.ts · sync-holidays.ts · daylog/src/lib/work-slots.ts (.omc/handoffs/asbuilt/app_facts.md §3.4 · screen_verify_20260801.md §3)
 
 크론에는 세션 사용자가 없어 auth.uid()가 존재하지 않는다. 그래서 세 라우트 모두 **service role 클라이언트**를 쓰며, 이것이 RLS를 우회하는 최소 지점이다. **세 작업을 각각 독립 라우트로 등록한다** — 라우트·스케줄·실패가 1:1이라 한 작업의 장애가 다른 작업을 막지 않는다.
 
 인증은 세 라우트가 공유하는 lib/cron/auth.ts의 requireCronSecret 하나로 통일한다. 작업 로직은 라우트에서 분리한 lib/cron/*.ts 모듈에 있어 수동 재실행·테스트가 쉽다.
+
+**⚠ 본 문서의 서술은 코드 정독과 vercel.json 대조 기준이다.** 2026-08-01 검증 시점의 로컬 환경에 CRON_SECRET·SMTP 자격이 없어 **세 라우트를 실제로 실행해 보지 못했다.** 스케줄 표현식 3건이 각 라우트 주석의 KST 해석과 일치하는 것까지는 확인했으나(아래 표), 실행 결과·응답 JSON의 실제 값은 미검증이다.
 
 ## 공통 규약
 
@@ -40,7 +43,8 @@
 | 2 | **Route Handler** | **GET /api/cron/log-reminder** | 크론 시크릿 | — | 0 12 * * * → 매일 21시대 | F-MAIL-01 |
 | 3 | **Route Handler** | **GET /api/cron/sync-holidays** | 크론 시크릿 | — | 0 8 * * 0 → 일요일 17시대 | — |
 
-- 표면 3개 전부 Route Handler다. 조회·변이·RPC 표면은 없다.
+- 표면 3개 전부 Route Handler다. 조회·변이·RPC 표면은 없다. 앱 전체 Route Handler **15본** 중 이 3본이 크론 축이다.
+- **스케줄 대조 결과(2026-08-01)**: vercel.json의 crons 배열 3건과 각 라우트 첫 줄 주석의 KST 해석이 전건 일치한다. vercel.json에는 crons 외에 함수 설정(functions) 항목이 없고, 실행 시간 상한은 각 라우트의 maxDuration 300이 담당한다.
 - daily-report·log-reminder는 mail_settings의 토글(F-MAIL-01)이 대상 선정을 결정하고, daily-report의 본문 구성은 [10_mail.md](./10_mail.md)의 온디맨드 경로와 computeReport를 공유한다(F-MAIL-06). log-reminder 자체의 리마인더 본문 구성에는 별도 기능ID가 없다.
 - sync-holidays는 사용자 대면 기능이 아니라 다른 도메인의 데이터 공급원이라 기능ID를 두지 않는다 — 소비처(효율 분모·리마인더 판정·휴가·공휴일 표시)의 기능ID로 추적한다.
 
@@ -86,7 +90,7 @@ dry=1이면 dry: true와 판정 내역 detail[]이 함께 실린다. quota_excee
 | 출근 여부 | **판정에 쓰지 않는다** — 근태 도메인이 없어 미출근일 개념 자체가 없다 |
 | 기록 슬롯 판정 | 분모와 같은 기준이다 — skipped=false AND 항목 1개 이상(항목 존재 확인용으로 work_log_entries를 조인) |
 | 멱등 | (user_id, kind='REMINDER', sent_on = **실행일**(수신자 시간대, now() 파생)) 이력이 있으면 skip. ?date override는 판정 대상 일자만 바꾸고 이 멱등 축은 우회하지 못한다 |
-| 인앱 알림 | 만들지 않는다 — notifications 테이블·도메인은 현재 존재하지만(§13 알림 도메인) 이 경로는 여전히 in-app 알림을 발생시키지 않는다 |
+| 인앱 알림 | **만들지 않는다.** 리마인더는 메일 단일 채널이다. 코드 주석은 "notifications 도메인이 범위 밖이라 테이블 자체가 없다"고 사유를 적지만 그 서술은 낡았다 — notifications 테이블은 존재한다([16_notifications.md](./16_notifications.md)). 알림을 만들지 않는다는 사실만 유효하고, 크론형 알림 kind는 현재 없다 |
 | 이력 | mail_logs에 REMINDER로 기록(성공·실패 모두) |
 | dry 내역 | detail[]에 {user_id, email, date, total_slots, logged_slots, missing_slots, decision}을 채운다. decision 값은 no_eligible_slots · no_gap · already_sent_today · no_recipient · quota_exceeded · would_remind · work_logs_query_failed · mail_logs_query_failed 8종이며, 분모 정본과 SQL로 대조하는 용도다 |
 

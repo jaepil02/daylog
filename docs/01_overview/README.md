@@ -2,7 +2,8 @@
 
 > **대상**: DayLog(데이로그) — 30분 단위 업무 기록·AI 요약·효율 지표에 팀 협업(하이브리드 RBAC·업무 할당·계획 뷰)과 인앱 알림을 더한 사내 업무관리 웹 서비스
 > **작성일**: 2026-07-29
-> **원천**: [../README.md](../README.md)(고정 기준·전역 불변식) · [06_design_decisions.md](./06_design_decisions.md)(확정 의사결정 D-01~D-23)
+> **개정일**: 2026-08-01 — 고정 기준 전 축 재계산(기능 161 · 테이블 23 · enum 11종/라벨 42 · Storage 1종 · realtime 3 · 에러 56종) · 효율 v6 3축과 DB·API 규모 축 신규 등재 · 의사결정 D-01~D-29로 확장
+> **원천**: [../README.md](../README.md)(고정 기준·전역 불변식) · [06_design_decisions.md](./06_design_decisions.md)(확정 의사결정 D-01~D-29) · [../02_features/README.md](../02_features/README.md)(기능 채번 정본) · [../05_database/README.md](../05_database/README.md)(스키마 정본)
 
 신규 합류자와 평가자가 가장 먼저 읽는 폴더다. 제품이 무엇이고 누구를 위한 것이며 현재 구현이 어떤 근거로 이렇게 만들어졌는지 맥락을 잡는다. 여기서 맥락을 잡은 뒤 [02_features](../02_features/README.md) → [03_requirements](../03_requirements/README.md) → [04_architecture](../04_architecture/README.md) 순으로 넘어간다.
 
@@ -16,8 +17,8 @@ DayLog는 **구현·배포된 상태**다. 본 폴더를 포함한 docs/ 전체�
 | [02_goals_scope.md](./02_goals_scope.md) | 목표·In 범위(구현된 13도메인)·**Out 범위**(범위 밖 항목의 유일한 등재처) |
 | [03_personas_roles.md](./03_personas_roles.md) | 페르소나 3종(팀원·팀장·관리자)·접근 권한 4단계·하이브리드 RBAC |
 | [04_domain_map.md](./04_domain_map.md) | 13 문서 도메인 지도·15 접두사 매핑·도메인 간 의존 관계 |
-| [05_priorities_roadmap.md](./05_priorities_roadmap.md) | P0/P1/P2 분포(92/57/3)·**잔여 작업 정본** |
-| [06_design_decisions.md](./06_design_decisions.md) | 확정 의사결정 D-01~D-23 원문·무효화된 설계 |
+| [05_priorities_roadmap.md](./05_priorities_roadmap.md) | P0/P1/P2 분포·**잔여 작업 정본** |
+| [06_design_decisions.md](./06_design_decisions.md) | 확정 의사결정 **D-01~D-29** 원문·무효화된 설계 |
 
 ## 고정 기준(전 문서 공통)
 
@@ -25,19 +26,26 @@ DayLog는 **구현·배포된 상태**다. 본 폴더를 포함한 docs/ 전체�
 |------|------|
 | 문서 도메인 | 13개 — 01 인증·계정 발급·온보딩(AUTH·ONB) · 02 대시보드(DASH) · 03 업무기록(LOG) · 04 빠른기록(QUICK) · 05 주간(WEEK) · 06 보드·태스크(BOARD·TASK) · 07 AI요약(AI) · 08 효율지표(EFF) · 09 설정(SET) · 10 메일(MAIL) · 11 공통(CMN) · 12 팀·권한(TEAM) · 13 알림(NTF) |
 | 기능 접두사 | 15종 — AUTH · ONB · DASH · LOG · QUICK · WEEK · BOARD · TASK · AI · EFF · SET · MAIL · CMN · TEAM · NTF. 화면 코드 전용 접두사로 ADMIN을 추가로 쓴다(기능 접두사가 아니다) |
-| 기능 | 152개 — AUTH 10 · ONB 5 · DASH 5 · LOG 19 · QUICK 7 · WEEK 7 · BOARD 20 · TASK 9 · AI 9 · EFF 9 · SET 8 · MAIL 6 · CMN 9 · TEAM 18 · NTF 11 / P0 92 · P1 57 · P2 3 (정본 [../02_features/README.md](../02_features/README.md)) |
-| 화면 | 20본 — 라우트 17 + 비라우트 3(QUICK-MODAL · TASK-DETAIL · TEAM-MEMBER). 메일 리포트는 SET-MAIN 내 섹션(화면 코드 없음) |
-| 테이블 | 22개 + Supabase 관리 auth.users |
-| enum | 10종 · 라벨 38 |
-| Storage 버킷 | 정본 2종 — avatars(공개 · 5MB) · task-files(비공개 · 10MB · 60초 서명 URL) |
+| 기능 | **161개** — AUTH 10 · ONB 5 · DASH 5 · LOG 19 · QUICK 7 · WEEK 7 · BOARD 28 · TASK 10 · AI 9 · EFF 8 · SET 8 · MAIL 6 · CMN 9 · TEAM 18 · NTF 12 (정본 [../02_features/README.md](../02_features/README.md) · 우선순위 분포는 [05_priorities_roadmap.md](./05_priorities_roadmap.md)) |
+| 화면 | **20본** — 라우트 17 + 비라우트 3(QUICK-MODAL · TASK-DETAIL · TEAM-MEMBER). 메일 리포트는 SET-MAIN 내 섹션(화면 코드 없음) |
+| 화면 내 요소 | **24종** (정본 [../07_screen/README.md](../07_screen/README.md)) |
+| 테이블 | **23개** + Supabase 관리 auth.users · 컬럼 **178** (정본 [../05_database/README.md](../05_database/README.md)) |
+| enum | **11종 · 라벨 42** |
+| RLS 정책 | **public 66 + storage.objects 3** |
+| DB 함수 | **49종** · security definer **29** · 트리거 **39** |
+| 마이그레이션 | **파일 51 · 적용 58버전** |
+| 앱 호출 RPC | **19종** · Route Handler **15본** (정본 [../06_api/README.md](../06_api/README.md)) |
+| 효율 지표 | **v6 3축** — 납기 준수율 45 · 기록 충실도 30 · 이행 난이도 비중 25 = 100 · 등급 A~D |
+| Storage 버킷 | 정본 **1종** — task-files(비공개 · 10MB · mime 15종 · 60초 서명 URL) |
+| realtime 등재 | **3종** — 태스크 · 알림 · 선후행 의존 |
 | 알림 | kind 17종(그룹 4) · 발화 트리거 11 · 스누즈 가능 4종 |
-| 에러 코드 | 51종 · 12네임스페이스 (정본 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md)) |
+| 에러 코드 | **56종 · 12네임스페이스** (정본 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md)) |
 | 역할 | 3단계 — 관리자(ADMIN) ⊃ 팀장(LEADER) ⊃ 팀원(MEMBER) |
 | 우선순위 | P0(핵심 경로) · P1(실사용 보완) · P2(선택·후속) |
 
 ## 관련 문서
 
 - [../README.md](../README.md) — 문서 지도·읽는 순서·전역 불변식
-- [../02_features/README.md](../02_features/README.md) — 152개 기능 채번 정본
+- [../02_features/README.md](../02_features/README.md) — 161개 기능 채번 정본
 - [../08_tech_stack/README.md](../08_tech_stack/README.md) — 기술 스택
 - [../09_glossary/README.md](../09_glossary/README.md) — 용어·에러코드·enum·ID 규약 사전

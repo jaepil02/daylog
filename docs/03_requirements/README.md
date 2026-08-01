@@ -2,15 +2,16 @@
 
 > **대상**: DayLog(데이로그) — 30분 단위 업무 기록·AI 요약·효율 지표에 팀 협업(하이브리드 RBAC·업무 할당·계획 뷰)과 인앱 알림을 더한 사내 업무관리 웹 서비스
 > **작성일**: 2026-07-29
-> **원천**: daylog/src(앱 구현 전수) · db_migration/(스키마 정본) · 라이브 Supabase 실측(2026-07-28) · [../02_features/README.md](../02_features/README.md)(기능 152 채번 정본) · [../README.md](../README.md)(고정 기준·전역 불변식)
+> **개정일**: 2026-08-01 — 효율 v6 3축·시간 축 2종 전환과 task_links 신설을 반영하고 고정 기준 수치를 라이브 실측으로 갱신. 기능 총수는 재채번 중이라 정본 문서를 가리키는 서술로 바꿈
+> **원천**: daylog/src(앱 구현 전수) · db_migration/(스키마 정본) · 라이브 Supabase 실측(2026-08-01) · [../02_features/README.md](../02_features/README.md)(기능 채번 정본) · [../README.md](../README.md)(고정 기준·전역 불변식)
 
-본 폴더는 DayLog 13개 도메인의 기능·비기능·기술 운영 요구사항 정본(REQ-*)을 담는다. [../02_features](../02_features/README.md)가 "무엇을 제공하는가(기능)"라면 본 문서군은 **"그 기능이 성립하려면 시스템이 무엇을 검증·저장·차단·자동 처리하는가(요구사항)"** 를 기술한다. 각 요구사항은 **실브라우저 조작 또는 DB 행 대조로 참·거짓을 가릴 수 있는 단위**로 쓰며 구현된 것만 담는다. DayLog는 소유자 본인 접근이 기본이고 팀 범위 예외는 명시 정책으로만 열리며, 격리는 RLS 62정책 + private security definer 헬퍼 5종 + BEFORE 트리거 가드 8종에서 강제한다.
+본 폴더는 DayLog 13개 도메인의 기능·비기능·기술 운영 요구사항 정본(REQ-*)을 담는다. [../02_features](../02_features/README.md)가 "무엇을 제공하는가(기능)"라면 본 문서군은 **"그 기능이 성립하려면 시스템이 무엇을 검증·저장·차단·자동 처리하는가(요구사항)"** 를 기술한다. 각 요구사항은 **실브라우저 조작 또는 DB 행 대조로 참·거짓을 가릴 수 있는 단위**로 쓰며 구현된 것만 담는다. DayLog는 소유자 본인 접근이 기본이고 팀 범위 예외는 명시 정책으로만 열리며, 격리는 RLS 66정책(+ storage.objects 3) + private security definer 헬퍼 5종 + BEFORE 트리거 가드 9종에서 강제한다.
 
 ## 파일 목차
 
 | 파일 | 내용 | REQ 영역 |
 |------|------|----------|
-| [01_global_rules.md](./01_global_rules.md) | 전역 규칙 — enum·RLS 소유 격리·원장 봉인·시간 3축·슬롯 규약·팀 열람 경계·효율 정의처·LLM·집계·알림 기록 경로·에러 규약 | REQ-GLB |
+| [01_global_rules.md](./01_global_rules.md) | 전역 규칙 — enum·RLS 소유 격리·원장 봉인·시간 2축·슬롯 규약·팀 열람 경계·효율 정의처·LLM·집계·알림 기록 경로·에러 규약 | REQ-GLB |
 | [02_auth_onboarding.md](./02_auth_onboarding.md) | 로그인·세션·보호 라우트·비밀번호 재설정·초대 수락·최초 확인·열람 고지 | REQ-AUTH · REQ-ONB |
 | [03_dashboard.md](./03_dashboard.md) | 당일 기록률·카테고리 분포·미기록 시간대·진행 중 태스크·무스크롤 배치 | REQ-DASH |
 | [04_worklog.md](./04_worklog.md) | 30분 타임테이블·슬롯 다중 기록·범위 입력·건너뜀·휴가·자율출근 근무시간·저장 계약 | REQ-LOG |
@@ -18,8 +19,8 @@
 | [06_weekly.md](./06_weekly.md) | 히트맵 뷰 전환·주간 기록률·인사이트·카테고리 필터·제자리 편집 | REQ-WEEK |
 | [07_board_tasks.md](./07_board_tasks.md) | 업무 허브 3탭·칸반·간트·WBS·태스크 상세·이슈·댓글·첨부 | REQ-BOARD · REQ-TASK |
 | [08_ai_summary.md](./08_ai_summary.md) | 기간별 요약·구조화 출력·캐시·1일 상한·수정본·인젝션 방어 | REQ-AI |
-| [09_efficiency.md](./09_efficiency.md) | v5 6축 산식·표본 게이트·재정규화·추이·공수 드릴다운·팀 개요·감사 | REQ-EFF |
-| [10_settings.md](./10_settings.md) | 프로필·알림·전사 공용 카테고리·생산성 가중치·열람 고지·회사 근무 정책 | REQ-SET |
+| [09_efficiency.md](./09_efficiency.md) | v6 3축 산식·표본 게이트·재정규화·카테고리/태스크 통계·팀 개요·감사 | REQ-EFF |
+| [10_settings.md](./10_settings.md) | 프로필·알림·전사 공용 카테고리·열람 고지·회사 근무 정책 | REQ-SET |
 | [11_mail.md](./11_mail.md) | 수신 설정·요청 발송·상한 3축·발송 이력·실패 원장·리포트 구성 | REQ-MAIL |
 | [12_common.md](./12_common.md) | 앱 셸·네비·토스트·다이얼로그·상태 3종·반응형 정본·캐시·실시간 구독 코어 | REQ-CMN |
 | [13_nonfunctional.md](./13_nonfunctional.md) | 성능·상태 3종·무스크롤·모바일·접근성·안정성 / 마이그레이션·배포·env 13종·크론 3종·시크릿·시드 | REQ-NFR · REQ-TEC |
@@ -39,10 +40,10 @@
 | 문서 도메인 | 13개 — 01 인증·계정 발급·온보딩(AUTH·ONB) · 02 대시보드(DASH) · 03 업무기록(LOG) · 04 빠른기록(QUICK) · 05 주간(WEEK) · 06 보드·태스크(BOARD·TASK) · 07 AI요약(AI) · 08 효율지표(EFF) · 09 설정(SET) · 10 메일(MAIL) · 11 공통(CMN) · 12 팀·권한(TEAM) · 13 알림(NTF) |
 | 기능 접두사 | 15종 — AUTH · ONB · DASH · LOG · QUICK · WEEK · BOARD · TASK · AI · EFF · SET · MAIL · CMN · TEAM · NTF. 화면 코드 전용 접두사 ADMIN은 기능 접두사가 아니다 |
 | 화면 | **20본** — 라우트 17 + 비라우트 3(QUICK-MODAL · TASK-DETAIL · TEAM-MEMBER). 주간 히트맵은 LOG-DAY 내 뷰, 메일 리포트는 SET-MAIN 내 섹션(화면 코드 없음) |
-| 테이블 | **22개** + Supabase 관리 auth.users (정본 [../05_database/README.md](../05_database/README.md)) |
-| 데이터 모델 | RLS 정책 public 62(+storage 7) · 트리거 38 · 함수 53 · security definer 29 · enum 10종(라벨 38) · 마이그레이션 파일 44(적용 50) |
-| 에러 코드 | **51종 · 12네임스페이스** — auth 5 · common 5 · cron 1 · team 11 · task 7 · log 8 · board 2 · mail 4 · ai 3 · settings 3 · onb 1 · efficiency 1 (전수 정본 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md)) |
-| Storage 버킷 | 정본 2종 — avatars(공개 · 5MB) · task-files(비공개 · 10MB · 60초 서명 URL) |
+| 테이블 | **23개** + Supabase 관리 auth.users (정본 [../05_database/README.md](../05_database/README.md)) |
+| 데이터 모델 | RLS 정책 public 66(+storage 3) · 트리거 39 · 함수 49 · security definer 29 · enum 11종(라벨 42) · 마이그레이션 파일 51(적용 58) · 앱 RPC 19종 · Route Handler 15본 · Realtime 3종 |
+| 에러 코드 | **56종 · 12네임스페이스** — auth 5 · common 5 · cron 1 · team 11 · task 7 · log 8 · board 7 · mail 4 · ai 3 · settings 3 · onb 1 · efficiency 1 (전수 정본 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md)) |
+| Storage 버킷 | **라이브 1종** — task-files(비공개 · 10MB · 60초 서명 URL). avatars는 db_migration/0640에서 삭제됐다 |
 | 알림 | kind **17종**(그룹 4) · 발화 트리거 11 · 스누즈 가능 4종 (정본 [../02_features/15_notifications.md](../02_features/15_notifications.md)) |
 | 역할 | 3단계 — 관리자(ADMIN, profiles.is_admin 전역) ⊃ 팀장(LEADER) ⊃ 팀원(MEMBER)(team_members.role 팀별) |
 | 우선순위 | P0(핵심 경로 — 없으면 서비스 미성립) · P1(실사용 보완) · P2(선택·후속) |
@@ -83,7 +84,7 @@
 
 | 코드 | 의미 | 범위 |
 |------|------|------|
-| P0 | 핵심 경로 — 없으면 서비스가 성립하지 않거나 매일의 주 사용 흐름이 끊긴다 | RLS 소유 격리·계정 발급 체계·30분 슬롯 기록 루프·슬롯 다중 기록·시간 3축·중복 방지·시간대 불변·업무 허브·기록-태스크 연결·AI 구조화 출력과 상한·효율 v5 6축·분모 단일 정본·팀 열람 경계·열람 감사·전사 공용 카테고리·알림 기록 경로와 배지 |
+| P0 | 핵심 경로 — 없으면 서비스가 성립하지 않거나 매일의 주 사용 흐름이 끊긴다 | RLS 소유 격리·계정 발급 체계·30분 슬롯 기록 루프·슬롯 다중 기록·시간 2축·중복 방지·시간대 불변·업무 허브·기록-태스크 연결·AI 구조화 출력과 상한·효율 v6 3축·분모 단일 정본·팀 열람 경계·열람 감사·전사 공용 카테고리·알림 기록 경로와 배지 |
 | P1 | 실사용 보완 — 제품 가치를 크게 높이지만 없어도 핵심 흐름은 돈다 | 비밀번호 재설정·초대 재발송·계정 비활성화·범위 입력·직전 기록 복사·휴가 입력·간트·WBS·이슈 보고/해결/승격·댓글·첨부·효율 추이·기초 통계·팀 지표 팝업·타임시트·메일 이력·알림 삭제 |
 | P2 | 선택·후속 — 특정 상황에서만 쓰이거나 다른 수단으로 대체 가능하다 | 간트 빈 상태 분기·WBS 롤업 요약·마크다운 복사·대시보드 무스크롤 세부 배치 |
 
@@ -101,7 +102,7 @@ REQ의 우선순위는 그 REQ가 속한 기능의 우선순위를 승계한다.
 ## 관련 문서
 
 - [../02_features/README.md](../02_features/README.md) — 기능 152 채번 정본
-- [../05_database/README.md](../05_database/README.md) — 테이블 22종·제약·RLS·함수 정본
+- [../05_database/README.md](../05_database/README.md) — 테이블 23종·제약·RLS·함수 정본
 - [../06_api/README.md](../06_api/README.md) — Route Handler 15본·RPC 18종 계약
 - [../07_screen/README.md](../07_screen/README.md) — 화면 20본 명세 정본
 - [../09_glossary/README.md](../09_glossary/README.md) — 용어·에러 코드·enum·ID 규약

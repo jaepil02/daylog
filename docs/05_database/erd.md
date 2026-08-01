@@ -1,14 +1,17 @@
 # erd — 전역 개체·관계 다이어그램
 
-> **대상**: DayLog — 전체 데이터베이스 ERD(업무 테이블 22개 + Supabase 관리 auth.users)
+> **대상**: DayLog — 전체 데이터베이스 ERD(업무 테이블 23개 + Supabase 관리 auth.users)
 > **작성일**: 2026-07-29
-> **원천**: 라이브 Supabase 실측(2026-07-29 — pg_constraint FK 36건 전수 조회) · db_migration/ 테이블 DDL · db_migration/0640_drop_unused_objects.sql · 본 폴더 도메인 명세(01~06 · 11~14)
+> **개정일**: 2026-08-01 — task_links 신설(0680) 등재 · FK 36 → 39(CASCADE 25 · SET NULL 12) · tasks의 due_date → due_at·estimated_minutes 삭제 · categories.productivity_weight 삭제 반영
+> **원천**: 라이브 Supabase 실측(2026-08-01 — pg_constraint FK 39건 전수 조회 · confdeltype 집계) · db_migration/ 테이블 DDL · db_migration/0630_efficiency_v6_three_axes.sql · db_migration/0640_drop_unused_objects.sql · db_migration/0680_task_links.sql · 본 폴더 도메인 명세(01~06 · 11~14)
 
 전체 스키마의 개체·관계를 한 장으로 담은 조감도다. 개별 테이블의 컬럼 전체 명세는 도메인 파일에 있고, 본 문서는 **관계와 핵심 컬럼만** 싣는다.
 
 소유권 척추는 **auth.users**다. 그 아래에 프로필·설정·업무 기록·태스크·AI·메일·휴가·일별 근무시간·알림이 1:1 또는 1:N으로 매달리고, 그 위에 **팀 축(teams · team_members)** 이 얹힌다. 팀 축은 자원의 소유권을 바꾸지 않고 읽기 확장의 근거만 제공한다.
 
 소유자 FK 없이 독립하는 테이블은 셋이다 — 전사 공용 분류 **categories**, 전역 달력 **holidays**, 단일 행 정책 **app_settings**. **참조이면서 FK가 없는 컬럼은 하나도 없다.**
+
+**task_links만 소유자 축 없이 tasks를 두 번 참조한다.** 선행·후행이라는 방향만 갖는 관계 테이블이라 소유자가 아니라 **양쪽 태스크의 팀**이 권한 축이 된다.
 
 ---
 
@@ -32,13 +35,13 @@ erDiagram
 - **실선** = 일반 FK(CASCADE · RESTRICT · NO ACTION) / **점선** = ON DELETE SET NULL(약한 참조·감사 귀속).
 - 한 쌍 사이에 선이 둘 이상이면 참조 컬럼이 둘 이상이라는 뜻이다(예: auth.users → tasks는 담당자 user_id와 생성자 created_by 2선).
 - **복합 PK 테이블은 둘**이다 — team_members(team_id, user_id) · daily_work_schedules(user_id, work_date). 두 컬럼 모두 PK로 표기하며, daily_work_schedules의 work_date만 FK가 아니다.
-- 테이블이 22개라 한 블록에 담으면 읽히지 않으므로 **두 블록으로 나눈다** — ① 개인 업무 축 14테이블, ② 조직·달력·정책·알림 축 8테이블. 블록을 잇는 관계는 상대 테이블을 축약 엔티티로 표기한다.
+- 테이블이 23개라 한 블록에 담으면 읽히지 않으므로 **두 블록으로 나눈다** — ① 개인 업무 축 15테이블, ② 조직·달력·정책·알림 축 8테이블. 블록을 잇는 관계는 상대 테이블을 축약 엔티티로 표기한다.
 
 ---
 
-## 전역 ERD ① — 개인 업무 축 (14테이블 + auth.users)
+## 전역 ERD ① — 개인 업무 축 (15테이블 + auth.users)
 
-profiles · notification_settings · mail_settings · categories · work_logs · work_log_entries · tasks · task_issues · task_activities · task_comments · task_attachments · ai_summaries · ai_usage_logs · mail_logs.
+profiles · notification_settings · mail_settings · categories · work_logs · work_log_entries · tasks · task_issues · task_activities · task_comments · task_attachments · **task_links** · ai_summaries · ai_usage_logs · mail_logs.
 
 ```mermaid
 erDiagram
@@ -64,6 +67,9 @@ erDiagram
     tasks ||--o{ task_activities : logs
     tasks ||--o{ task_comments : discusses
     tasks ||--o{ task_attachments : attaches
+    tasks ||--o{ task_links : "precedes (source_id, CASCADE)"
+    tasks ||--o{ task_links : "follows (target_id, CASCADE)"
+    auth_users |o..o{ task_links : "created (created_by, SET NULL)"
     task_issues ||--o{ task_comments : "thread (복합 FK)"
     tasks |o..o{ task_issues : "promoted (promoted_task_id, SET NULL)"
     tasks |o..o{ tasks : "parent (parent_id, SET NULL)"
@@ -92,7 +98,8 @@ erDiagram
     categories {
         uuid id PK
         text name "부분 UQ WHERE archived_at IS NULL"
-        numeric productivity_weight "0-1, v5 배분 계수"
+        text color "hex RRGGBB"
+        integer sort_order "정수 재배열"
         timestamptz archived_at "soft delete"
         uuid created_by FK "SET NULL"
     }
@@ -115,14 +122,21 @@ erDiagram
         uuid user_id FK "담당자, UQ(user_id,id)"
         uuid team_id FK "NOT NULL, RESTRICT"
         uuid created_by FK "SET NULL"
-        task_status status
+        task_status status "담당자 편집 가능"
+        task_priority priority "가드 잠금"
         smallint difficulty "가드 잠금"
-        integer estimated_minutes "가드 잠금"
         date start_date "가드 잠금"
-        date due_date "가드 잠금"
-        uuid parent_id FK "WBS 3단계"
-        numeric sort_key "DEFAULT 없음"
+        timestamptz due_at "마감 시각, 가드 잠금"
+        uuid parent_id FK "WBS 3단계, 가드 잠금"
+        numeric sort_key "DEFAULT 없음, 잠그지 않음"
         timestamptz completed_at
+    }
+    task_links {
+        uuid id PK
+        uuid source_id FK "선행, CASCADE"
+        uuid target_id FK "후행, CASCADE"
+        task_link_type link_type "FS SS FF SF"
+        uuid created_by FK "SET NULL"
     }
     task_issues {
         uuid id PK
@@ -221,7 +235,7 @@ erDiagram
     notifications {
         uuid id PK
         uuid user_id FK "수신자"
-        text kind "17종, CHECK upper(kind)"
+        text kind "17종(16종은 push_notification 경유), CHECK upper(kind)"
         uuid actor_id FK "SET NULL"
         uuid task_id FK "CASCADE"
         text link_path "딥링크"
@@ -277,9 +291,9 @@ holidays와 app_settings는 관계선이 없는 독립 엔티티다.
 | tasks(user_id 담당자) · task_issues(reporter_id) | 1 : N | CASCADE |
 | team_members · team_access_logs(viewer_id · target_user_id) | 1 : N | CASCADE |
 
-**CASCADE 23건**이 여기 대부분 모인다. 계정과 생명주기를 같이하는 참조라는 뜻이다.
+**CASCADE 25건**이 여기 대부분 모인다. 계정과 생명주기를 같이하는 참조라는 뜻이다. 계정 축이 아닌 CASCADE는 태스크 부속 6종(task_activities · task_attachments · task_comments · task_issues · task_links의 source·target)과 notifications.task_id · work_log_entries의 슬롯 복합 FK · team_members.team_id다.
 
-### 존속 분리 참조 (SET NULL 11건)
+### 존속 분리 참조 (SET NULL 12건)
 
 | 컬럼 | 존속시키는 것 |
 |------|--------------|
@@ -290,9 +304,12 @@ holidays와 app_settings는 관계선이 없는 독립 엔티티다.
 | task_activities.actor_id | 변경 이력 |
 | task_comments.author_id | 댓글 |
 | task_attachments.uploader_id | 첨부 메타 |
+| task_links.created_by | 선후행 링크(일정 제약) |
 | team_access_logs.team_id | **감사 사실**(팀 삭제로 은폐 불가) |
 | notifications.actor_id | 알림 문면(스냅샷) |
 | work_log_entries.task_id | **업무 기록**(연결만 끊긴다 · 컬럼 지정 SET NULL) |
+
+task_issues가 두 컬럼(resolved_by · promoted_task_id)을 갖고 나머지가 한 컬럼씩이라 행 11개 · 컬럼 **12개**다.
 
 ### 특수 정책 2건
 
@@ -306,9 +323,10 @@ holidays와 app_settings는 관계선이 없는 독립 엔티티다.
 | 관계 | 의미 |
 |------|------|
 | work_logs → work_log_entries | 슬롯 1 : N 항목. 복합 FK로 소유자 축을 함께 검사한다 |
-| tasks → task_issues · task_activities · task_comments · task_attachments | 태스크 부속 4종. 셋은 가시성을 상속하고 task_issues만 자기 축을 갖는다 |
+| tasks → task_issues · task_activities · task_comments · task_attachments · task_links | 태스크 부속 5종. 넷은 가시성을 상속하고 task_issues만 자기 축을 갖는다 |
 | task_issues → task_comments | 이슈 스레드. 복합 FK (task_id, issue_id)로 교차 태스크를 막는다 |
-| tasks → tasks (parent_id) | WBS 3단계. 상한·순환 판정은 definer 트리거가 한다 |
+| tasks → tasks (parent_id) | WBS 3단계 **포함 관계**. 상한·순환 판정은 definer 트리거가 한다 |
+| tasks → task_links (source_id · target_id) | 간트 **선후행 관계**. 포함 관계와 축이 다르며 교차 팀·순환 판정은 definer 트리거가 한다 |
 | teams → team_members | 팀 소속. 역할은 여기 있고 teams에는 없다 |
 | tasks → notifications | 태스크 축 알림. 태스크를 지우면 알림도 사라진다 |
 
@@ -323,7 +341,7 @@ holidays와 app_settings는 관계선이 없는 독립 엔티티다.
 | 프로필·설정 | [01_profiles_settings.md](./01_profiles_settings.md) | profiles · notification_settings · mail_settings |
 | 카테고리 | [02_categories.md](./02_categories.md) | categories |
 | 업무 기록 | [03_work_logs.md](./03_work_logs.md) | work_logs · work_log_entries |
-| 태스크·협업 | [04_tasks.md](./04_tasks.md) | tasks · task_issues · task_activities · task_comments · task_attachments |
+| 태스크·협업 | [04_tasks.md](./04_tasks.md) | tasks · task_issues · task_activities · task_comments · task_attachments · task_links |
 | AI | [05_ai.md](./05_ai.md) | ai_summaries · ai_usage_logs |
 | 메일 | [06_mail.md](./06_mail.md) | mail_logs |
 | 달력 | [11_calendar.md](./11_calendar.md) | holidays · leaves |
@@ -331,7 +349,7 @@ holidays와 app_settings는 관계선이 없는 독립 엔티티다.
 | 알림 | [13_notifications.md](./13_notifications.md) | notifications |
 | 근무 정책 | [14_work_schedules_policy.md](./14_work_schedules_policy.md) | daily_work_schedules · app_settings |
 
-3 + 1 + 2 + 5 + 2 + 1 + 2 + 3 + 1 + 2 = **22**.
+3 + 1 + 2 + 6 + 2 + 1 + 2 + 3 + 1 + 2 = **23**.
 
 ---
 

@@ -2,7 +2,8 @@
 
 > **대상**: docs/06_api 전 문서가 공유하는 규약 — 표면 3계층 · Supabase 클라이언트 3종 · 인증 · 에러 응답 규격 · toApiError 판정 순서 · refine 정제 계층 · 쿼리 키 · 캐시·낙관적 갱신 · 페이지네이션 · 시간·직렬화
 > **작성일**: 2026-07-29
-> **원천**: daylog/src/lib/supabase/client.ts · server.ts · service.ts · daylog/src/lib/data/session.ts · keys.ts · mappers.ts · daylog/src/lib/query/provider.tsx · daylog/src/lib/data/mutations/ 12파일 · daylog/src/app/api/admin/_lib/guard.ts · respond.ts · seed.ts · daylog/src/lib/cron/auth.ts · daylog/src/lib/realtime/channel.ts · daylog/src/proxy.ts
+> **개정일**: 2026-08-01 — 앱 RPC 18종 → 19종(task_promotion_chain 반영) · 폐지 함수 절 정정 · Realtime 등재 테이블 3종 · 시간 축 2종(배분 투입 분 폐지) · refine 계층 8종
+> **원천**: daylog/src/lib/supabase/client.ts · server.ts · service.ts · daylog/src/lib/data/session.ts · keys.ts · mappers.ts · daylog/src/lib/query/provider.tsx · daylog/src/lib/data/mutations/ 12파일 · daylog/src/app/api/admin/_lib/guard.ts · respond.ts · seed.ts · daylog/src/lib/cron/auth.ts · daylog/src/lib/realtime/ 5파일 · daylog/src/proxy.ts
 
 DayLog는 별도의 애플리케이션 서버를 두지 않는다. 브라우저가 Supabase에 직접 말하고 그 접근을 RLS가 강제하며, 브라우저가 해서는 안 되는 일(LLM 호출·메일 발송·관리자 계정 조작·크론)만 Next.js Route Handler로 올린다. 이 문서는 그 세 표면이 공유하는 규약을 정의한다. 각 도메인 문서는 여기를 인용하고 다시 정의하지 않는다.
 
@@ -11,7 +12,7 @@ DayLog는 별도의 애플리케이션 서버를 두지 않는다. 브라우저�
 | 계층 | 방식 | 무결성 강제 | 규모 |
 |---|---|---|---|
 | ① 직접 쿼리 | 브라우저 Supabase 클라이언트의 select · insert · update · upsert · delete. 조회는 TanStack Query 훅, 변이는 lib/data/mutations 아래의 async 함수 | RLS 62정책 + DB CHECK + BEFORE 트리거 컬럼 가드 | 조회 대부분 · 단순 변이 대부분 |
-| ② RPC | .rpc() — 단일 Postgres 함수 한 트랜잭션 | 함수 초입 검증 + RLS(invoker) 또는 함수 내부 권한 검사(definer) | **18종** |
+| ② RPC | .rpc() — 단일 Postgres 함수 한 트랜잭션 | 함수 초입 검증 + RLS(invoker) 또는 함수 내부 권한 검사(definer) | **19종** |
 | ③ Route Handler | app/api 아래 route.ts — 전부 Node.js 런타임 | 세션 검증 · 관리자 가드 · Bearer 크론 시크릿 | **15본** |
 
 **Server Actions는 쓰지 않는다.** 클라이언트 번들에 LLM API 키와 Supabase service role 키를 포함하지 않는다.
@@ -20,18 +21,20 @@ DayLog는 별도의 애플리케이션 서버를 두지 않는다. 브라우저�
 
 **팀원 기록 열람은 ①이 성립하지 않는다.** work_logs · work_log_entries에 팀 읽기 확장 정책이 없어 직접 select는 0행을 돌려준다. 여는 수단은 security definer 집계 함수 3종(team_overview · member_summary · member_task_entries)뿐이고, 셋 다 반환 타입에 memo가 없으며 호출이 곧 team_access_logs 감사 행이다.
 
-### RPC 18종 · security 구분
+### RPC 19종 · security 구분
 
 | security | 수 | 함수 |
 |---|---|---|
 | definer | **7** | calc_efficiency · team_overview · member_summary · member_task_entries · reassign_task · complete_onboarding · handover_user |
-| invoker | **11** | upsert_work_log · move_task · set_task_dates · add_subtask · promote_issue_to_task · stats_category_minutes · stats_task_minutes · set_leave · delete_leave · claim_ai_usage · claim_mail_send |
+| invoker | **12** | upsert_work_log · move_task · set_task_dates · add_subtask · promote_issue_to_task · **task_promotion_chain** · stats_category_minutes · stats_task_minutes · set_leave · delete_leave · claim_ai_usage · claim_mail_send |
 
 definer 7종은 전부 함수 본문이 스스로 권한을 판정한다 — 효율·팀 집계 4종은 본인 또는 private.is_my_member로, reassign_task와 handover_user는 리더·관리자 검증으로, complete_onboarding은 auth.uid()가 NULL이면 즉시 거부한다. **definer라서 무방비인 함수는 없다.**
 
-### DB에 있으나 앱이 호출하지 않는 함수 6종
+task_promotion_chain은 invoker라 **보이는 태스크·이슈만** 사슬에 들어온다. 권한 밖 구간은 오류가 아니라 조용히 빠지므로 화면은 "보이는 범위의 계보"를 그린다.
 
-dashboard_today · week_grid · wbs_tree · copy_previous_slot · set_daily_schedule · my_access_history — 이 여섯은 현행 API 표면이 아니다. 각 도메인 문서가 미호출 사실과 앱이 실제로 쓰는 대체 경로를 함께 적는다. 함수 자체의 정본은 [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md)다.
+### 폐지된 함수 7종
+
+copy_previous_slot · week_grid · dashboard_today · wbs_tree · my_access_history · set_daily_schedule · create_timesheet은 마이그레이션 0640이 DROP했다. **DB에도 앱 코드에도 없다.** 종전 문서가 이들을 미호출 함수로 적었으나 그것도 사실이 아니다 — 호출하지 않는 것이 아니라 존재하지 않는다. 각 도메인 문서는 대체 경로만 기술한다. 함수 실체의 정본은 [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md)다.
 
 ## Supabase 클라이언트 3종
 
@@ -92,7 +95,7 @@ Postgres·PostgREST 오류를 도메인 ApiError로 바꾸는 단일 함수다. 
 
 제약명은 supabase-js의 PostgrestError에 독립 필드가 없어 message → details 순으로 정규식 추출한다.
 
-### refine 정제 계층 7종
+### refine 정제 계층 8종
 
 ②경로가 코드를 승격할 때 **상태는 400 고정이고 message가 코드 문자열 그대로**다. 그대로 두면 토스트에 코드가 샌다. 그래서 각 도메인 모듈이 상태와 한국어 문안을 되돌린다. toApiError는 동결하고 정제를 도메인 쪽에 두는 구조다.
 
@@ -103,10 +106,11 @@ Postgres·PostgREST 오류를 도메인 ApiError로 바꾸는 단일 함수다. 
 | refineLeaveError | mutations/leaves.ts | log.leave_invalid_range · log.leave_range_too_long · auth.unauthenticated |
 | refinePlanError | mutations/plan.ts | board.invalid_hierarchy(나머지는 refineTeamError에 위임) |
 | refineCommentError | mutations/comments.ts | task.comment_forbidden · common 계열 · auth 계열 |
-| refineTaskDatesError | mutations/tasks.ts | board.invalid_date_range |
+| refineTaskDatesError | mutations/tasks.ts | board.invalid_date_range · common.not_found · auth.unauthenticated · team.field_locked |
+| refineLinkError | mutations/taskLinks.ts | board.link_cycle · board.link_cross_team · common.not_found + 42501·제약명 오버라이드 |
 | refineOnboardingError | mutations/auth.ts | onb.disclosure_required · auth.unauthenticated |
 
-정제 계층을 거치지 않는 코드는 **미정제로 노출된다** — efficiency.invalid_period가 그 예다(앱 소스에 문자열이 없어 400과 코드 문자열이 그대로 뜬다).
+정제 공통 규칙은 하나다 — **message가 code와 같을 때만 덮어쓴다.** 호출부가 이미 지정한 문안은 보존한다. Storage 오류는 SQLSTATE가 없어 toApiError의 분기에 걸리지 않으므로 별도 매퍼(toStorageApiError · mutations/attachments.ts)가 상태코드와 메시지 정규식으로 판정한다.
 
 ## 쿼리 키 체계 (qk · lib/data/keys.ts)
 
@@ -149,7 +153,9 @@ Postgres·PostgREST 오류를 도메인 ApiError로 바꾸는 단일 함수다. 
 
 ## Realtime 구독 규약
 
-채널은 2종이다 — notifications 채널(수신자별)과 team-tasks 채널(팀별). publication에 등재된 테이블도 tasks · notifications **2종**이다.
+채널은 2종이다 — notifications 채널(수신자별)과 team-tasks 채널(팀별). publication에 등재된 테이블은 tasks · notifications · task_links **3종**이다.
+
+team-tasks 채널이 두 테이블을 함께 듣는다. tasks는 team_id 등가 필터를 서버측에 걸지만 **task_links에는 필터를 걸지 않는다** — 이 테이블에는 team_id 컬럼이 없어(양 끝 태스크가 팀을 갖는다) 좁힐 축이 없기 때문이다. 결합이 무효화뿐이라 남의 팀 이벤트를 받아도 재조회가 RLS를 다시 통과하며, 새는 것은 "무언가 바뀌었다"는 사실 하나뿐이다.
 
 | 규약 | 내용 |
 |---|---|
@@ -181,7 +187,7 @@ Postgres·PostgREST 오류를 도메인 ApiError로 바꾸는 단일 함수다. 
 | 기간 조회 | 시작일 자정부터 종료일 다음 날 자정 직전까지를 사용자 시간대로 환산해 UTC 경계를 만든다 |
 | 근무 window 경계 | 종료 시각은 **미포함**이다(09:00~18:00이면 마지막 슬롯이 17:30) |
 | 기간값 | 저장값·파생값 모두 정수 분이다. numeric인 것은 비율·계수뿐이다 |
-| 시간 축 3종 | **투입 분**(항목이 놓인 슬롯당 30) · **점유 분**(기록 슬롯 수 × 30) · **배분 투입 분**(슬롯 30분을 카테고리 생산성 가중치 비례로 나눈 값, 합은 항상 30). 어느 축을 쓰는 자리인지 먼저 판별하고 서로 빌려 쓰지 않는다 |
+| 시간 축 2종 | **투입 분**(항목이 놓인 슬롯당 30 — 동시 진행이면 각 항목이 30을 온전히 받는다) · **점유 분**(기록 슬롯 수 × 30). 어느 축을 쓰는 자리인지 먼저 판별하고 서로 빌려 쓰지 않는다. **배분 투입 분은 폐지됐다** — 효율 v5의 공수 2성분 전용 축이었고 v6에서 그 성분이 사라지며 함께 없어졌다 |
 | 서버의 오늘 | 서버는 UTC로 돌아가므로 기간 프리셋을 만들 때 사용자 시간대의 오늘을 명시적으로 넘긴다 |
 
 DB 행과 도메인 타입의 변환은 lib/data/mappers.ts가 전담한다(snake_case ↔ camelCase). 화면·변이 함수는 매퍼가 돌려준 도메인 타입만 다룬다.

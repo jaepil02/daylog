@@ -1,10 +1,11 @@
 # 02 RLS 소유자 격리 (RLS Owner Isolation)
 
-> **대상**: DayLog — 22테이블 RLS 정책 62개 요약 · 업무 기록 비확장 · 쓰기 봉인 테이블 · 감사 3함수 · 교차 계정/교차 팀 차단 검증 · 알려진 한계
+> **대상**: DayLog — 23테이블 RLS 정책 66개(+storage 3) 요약 · 업무 기록 비확장 · 쓰기 봉인 테이블 · 감사 3함수 · 교차 계정/교차 팀 차단 검증 · 알려진 한계
 > **작성일**: 2026-07-29
-> **원천**: db_migration/0200_rls_helpers.sql · 0210_rls_policies.sql · 0420_team_aggregates.sql · 0600_notifications.sql · 라이브 pg_policies·pg_class.relrowsecurity 전수 실측(2026-07-28)
+> **개정일**: 2026-08-01 — 2026-08-01 라이브 실측(db_facts)으로 정책 수·task_links·팀원 상태 전용 가드 반영
+> **원천**: db_migration/0200_rls_helpers.sql · 0210_rls_policies.sql · 0420_team_aggregates.sql · 0600_notifications.sql · 0650_member_status_only_guard.sql · 0680_task_links.sql · .omc/handoffs/asbuilt/{db_facts,db_verify_20260801}.md(라이브 pg_policies·pg_class.relrowsecurity 전수 실측 2026-08-01)
 
-전 **22테이블**에 RLS가 활성돼 있고(FORCE는 0) 정책은 **62개**뿐이다 — SELECT 22 · INSERT 16 · UPDATE 15 · DELETE 9. 기본은 소유자 본인(auth.uid())이며 확장은 명시 정책으로만 연다. **정책이 없는 명령은 기본 거부**이므로 이 설계에서 "만들지 않은 정책"은 누락이 아니라 **방어의 형태**다.
+전 **23테이블**에 RLS가 활성돼 있고(FORCE는 0) 정책은 **66개**다 — SELECT 23 · INSERT 17 · UPDATE 16 · DELETE 10(+storage.objects **3**정책, 전부 task-files). 기본은 소유자 본인(auth.uid())이며 확장은 명시 정책으로만 연다. **정책이 없는 명령은 기본 거부**이므로 이 설계에서 "만들지 않은 정책"은 누락이 아니라 **방어의 형태**다.
 
 본 문서는 보안 관점의 요약과 검증 절차다 — 정책 표현식의 전수 정본은 [../05_database/08_rls_policies.md](../05_database/08_rls_policies.md)이며 둘이 어긋나면 그쪽이 우선한다.
 
@@ -18,7 +19,7 @@
 
 **3. 원장은 세션이 쓰지 못한다.** 감사·이력·상한 원장은 SELECT만 두고 쓰기 정책을 만들지 않는다. 세션이 쓸 수 있으면 원장을 부풀리거나 지워 통제 자체가 무의미해진다.
 
-**4. 정책이 표현하지 못하는 것은 트리거가 강제한다.** 컬럼 권한·상태 전이·계층 상한은 BEFORE 트리거 가드 8종이 진다.
+**4. 정책이 표현하지 못하는 것은 트리거가 강제한다.** 컬럼 권한·상태 전이·계층 상한은 BEFORE 트리거 가드 9종이 진다.
 
 ---
 
@@ -27,8 +28,9 @@
 | 부류 | 테이블 | 규칙 |
 |------|--------|------|
 | 소유자 전용 | work_logs · work_log_entries · ai_summaries · ai_usage_logs · mail_settings · notifications | 본인 행만. 확장 없음 |
-| 소유자 + 읽기 확장 | tasks · leaves · notification_settings · daily_work_schedules | user_id = uid OR is_my_member(user_id) |
+| 소유자 + 읽기 확장 | tasks · leaves · notification_settings · daily_work_schedules | user_id = uid OR is_my_member(user_id). tasks 쓰기(UPDATE)는 소유자·관할 팀원 전원이 가능하나 **9컬럼**(difficulty·user_id·team_id·start_date·due_at·priority·title·description·parent_id)은 BEFORE 트리거(tasks_column_guard, 0650)가 관할 리더·admin으로 추가로 좁힌다 — **MEMBER에게 남는 실질 편집은 status(+sort_key) 하나뿐**이다 |
 | 태스크 상속 | task_activities · task_attachments · task_comments · task_issues | 상위 tasks의 가시성을 상속하고 쓰기 주체를 각자 좁힌다 |
+| **선후행 링크**(신설, 0680) | **task_links** — 정책 4개(S·I·U·D) | SELECT는 양쪽 태스크가 모두 보일 때만. 쓰기는 양쪽 태스크의 관할 **리더·admin만**(tasks의 기간 컬럼과 같은 축). 팀 경계 이탈·순환은 RLS가 아니라 트리거 task_links_guard(definer)가 막는다 |
 | 전역 자원 | categories · holidays · app_settings | 읽기 전원 · 쓰기 admin(holidays는 쓰기 정책 없음) |
 | 조직 | teams · team_members | 읽기는 내 팀 또는 admin · 쓰기는 전부 admin |
 | 프로필 | profiles | 읽기는 본인·같은 팀·admin · 쓰기는 본인 또는 admin(컬럼 가드 별도) |
@@ -115,8 +117,8 @@ work_logs · work_log_entries는 각각 소유자 4정책(S·I·U·D)만 갖는�
 | 4 | L 세션으로 M의 leaves·daily_work_schedules SELECT | 0행 |
 | 5 | 팀 X 리더가 팀 X 팀원의 work_logs SELECT | **0행** — 관할이어도 기록은 열리지 않는다 |
 | 6 | 팀 X 리더가 팀 X 팀원 집계를 definer 함수로 조회 | 성공 + **감사 행 생성 확인** |
-| 7 | 리더가 팀원 태스크의 잠긴 6컬럼 중 하나를 자기 팀 밖 태스크에 UPDATE | team.field_locked |
-| 8 | 담당자가 자기 태스크의 마감일·예상 소요 UPDATE | team.field_locked |
+| 7 | 리더가 팀원 태스크의 잠긴 9컬럼 중 하나를 자기 팀 밖 태스크에 UPDATE | team.field_locked |
+| 8 | 담당자(MEMBER)가 자기 태스크의 마감일·난이도 UPDATE(status 외) | team.field_locked |
 | 9 | 리더가 team_id를 다른 팀으로 UPDATE | team.field_locked(admin 전용) |
 | 10 | 미완료 태스크를 담당 중인 팀원을 제명 | team.member_has_tasks |
 
@@ -129,8 +131,9 @@ work_logs · work_log_entries는 각각 소유자 4정책(S·I·U·D)만 갖는�
 | 항목 | 내용 | 상태 |
 |------|------|------|
 | 읽기 확장 4종은 감사에 잡히지 않는다 | 원시 SELECT는 함수 호출이 없어 DB가 가로챌 수 없다 | **구조적 한계** — 팀원 데이터를 보는 화면은 집계 함수를 경유하도록 설계한다 |
-| 팀 개요 함수의 실행 권한 회귀 | 기간 인자를 추가하며 함수를 재생성할 때 권한 회수·부여를 다시 걸지 않아 **anon에 EXECUTE가 남아 있다** | **잔여 위험(미결)** — 함수 첫 판정이 세션 없음을 즉시 거부(fail-closed)해 실질 피해는 없다. 같은 문제를 온보딩 RPC에서 보정한 선례가 있으므로 동일 처리가 필요하다 |
-| 0300계 트리거 함수의 PUBLIC grant | 프로필 가드 2종·이력 기록·계층 가드·제명 가드에 기본 grant가 남아 있다 | **잔여 위험** — 반환형이 trigger라 호출은 실패하지만 노출 표면이다 |
+| ~~팀 개요 함수의 실행 권한 회귀~~ | **해소됨(2026-08-01 재확인)** — 0601·0602 grant hardening으로 호출형 definer 7종(calc_efficiency·complete_onboarding·handover_user·member_summary·member_task_entries·reassign_task·**team_overview**)이 전부 anon에서 REVOKE됐다. 라이브 실측(has_function_privilege)으로 team_overview의 anon EXECUTE 부재를 직접 확인했다 | **해소** |
+| **트리거 전용 definer 함수 5종에 PUBLIC EXECUTE 잔존**(0300·0310 시대) | profiles_admin_guard · profiles_last_admin_guard · task_activity_log · tasks_hierarchy_guard · team_members_delete_guard 5종에 기본 grant가 남아 있다. 최신 마이그레이션(0601·0680)의 관행은 REVOKE ALL … FROM public, anon, authenticated인데 초기 생성분에는 적용되지 않았다(get_advisors security 17건 중 이 5종이 anon_security_definer_function_executable로 지적됨) | **잔여 위험** — 반환형이 trigger라 직접 호출은 0A000으로 실패하지만 노출 표면으로 남아 있다. 후속 회수 대상 |
+| **task_links_guard의 search_path가 다르다** | 49개 함수 중 48개가 search_path=""인데 public.task_links_guard()만 search_path = public, pg_temp다. 본문이 public. 스키마 한정을 쓰고 있어 실질 위험은 낮다 | **관행 이탈** — 라이브가 0680 원문과 일치하므로 드리프트는 아니나 프로젝트 관행에서 벗어난 유일한 함수다 |
 | 잔재 Storage 버킷 | 정책 0개 상태의 버킷 하나에 객체 2건이 남아 있다 | **등재** — 정책이 없어 세션 접근 경로가 없다 |
 | service role 경로 | RLS 밖이다 | **설계** — 진입 가드가 마지막 계층이며 사용 지점을 최소화한다 |
 

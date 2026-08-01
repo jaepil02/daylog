@@ -2,6 +2,7 @@
 
 > **대상**: QUICK-MODAL
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-01 — 존재하지 않는 skip_work_log RPC 인용을 upsert_work_log 단일 경로로 정정
 > **원천**: daylog/src/components/quick/{QuickRecordHost,QuickRecordModal}.tsx · app/(app)/layout.tsx (.omc/handoffs/asbuilt/app_facts.md §1.4 · screen_facts.md §2.19 · notifications_facts.md §3.1)
 
 ---
@@ -51,7 +52,7 @@
 
 **데이터 연동**
 
-- useCategories/useDayLogs/useProfile/useRecentMemos → **upsert_work_log**/**skip_work_log**(RPC) → **work_logs**·**work_log_entries**. 낙관적 갱신은 LOG-DAY와 동일한 worklog.ts 경로를 공유한다.
+- useCategories/useDayLogs/useProfile/useRecentMemos → RPC **upsert_work_log** → **work_logs**·**work_log_entries**. 낙관적 갱신은 LOG-DAY와 동일한 worklog.ts 경로를 공유한다. **건너뛰기 전용 RPC는 없다** — skipSlot도 같은 upsert_work_log를 p_skipped=true·p_entries=[]로 부른다(mutations/worklog.ts의 rpc 호출은 이 하나뿐이며 skip_work_log는 앱 코드에 존재하지 않는다). 건너뜀은 별도 플래그 테이블이 아니라 **항목 0행 + skipped=true**로 표현되고, 기존 항목이 있던 슬롯이면 전량 교체가 그것을 함께 비운다.
 
 **담은 기능ID**: F-QUICK-01 · F-QUICK-02 · F-QUICK-03 · F-QUICK-04 · F-QUICK-05 · F-QUICK-06 · F-QUICK-07
 

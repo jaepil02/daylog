@@ -2,9 +2,12 @@
 
 > **대상**: AUTH-LOGIN · AUTH-INVITE · AUTH-FORGOT · AUTH-RESET · ONB-SETUP
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-01 — 근무시간 입력이 10분 단위 공용 컴포넌트임을 명시 · AUTH-LOGIN을 제외한 4화면이 **로컬 미검증**임을 명시
 > **원천**: daylog/src/app/{login,invite,forgot-password,reset-password,onboarding} · components/auth/* · proxy.ts · lib/data/mutations/auth.ts (.omc/handoffs/asbuilt/app_facts.md §1.1 · screen_facts.md §2.1~2.5)
 
 자기 회원가입 경로는 없다 — 계정은 관리자(ADMIN-USERS)가 초대로만 발급하고, 이 5화면은 발급 이후의 인증·복구·최초 확인 플로우를 담는다. 인증 4화면(AUTH-*)은 [01_standards.md](./01_standards.md) §5-5의 예외로 단일 폼 카드 가운데 정렬을 유지하는 유일한 그룹이며, 공용 스타일시트(AuthForm.css)를 공유한다.
+
+**⚠ 5화면 중 AUTH-LOGIN만 2026-08-01 실브라우저 검증을 마쳤다.** AUTH-INVITE · AUTH-FORGOT · AUTH-RESET · ONB-SETUP은 메일 링크와 Redirect URL 설정이 필요해 로컬에서 실행하지 못했다 — 아래 서술은 **코드 정독 기준**이며 실동작으로 단정하지 않는다. 로그인 실패 문구는 실측으로 확정됐다: 미존재·오답·비활성 계정을 구분하지 않는 단일 문구 "이메일 또는 비밀번호가 올바르지 않습니다."이며, **클라이언트 상수**라 서버 응답 바디를 신뢰하지 않는다(서버도 실패를 401 단일 응답으로 수렴시켜 이메일 열거 방지가 양쪽에 이중으로 걸린다).
 
 ---
 
@@ -210,7 +213,7 @@
 |------|---------|--------|
 | 온보딩 3단계 마법사 | "계정 확인 → 근무 시간 → 열람 범위" 순서, 단계별 검증 통과 시에만 진행, 스테퍼가 완료/현재 표시 | F-ONB-01 |
 | 계정 확인 — 표시명 수정·팀/역할 읽기 전용 | 시드된 표시명 1회 프리필 후 조정(1~30자). 팀·역할은 변경 수단 없음(관리자 요청 안내), 팀 없으면 "미배정" | F-ONB-02 |
-| 근무 시간·시간대 설정 | 시간대 15종 고정 목록(Asia/Seoul 기본) + 근무 시작·종료(종료>시작 검증) + 기본 카테고리 미리보기(전역 시드 4종, 선택 단계 없음) | F-ONB-03 |
+| 근무 시간·시간대 설정 | 시간대 15종 고정 목록(Asia/Seoul 기본) + 근무 시작·종료 + 기본 카테고리 미리보기(전역 시드 4종, 선택 단계 없음). 시각 입력은 SET-MAIN·팀원 프로필 수정과 **같은 컴포넌트·같은 검증 함수**를 쓴다 — 시 셀렉트와 10분 단위 분 셀렉트 조합이며, 빈값→10분 단위 이탈→종료≤시작 순서로 차단한다 | F-ONB-03 |
 | 열람 범위 고지 열람·수락 게이트 | DisclosureContent 공용 모듈이 리더·admin이 볼 수 있는 6종과 열람 불가 3종을 렌더(접기·닫기 없음). 미체크면 완료 버튼 disabled + RPC가 onb.disclosure_required(403)로 최종 거부 | F-ONB-04 |
 | 온보딩 완료 원자 반영 | 표시명·시간대·근무시간·고지 수락을 complete_onboarding RPC로 원자 처리 후 /dashboard. 부수효과: 관할 리더 전원 + admin 전원에게 MEMBER_ONBOARDED 알림(양축 딥링크 /team?member={uid}) | F-ONB-05 |
 | 다른 계정으로 로그인 | 하단 링크로 signOut 후 /login. 제출 중 비활성 | F-AUTH-10(전역, 소비) |

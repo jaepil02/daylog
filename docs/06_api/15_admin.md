@@ -2,7 +2,9 @@
 
 > **대상**: 관리자 Route Handler 9본 — 계정 발급·초대 재발송·초대 취소·비활성화·재활성화·인수인계·인수인계 미리보기·전체 팀 목록·직원 목록. requireAdmin() 가드, seedInvitedAccount 원자 시드, handover_user RPC 세션 호출 계약
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-01 — service role을 쓰지 않는 라우트 2본을 명시하고 근거 범위(코드 정독 · 실동작 미검증)를 밝힌다
 > **원천**: daylog/src/app/api/admin/invite/route.ts · invite/resend/route.ts · invite/cancel/route.ts · deactivate/route.ts · reactivate/route.ts · handover/route.ts · handover/preview/route.ts · teams/route.ts · users/route.ts · daylog/src/app/api/admin/_lib/guard.ts · respond.ts · seed.ts · daylog/src/lib/data/admin.ts
+> **근거 범위**: 본 문서의 서술은 **코드 정독 결과**다. 로컬 개발 환경의 .env.local에 SUPABASE_SERVICE_ROLE_KEY가 없어 **관리자 경로의 실동작은 검증하지 못했다** — service role 클라이언트 생성 함수가 키 부재 시 예외를 던지므로 해당 라우트가 정규화된 { code, message }가 아니라 500으로 끝난다. 이는 **환경 제약이며 코드 결함이 아니다.** 아래 성공 응답·부수효과 서술은 실행 확인이 아니라 코드 근거임을 전제로 읽는다
 
 계정 발급·비활성화·인수인계는 **어떤 사용자 세션 권한으로도 표현할 수 없다** — 인증 사용자 생성·차단은 Supabase Auth 관리 API 호출이고, 인수인계는 타인 소유 자원의 소유자를 바꾸는 일이다. 그래서 이 행위군만 **service role Route Handler**로 둔다. **행위마다 라우트를 가른다** — 되돌릴 수 없는 초대 취소(삭제)와 되돌릴 수 있는 초대 재발송이 같은 경로를 쓰면 오타 하나가 계정을 지운다. 비활성화·재활성화도 같은 이유로 분리한다.
 
@@ -14,6 +16,7 @@
 |------|------|
 | 판정 축 | **profiles.is_admin**(전역)이다. team_members.role이 아니다 — 하이브리드 RBAC에서 관리자는 팀 소속 의무가 없어 팀 없는 admin도 이 가드를 통과해야 한다 |
 | service role 생성 시점 | requireAdmin()을 **통과한 뒤에만** 각 라우트가 직접 만든다. 가드 모듈 자체는 service role을 만들지 않는다 — 실패 경로에서 인스턴스가 생기지 않게 하기 위함이다 |
+| service role 사용 범위 | **9본 중 7본만 쓴다.** #8 전체 팀 목록과 #6 인수인계는 세션 클라이언트로 끝낸다 — 전자는 teams 조회 정책이 이미 관리자에게 전체를 열어 주고, 후자는 RPC가 auth.uid()로 관리자를 재확인하므로 service role로 부르면 오히려 거부된다. **필요하지 않은 자리에 RLS 우회면을 넓히지 않는다** |
 | 시크릿 취급 | service role 키는 서버 환경변수 전용이며 클라이언트 번들에 포함하지 않는다. 응답 본문에 인증 토큰·초대 링크 원문을 담지 않는다 — 초대 링크는 메일로만 전달한다 |
 | 런타임 | 9본 전부 export const runtime = "nodejs" |
 | 응답 포맷 | errorResponse(code, status, message) → { code, message } · okResponse(data, status) → data 그대로. Supabase 원문 오류·키·내부 식별자를 응답에 싣지 않는다 |
@@ -51,7 +54,9 @@
 | 8 | **Route Handler** | **GET /api/admin/teams** | 세션 + admin 가드 | — | F-TEAM-01·11·15(교차 공급) |
 | 9 | **Route Handler** | **GET /api/admin/users** | 세션 + admin 가드 | — | F-TEAM-10 |
 
-- 표면 9개 전부 Route Handler다. 직접 쿼리·RPC 표면은 없다 — 관리자 전용 조회·변이는 전부 이 계층이 맡는다.
+- 표면 9개 전부 Route Handler다. 직접 쿼리 표면은 없다 — 관리자 전용 조회·변이는 전부 이 계층이 맡는다. **#6이 세션 클라이언트로 부르는 handover_user는 앱 RPC 19종 중 하나**이며 그 소유 문서가 여기다.
+- **service role을 만드는 것은 7본이다**(#1·#2·#3·#4·#5·#7·#9). #6·#8은 세션 클라이언트로 끝낸다.
+- 클라이언트 래퍼는 daylog/src/lib/data/admin.ts가 소유한다 — 조회 3종(useAdminUsers · useAdminTeams · useHandoverPreview)과 변이 6종(inviteUser · resendInvite · cancelInvite · deactivateUser · reactivateUser · handoverUser)이 위 9본을 감싸며, 실패 응답 { code, message }를 ApiError로 재구성한다. 변이 성공 후에는 **직원 목록 키만** 무효화한다(전체 무효화가 아니다).
 - 접근 게이트 자체(F-TEAM-09 — proxy + Route Handler 이중 방어)는 9본 공통 전제이며 특정 한 표면에 매지 않는다.
 - 요청·응답 키는 **camelCase**를 쓴다. DB RPC 인자(p_ 접두 snake_case)와 표기가 달라 Route Handler 경계에서 변환한다.
 

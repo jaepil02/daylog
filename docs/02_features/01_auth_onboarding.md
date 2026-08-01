@@ -3,6 +3,7 @@
 > **대상**: 인증·계정 발급·온보딩(AUTH·ONB) 기능 명세
 > **작성일**: 2026-07-29
 > **원천**: daylog/src/app/api/auth · daylog/src/app/(app)/onboarding · daylog/src/components/auth · daylog/src/proxy.ts · daylog/src/lib/data/mutations/auth.ts
+> **개정일**: 2026-08-01 — 기능 ID 전면 재채번(AUTH·ONB는 번호 불변) · 온보딩 근무시간 입력 10분 단위 반영 · 로그인 실패 문안의 출처 명시
 
 Supabase Auth 기반 사내 계정 체계다. 자기 회원가입 경로(/signup)는 두지 않는다 — 관리자가 이메일·이름·팀·역할을 지정해 초대 메일로 계정을 발급하고, 수신자는 초대 수락 화면(AUTH-INVITE)에서 비밀번호만 설정한다. 세션은 @supabase/ssr 쿠키로 관리하며, proxy.ts(Next 16 Proxy, 구 middleware)가 인증·온보딩·역할 가드를 fail-closed로 수행하되 이는 사용성 보조이고 최종 강제는 RLS다. 최초 로그인 시 온보딩 3단계 마법사(계정 확인→근무 시간→열람 범위)를 완료해야 대시보드에 진입한다.
 
@@ -13,7 +14,7 @@ Supabase Auth 기반 사내 계정 체계다. 자기 회원가입 경로(/signup
 | 기능ID | 기능명 | 설명 | 우선순위 |
 |--------|--------|------|:--------:|
 | **F-AUTH-01** | 이메일·비밀번호 로그인(서버 라우트 경유·세션 쿠키) | 클라이언트 선검증 후 POST /api/auth/login을 호출한다. 서버가 이메일을 trim+lowercase 정규화하고 signInWithPassword로 검증해 성공 시 세션 쿠키를 Set-Cookie로 심고 {ok, onboarded}만 반환한다 | P0 |
-| **F-AUTH-02** | 로그인 실패 단일 응답 — 계정 열거 방지 | 오답·미존재·비활성(ban)·네트워크 장애를 전부 auth.invalid_credentials/401 단일 응답으로 흡수한다. 서버가 GoTrue 원 응답을 클라이언트에 노출하지 않아 네트워크 레벨에도 분기가 없다 | P0 |
+| **F-AUTH-02** | 로그인 실패 단일 응답 — 계정 열거 방지 | 오답·미존재·비활성(ban)·네트워크 장애를 전부 auth.invalid_credentials/401 단일 응답으로 흡수한다. 서버가 GoTrue 원 응답을 클라이언트에 노출하지 않아 네트워크 레벨에도 분기가 없다. 화면 문안 "이메일 또는 비밀번호가 올바르지 않습니다."는 서버 응답 바디가 아니라 클라이언트 상수(daylog/src/lib/data/mutations/auth.ts의 LOGIN_FAILED)이며 네트워크 장애·비정상 응답·실패 응답 세 갈래가 같은 문안을 던진다 — 열거 방지가 클라이언트·서버 양쪽에 이중으로 걸려 있다 | P0 |
 | **F-AUTH-03** | 로그인 후 목적지 분기·redirectTo 보존(오픈 리다이렉트 차단) | onboarded가 true면 redirectTo(없으면 /dashboard), false면 /onboarding으로 이동한다. redirectTo는 /로 시작하고 //가 아닌 내부 경로만 허용해 오픈 리다이렉트를 차단한다 | P0 |
 | **F-AUTH-04** | 비밀번호 재설정 요청(60초 쿨다운·계정 존재 비노출) | 이메일 형식 검증 후 resetPasswordForEmail을 호출한다. 완료 안내의 "다시 보내기"는 60초 카운트다운 동안 비활성이며, resetPasswordForEmail의 error를 의도적으로 무시해 계정 존재 여부를 노출하지 않는다 | P1 |
 | **F-AUTH-05** | 복구 링크로 새 비밀번호 설정·무효 링크 안내 | token_hash+type(기본 recovery) 또는 PKCE code로 세션을 수립한 뒤 8자 이상·확인 일치 검증을 통과하면 auth.updateUser로 비밀번호를 바꾸고 onboarded 여부에 따라 /dashboard 또는 /onboarding으로 이동한다. GoTrue error 쿼리나 토큰 검증 실패 시 무효 링크 안내와 재설정 재요청·로그인 링크를 보여준다 | P1 |
@@ -24,7 +25,7 @@ Supabase Auth 기반 사내 계정 체계다. 자기 회원가입 경로(/signup
 | **F-AUTH-10** | 로그아웃(전역 네비·캐시 무효화) | 사이드바·드로어의 로그아웃 버튼이 signOut 후 전체 캐시를 무효화(invalidateAll)하고 /login으로 이동한다 | P0 |
 | **F-ONB-01** | 온보딩 3단계 마법사(계정 확인→근무 시간→열람 범위) | "계정 확인 → 근무 시간 → 열람 범위" 3단계로 진행하며 단계별 검증을 통과해야 다음으로 넘어간다. 스테퍼가 완료·현재 단계를 표시하고 완료 버튼은 마지막 단계에서만 노출한다 | P0 |
 | **F-ONB-02** | 계정 확인 — 표시명 수정·팀/역할 읽기 전용 | 시드된 표시명을 1회 프리필하고 1~30자로 조정한다. 발급된 팀·역할은 useMyTeams 첫 팀 기준으로 읽기 전용 표시하며(팀 없으면 "미배정") 변경 수단은 없다(관리자 요청 안내) | P0 |
-| **F-ONB-03** | 근무 시간·시간대 설정(기본 카테고리 미리보기 포함) | 시간대 15종 고정 목록(Asia/Seoul 기본)과 근무 시작·종료(종료>시작 검증)를 설정한다. 전역 시드 카테고리 4종(일반 업무·회의·학습·기타)을 색 점과 함께 미리보기하되 선택 단계는 두지 않는다 — 온보딩이 카테고리를 만들지 않는다 | P0 |
+| **F-ONB-03** | 근무 시간·시간대 설정(10분 단위·기본 카테고리 미리보기 포함) | 시간대 15종 고정 목록(Asia/Seoul 기본)과 근무 시작·종료를 설정한다. 근무시간 입력은 설정 화면과 같은 WorkTimeFields(시·분 셀렉트 **10분 단위**)를 쓰고 검증도 같은 정본 validateWorkTime(입력 누락·10분 격자·종료>시작 3종)을 공유한다(F-SET-03). 전역 시드 카테고리 4종(일반 업무·회의·학습·기타)을 색 점과 함께 미리보기하되 선택 단계는 두지 않는다 — 온보딩이 카테고리를 만들지 않는다 | P0 |
 | **F-ONB-04** | 열람 범위 고지 열람·수락 게이트(UI+RPC 이중) | 리더·admin이 볼 수 있는 범위 6종과 열람 불가 3항목을 단일 모듈이 렌더한다. 미체크면 완료 버튼이 disabled고, RPC도 p_disclosure_ack=false를 어떤 쓰기보다 먼저 onb.disclosure_required/403으로 거부하는 이중 게이트다 | P0 |
 | **F-ONB-05** | 온보딩 완료 원자 반영(complete_onboarding·MEMBER_ONBOARDED 알림·계정 전환 링크) | 표시명·시간대·근무시간·고지 수락을 complete_onboarding RPC로 원자 반영한 뒤 /dashboard로 이동한다. 부수효과로 팀 리더 전원과 admin 전원에게 MEMBER_ONBOARDED 알림을 보낸다(중복 수신자 제외). 하단 링크로 signOut 후 /login 이동해 다른 계정으로 전환할 수 있다 | P0 |
 
@@ -91,7 +92,7 @@ RPC: **complete_onboarding**(security definer). 정본은 [../05_database/09_fun
 
 | 도메인 | 연계 내용 |
 |--------|-----------|
-| [09_settings.md](./09_settings.md) | 온보딩 고지와 동일한 열람 범위 고지 모듈을 설정 화면이 상시 노출(DisclosureContent 공유) |
+| [09_settings.md](./09_settings.md) | 온보딩 고지와 동일한 열람 범위 고지 모듈을 설정 화면이 상시 노출(DisclosureContent 공유·F-SET-06) · 근무시간 입력 10분 단위 컨트롤과 검증 정본 공유(F-SET-03) |
 | [12_permission_matrix.md](./12_permission_matrix.md) | 인증 경계·하이브리드 admin 판정·역할 게이트 상세 |
 | [14_team.md](./14_team.md) | 계정 발급·초대 재발송/취소·비활성화·인수인계(F-TEAM-11~14) |
 | [15_notifications.md](./15_notifications.md) | 온보딩 완료 시 MEMBER_ONBOARDED 알림 발화(F-ONB-05) |

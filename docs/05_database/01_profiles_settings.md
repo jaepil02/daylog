@@ -2,7 +2,8 @@
 
 > **대상**: DayLog — 사용자 1:1 확장 테이블 3종(profiles · notification_settings · mail_settings)
 > **작성일**: 2026-07-29
-> **원천**: db_migration/0010_profiles_settings.sql · db_migration/0110_indexes.sql · db_migration/0210_rls_policies.sql · db_migration/0300_trigger_functions.sql · db_migration/0310_triggers.sql · db_migration/0640_drop_unused_objects.sql · 라이브 Supabase 실측(2026-07-29)
+> **개정일**: 2026-08-01 — profiles의 "사진 경로" 잔재 표기 제거(avatar_url은 0640에서 삭제됐다) · 라이브 계정 분포 실측 반영
+> **원천**: db_migration/0010_profiles_settings.sql · db_migration/0110_indexes.sql · db_migration/0210_rls_policies.sql · db_migration/0300_trigger_functions.sql · db_migration/0310_triggers.sql · db_migration/0640_drop_unused_objects.sql · 라이브 Supabase 실측(2026-08-01 — 3테이블 컬럼 24개·attnum 결번 · 가드 실행 시험 · 설정 행 전수)
 
 Supabase Auth가 관리하는 auth.users를 세 갈래로 확장한다. 셋 다 **auth.users의 PK를 그대로 공유하는 1:1 확장**이며 별도 대리키를 두지 않는다 — 사용자당 최대 1행이라는 규칙을 애플리케이션이 아니라 PK가 강제한다.
 
@@ -14,9 +15,11 @@ Supabase Auth가 관리하는 auth.users를 세 갈래로 확장한다. 셋 다 
 
 | # | 테이블 | 보관 내용 | PK 타입 |
 |---|--------|----------|---------|
-| 1 | profiles | 표시명·이메일 사본·사진 경로·시간대·개인 기본 근무시간·전역 admin 판정·온보딩/고지 확인 시각 | uuid (auth.users 공유) |
+| 1 | profiles | 표시명·이메일 사본·시간대·개인 기본 근무시간·전역 admin 판정·온보딩/고지 확인 시각 | uuid (auth.users 공유) |
 | 2 | notification_settings | 슬롯 리마인더 사용 여부·질의 주기·제외 시간대·주말 제외 | uuid (auth.users 공유) |
 | 3 | mail_settings | 메일 수신 마스터·일일 리포트·미기록 리마인더 | uuid (auth.users 공유) |
+
+컬럼 합계는 11 + 7 + 6 = **24**다.
 
 ---
 
@@ -43,7 +46,8 @@ Supabase Auth가 관리하는 auth.users를 세 갈래로 확장한다. 셋 다 
 - 트리거 3종: **profiles_admin_guard**(BEFORE UPDATE OF is_admin — admin 세션이 아니면 is_admin 변경 거부, 자기 승격 차단 · team.not_admin) · **profiles_last_admin_guard**(BEFORE UPDATE OF is_admin — 전역 admin이 1명뿐일 때 true → false 강등 거부 · team.last_admin_protected) · profiles_set_updated_at. 앞 둘은 security definer다.
 - 두 가드 모두 auth.uid()가 NULL이면(시드·service role) 우회한다. 부트스트랩 경로를 열어 두기 위한 의도된 구멍이며 세션 경로에서는 항상 걸린다.
 - **is_admin이 전역 축인 것이 하이브리드 RBAC의 절반이다** — 나머지 절반인 LEADER·MEMBER는 team_members.role이 팀별로 갖는다. user_role enum에 ADMIN 값이 없다([12_teams.md](./12_teams.md)).
-- **avatar_url 컬럼은 0640에서 제거됐다** — 전 행 NULL이고 프로필 사진 업로드 UI·렌더가 구현된 적이 없어(아바타 표시는 전부 이니셜 span) 코드·DB 양측 참조가 0건이었다. 함께 쓰이던 avatars 버킷과 storage 정책 4종도 같은 마이그레이션이 지웠다.
+- **11컬럼이다.** avatar_url은 0640에서 제거됐고 라이브 attnum 4가 결번이다 — 전 행 NULL이고 프로필 사진 업로드 UI·렌더가 구현된 적이 없어(아바타 표시는 전부 이니셜 span) 코드·DB 양측 참조가 0건이었다. 함께 쓰이던 avatars 버킷과 storage 정책 4종도 같은 마이그레이션이 지웠다.
+- **라이브 계정 7명**(2026-08-01): 전원 Asia/Seoul · 전원 09:00~18:00 기본값 그대로이며 **온보딩 미완료가 2명**(auth.onboarding_required 403 대상)이다. is_admin은 2명이라 profiles_last_admin_guard가 아직 발동한 적이 없다.
 
 ### 2. notification_settings — 알림 설정
 
@@ -57,7 +61,7 @@ Supabase Auth가 관리하는 auth.users를 세 갈래로 확장한다. 셋 다 
 | created_at | timestamptz | N | | DEFAULT now() |
 | updated_at | timestamptz | N | | DEFAULT now() + notification_settings_set_updated_at 트리거 |
 
-- 인덱스는 PK 하나, 트리거는 set_updated_at 하나다.
+- **7컬럼이다**(attnum 5 = snooze_minutes 결번). 인덱스는 PK 하나, 트리거는 set_updated_at 하나다.
 - **이 테이블은 알림 설정인 동시에 효율 분모의 입력이다.** exclusions는 근무 window에서 슬롯을 빼는 유일한 경로이고 exclude_weekends는 주말 제외 축이다 — 둘 다 private.calc_efficiency_core가 직접 읽는다([09_functions_triggers.md](./09_functions_triggers.md)). 설정 행이 없으면 코어가 exclude_weekends = true, exclusions = 점심 12:30~13:30으로 폴백한다.
 - **exclusions는 반차 경계의 기준점도 겸한다** — 코어가 근무 window 중앙점을 포함하는 exclusion 구간을 점심으로 보고 HALF_AM·HALF_PM의 경계로 쓴다. 해당 구간이 없으면 중앙점을 30분 내림한 값을 쓴다.
 - **snooze_minutes 컬럼은 0640에서 제거됐다.** 알림 스누즈의 단일 축은 notifications.snooze_until(알림별 서버 영속)이며 전역 기본 스누즈 시간은 앱에서 폐기됐다 — 소비처가 없던 컬럼과 CHECK를 함께 지웠다([13_notifications.md](./13_notifications.md)).

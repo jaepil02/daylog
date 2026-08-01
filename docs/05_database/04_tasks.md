@@ -1,12 +1,13 @@
 # 04_tasks — 태스크·이슈·이력·협업
 
-> **대상**: DayLog — 태스크 도메인 5테이블(tasks · task_issues · task_activities · task_comments · task_attachments)
+> **대상**: DayLog — 태스크 도메인 6테이블(tasks · task_issues · task_activities · task_comments · task_attachments · task_links)
 > **작성일**: 2026-07-29
-> **원천**: db_migration/0040_tasks.sql · db_migration/0040_tasks_team_required_fix.sql · db_migration/0045_task_collab.sql · db_migration/0110_indexes.sql · db_migration/0210_rls_policies.sql · db_migration/0210_tasks_insert_team_required_fix.sql · db_migration/0300_no_personal_tasks_guard_fix.sql · db_migration/0510_rpc_tasks.sql · db_migration/0540_handover_rpc.sql · db_migration/0600_notifications.sql · 라이브 Supabase 실측(2026-07-29)
+> **개정일**: 2026-08-01 — task_links 신설(0680) 흡수 · due_date → due_at 전환과 estimated_minutes 삭제(0630) · 컬럼 가드 잠금 5 → 9컬럼(0650) · task_promotion_chain 신설(0660) 반영
+> **원천**: db_migration/0040_tasks.sql · db_migration/0040_tasks_team_required_fix.sql · db_migration/0045_task_collab.sql · db_migration/0110_indexes.sql · db_migration/0210_rls_policies.sql · db_migration/0210_tasks_insert_team_required_fix.sql · db_migration/0300_no_personal_tasks_guard_fix.sql · db_migration/0510_rpc_tasks.sql · db_migration/0540_handover_rpc.sql · db_migration/0600_notifications.sql · db_migration/0630_efficiency_v6_three_axes.sql · db_migration/0631_due_at_legacy_realign.sql · db_migration/0650_member_status_only_guard.sql · db_migration/0660_task_promotion_chain.sql · db_migration/0680_task_links.sql · 라이브 Supabase 실측(2026-08-01 — pg_attribute attnum 결번 · pg_constraint · pg_trigger · 가드 본문 prosrc · 역할별 UPDATE 실행 시험)
 
-칸반·간트·WBS 세 뷰가 같은 tasks 테이블 하나를 본다. 태스크에는 이슈 보고(task_issues)·변경 이력(task_activities)·댓글(task_comments)·첨부(task_attachments)가 딸리며, 부속 4종은 소유자 컬럼이 아니라 **대상 태스크의 가시성을 상속**한다.
+칸반·간트·WBS 세 뷰가 같은 tasks 테이블 하나를 본다. 태스크에는 이슈 보고(task_issues)·변경 이력(task_activities)·댓글(task_comments)·첨부(task_attachments)·선후행 링크(task_links)가 딸리며, 부속 5종은 소유자 컬럼이 아니라 **대상 태스크의 가시성을 상속**한다.
 
-**tasks.team_id는 NOT NULL이다** — 개인(무팀) 태스크가 존재하지 않는다. 생성은 관할 리더·admin만 할 수 있고, 효율 성분의 입력이 되는 **6컬럼**은 담당자가 스스로 바꾸지 못한다. 이 두 규칙이 "담당자가 자기 점수의 입력을 조작할 수 없다"는 성질의 근거다.
+**tasks.team_id는 NOT NULL이다** — 개인(무팀) 태스크가 존재하지 않는다. 생성은 관할 리더·admin만 할 수 있고, 담당자(MEMBER)가 스스로 바꿀 수 있는 메타 컬럼은 **진행 상태(status) 하나뿐**이다 — 나머지 **9컬럼**은 관할 리더·admin에게만 열린다. 이 두 규칙이 "담당자가 자기 점수의 입력을 조작할 수 없다"는 성질의 근거다.
 
 ---
 
@@ -14,11 +15,14 @@
 
 | # | 테이블 | 보관 내용 | PK 타입 |
 |---|--------|----------|---------|
-| 7 | tasks | 태스크 — 담당자·팀·제목·상태·우선순위·난이도·기간·예상 공수·계층·정렬 | uuid |
+| 7 | tasks | 태스크 — 담당자·팀·제목·상태·우선순위·난이도·시작일·마감 시각·계층·정렬 | uuid |
 | 8 | task_issues | 이슈 보고 — 내용·상태·해결자·처리 내용·승격 태스크 | uuid |
 | 9 | task_activities | 변경 이력(append-only) — 행위자·종류·이전값·이후값 | uuid |
 | 10 | task_comments | 댓글(평면) — 작성자·내용·이슈 스레드 귀속 | uuid |
 | 11 | task_attachments | 첨부 메타 — 업로더·Storage 경로·파일명·크기·MIME | uuid |
+| 23 | task_links | 간트 선후행 의존관계 — 선행·후행·링크 종류·생성자 | uuid |
+
+task_links는 0680에서 신설된 23번째 테이블이라 **번호를 맨 뒤에 받는다** — 기존 22테이블의 번호를 밀지 않기 위해서다.
 
 ---
 
@@ -32,37 +36,40 @@
 | user_id | uuid | N | FK → auth.users.id (**CASCADE**) | 담당자. **가드 잠금 컬럼** |
 | team_id | uuid | N | FK → teams.id (**RESTRICT**) | 소속 팀. **NOT NULL** — 개인 태스크가 없다. **가드 잠금 컬럼(변경은 admin 전용)** |
 | created_by | uuid | Y | FK → auth.users.id (**SET NULL**) | 생성자. DEFAULT auth.uid() |
-| title | text | N | | 제목. CHECK 1~100자 |
-| description | text | Y | | 설명 |
-| status | task_status | N | | BACKLOG · TODO · IN_PROGRESS · DONE. DEFAULT 'BACKLOG' |
-| priority | task_priority | N | | LOW · MEDIUM · HIGH. DEFAULT 'MEDIUM' |
-| difficulty | smallint | N | | 난이도 1~5. DEFAULT 3. CHECK 1~5. **가드 잠금 컬럼** |
-| due_date | date | Y | | 마감일. **가드 잠금 컬럼** |
+| title | text | N | | 제목. CHECK 1~100자. **가드 잠금 컬럼**(0650) |
+| description | text | Y | | 설명. **가드 잠금 컬럼**(0650) |
+| status | task_status | N | | BACKLOG · TODO · IN_PROGRESS · DONE. DEFAULT 'BACKLOG'. **담당자가 바꿀 수 있는 유일한 메타 컬럼** |
+| priority | task_priority | N | | LOW · MEDIUM · HIGH. DEFAULT 'MEDIUM'. **가드 잠금 컬럼**(0650) |
+| difficulty | smallint | N | | 난이도 1~5. DEFAULT 3. CHECK 1~5. **가드 잠금 컬럼**. v6 due_rate·difficulty_rate의 가중치 |
 | start_date | date | Y | | 시작일(간트 축). **가드 잠금 컬럼** |
-| estimated_minutes | integer | Y | | 예상 공수(분). CHECK NULL 또는 0 초과. **가드 잠금 컬럼** |
-| parent_id | uuid | Y | FK → tasks.id (**SET NULL**) | WBS 상위 태스크. 자기 참조 |
-| sort_key | numeric | N | | fractional ordering 키. **DEFAULT가 없다** — 삽입 경로가 반드시 값을 계산해 넣는다 |
+| due_at | timestamptz | Y | | 마감 **시각**. **가드 잠금 컬럼**. v6 due_rate의 준수 판정 기준이자 difficulty_rate의 마감 도래 판정 입력 |
+| parent_id | uuid | Y | FK → tasks.id (**SET NULL**) | WBS 상위 태스크. 자기 참조. **가드 잠금 컬럼**(0650) |
+| sort_key | numeric | N | | fractional ordering 키. **DEFAULT가 없다** — 삽입 경로가 반드시 값을 계산해 넣는다. **의도적으로 잠그지 않는다** |
 | completed_at | timestamptz | Y | | 완료 시각. sync_completed_at 트리거가 관리한다 |
 | created_at | timestamptz | N | | DEFAULT now() |
 | updated_at | timestamptz | N | | DEFAULT now() + tasks_set_updated_at 트리거 |
 
-- 제약: PK(id) · UQ(user_id, id) · CHECK 3종(difficulty · estimated_minutes · title) · FK 4종(user_id CASCADE · team_id **RESTRICT** · created_by SET NULL · parent_id SET NULL).
+- **16컬럼이다.** due_date·estimated_minutes는 0630에서 삭제됐고 마감은 timestamptz due_at 하나로 통일됐다. 라이브 attnum에 10·12가 결번이고 due_at이 18을 받아 물리 컬럼 순서상 맨 뒤에 온다.
+- 제약: PK(id) · UQ(user_id, id) · CHECK **2종**(tasks_difficulty_chk 1~5 · tasks_title_len_chk 1~100) · FK 4종(user_id CASCADE · team_id **RESTRICT** · created_by SET NULL · parent_id SET NULL).
 - 인덱스 5종: tasks_pkey · tasks_user_id_id_key · tasks_parent_id_idx(부분, parent_id IS NOT NULL) · tasks_team_user_idx(team_id, user_id) · tasks_user_status_sort_idx(user_id, status, sort_key — 칸반 컬럼 정렬 축).
-- 트리거 **6종**: tasks_column_guard(BEFORE I/U) · tasks_hierarchy_guard(BEFORE I/U OF parent_id) · tasks_sync_completed_at(BEFORE I/U) · tasks_set_updated_at(BEFORE U) · tasks_activity_log_insert(AFTER I) · tasks_activity_log_update(AFTER U OF status, user_id, due_date, estimated_minutes, difficulty).
+- 트리거 **6종**: tasks_column_guard(BEFORE I/U) · tasks_hierarchy_guard(BEFORE I/U OF parent_id) · tasks_sync_completed_at(BEFORE I/U) · tasks_set_updated_at(BEFORE U) · tasks_activity_log_insert(AFTER I) · tasks_activity_log_update(**AFTER U OF status, user_id, due_at, difficulty**).
 
-#### 컬럼 가드 — 6컬럼 잠금
+#### 컬럼 가드 — 9컬럼 잠금
 
 tasks_column_guard(invoker)가 강제한다. auth.uid()가 NULL이면(시드·service role) 우회한다.
 
 | 분기 | 검사 | 에러 |
 |------|------|------|
 | INSERT | 담당자(user_id)가 지정된 team_id에 실제로 소속돼 있는지 | team.not_member |
-| UPDATE | **difficulty · estimated_minutes · user_id · team_id · start_date · due_date** 6컬럼의 변경은 old.team_id를 리딩하는 리더 또는 admin만 | team.field_locked |
+| UPDATE | **difficulty · user_id · team_id · start_date · due_at · priority · title · description · parent_id** 9컬럼의 변경은 old.team_id를 리딩하는 리더 또는 admin만 | team.field_locked |
 | UPDATE | 그중 **team_id 변경은 admin 전용** | team.field_locked |
 
-- 담당자 본인이 바꿀 수 있는 것은 title · description · status · priority · parent_id · sort_key다. 상태 전이(칸반 드래그)와 설명 보완은 열려 있고, **점수의 입력이 되는 값은 잠긴다**.
-- set_task_dates RPC는 권한 분기를 스스로 갖지 않는다 — start_date·due_date를 한 UPDATE로 반영하고 판정은 전부 이 가드가 한다. 판정처를 하나로 두기 위한 구조다.
+- **담당자 본인이 바꿀 수 있는 것은 status와 그에 동반하는 sort_key뿐이다.** 0650이 priority · title · description · parent_id를 잠금 목록에 더해 5컬럼을 9컬럼으로 넓혔다 — 우선순위·난이도는 평가 축이고 제목·설명은 지시문이며 계층은 구조 편집이라 전부 리더 권한이라는 판단이다. 담당자의 작업 메모는 댓글·이슈가 받는다.
+- **sort_key를 잠그지 않는 것이 설계다**: 상태 변경은 대상 컬럼 맨 뒤로 보내기 위해 sort_key를 같은 UPDATE에 싣는다(daylog/src/lib/data/mutations/tasks.ts의 nextSortKey 경로 · public.move_task). sort_key를 잠그면 MEMBER의 상태 변경 자체가 막혀 이 가드가 지키려는 단 하나의 권한이 사라진다.
+- **판정 기준이 OLD.team_id다** — 팀을 옮기면서 권한을 만들어 내는 우회가 성립하지 않는다.
+- set_task_dates RPC는 권한 분기를 스스로 갖지 않는다 — start_date·due_at을 한 UPDATE로 반영하고 판정은 전부 이 가드가 한다. 판정처를 하나로 두기 위한 구조다. 0630이 시그니처를 set_task_dates(p_id uuid, p_start date, p_due **timestamptz**)로 바꿨다.
 - **RESTRICT가 팀 삭제를 막는다**: 태스크가 걸린 팀은 지워지지 않는다. CASCADE였다면 팀 삭제 한 번이 태스크와 그에 딸린 기록 연결을 모두 날린다.
+- **라이브 실행으로 확인한 결과**(2026-08-01 · authenticated 롤 + jwt claims 주입 · 전부 롤백): MEMBER의 title 변경과 due_at 변경은 team.field_locked로 거부되고 status + sort_key 동시 변경은 통과한다. LEADER의 관할 팀 태스크 title 변경은 통과하고 team_id 이동은 거부된다.
 
 #### 계층 가드 — 3단계 상한
 
@@ -114,8 +121,9 @@ sync_completed_at(invoker, BEFORE I/U)이 completed_at을 전담한다 — DONE�
 - 인덱스 2종: task_activities_pkey · task_activities_task_created_idx(task_id, created_at).
 - 트리거 1종: task_activities_notify_insert(AFTER INSERT → notify_task_activity).
 - **정책이 SELECT 하나뿐이다.** INSERT 경로가 task_activity_log(security definer) 하나로 봉인돼 있다 — 세션이 이력을 위조할 수 없다는 성질이 정책 부재로 표현된다.
-- 이력을 남기는 트리거는 4개다: tasks AFTER INSERT · tasks AFTER UPDATE OF 5컬럼 · task_issues AFTER INSERT · task_issues AFTER UPDATE OF status, promoted_task_id.
-- **이 테이블이 알림의 발화원을 겸한다**: notify_task_activity가 AFTER INSERT로 붙어 CREATED·PROMOTED_FROM_ISSUE·ASSIGNED·DUE_DATE_CHANGED·STATUS_CHANGED 5종만 알림으로 바꾼다. ESTIMATE_CHANGED·DIFFICULTY_CHANGED는 이력에만 남고 알림이 없다([13_notifications.md](./13_notifications.md)).
+- 이력을 남기는 트리거는 4개다: tasks AFTER INSERT · tasks AFTER UPDATE OF **4컬럼**(status · user_id · due_at · difficulty) · task_issues AFTER INSERT · task_issues AFTER UPDATE OF status, promoted_task_id.
+- **ESTIMATE_CHANGED는 죽은 라벨이다** — 감시 대상이던 tasks.estimated_minutes가 0630에서 삭제되며 발화 경로가 사라졌고 라이브 분포에도 0건이다. PostgreSQL에서 enum 라벨 삭제가 어려워 값만 남아 있다. DIFFICULTY_CHANGED는 difficulty가 트리거 감시 컬럼에 남아 있어 살아 있으나 현재 데이터에는 0건이다([07_constraints_integrity.md](./07_constraints_integrity.md)).
+- **이 테이블이 알림의 발화원을 겸한다**: notify_task_activity가 AFTER INSERT로 붙어 CREATED·PROMOTED_FROM_ISSUE·ASSIGNED·DUE_DATE_CHANGED·STATUS_CHANGED 5종만 알림으로 바꾼다. DIFFICULTY_CHANGED는 이력에만 남고 알림이 없다([13_notifications.md](./13_notifications.md)).
 
 ### 10. task_comments — 댓글 (평면)
 
@@ -152,6 +160,55 @@ sync_completed_at(invoker, BEFORE I/U)이 completed_at을 전담한다 — DONE�
 - **10MB 상한을 DB가 다시 강제한다**: 버킷의 file_size_limit은 버킷 설정이라 SQL로 관리되지 않으므로, 메타 원장의 CHECK가 같은 값을 DB 계층에서 한 번 더 막는다. 앱 표면 오류는 task.attachment_too_large · task.attachment_type_not_allowed다.
 - **쓰기는 가시성 상속이 아니다**: SELECT는 태스크 가시성을 EXISTS로 상속하지만, INSERT는 uploader_id = auth.uid() AND is_my_member(태스크 담당자), DELETE는 업로더 본인 또는 is_my_member다. 읽을 수 있는 사람과 올릴 수 있는 사람이 다르다.
 
+### 23. task_links — 간트 선후행 의존관계
+
+칸반보드 간트 탭을 DHTMLX Gantt로 교체하면서 0680이 신설했다(2026-07-31). tasks.parent_id가 **포함 관계(WBS)** 인 것과 달리 이 테이블은 **시간 선후 제약**을 담는다 — 축이 다르고 한 태스크가 여러 선행·후행을 가질 수 있어 컬럼으로 표현되지 않는다.
+
+| 컬럼명 | 타입 | NULL | 키 | 설명 |
+|--------|------|:--:|----|------|
+| id | uuid | N | PK | 식별자. DEFAULT gen_random_uuid() |
+| source_id | uuid | N | FK → tasks.id (**CASCADE**) · UQ(source_id, target_id) | 선행 태스크. 화살표 방향은 source → target |
+| target_id | uuid | N | FK → tasks.id (**CASCADE**) · 〃 | 후행 태스크 |
+| link_type | task_link_type | N | | FS · SS · FF · SF. DEFAULT 'FS' |
+| created_by | uuid | Y | FK → auth.users.id (**SET NULL**) | 생성자. DEFAULT auth.uid() |
+| created_at | timestamptz | N | | DEFAULT now() |
+
+- 제약: PK(id) · **UNIQUE(source_id, target_id)** task_links_pair_uniq · **CHECK task_links_no_self**(source_id <> target_id) · FK 3종.
+- 인덱스 4종: task_links_pkey · task_links_pair_uniq · task_links_source_idx(source_id) · task_links_target_idx(target_id). 화살표 조회 방향이 둘이라 인덱스도 둘이다.
+- 트리거 1종: **task_links_guard_trg**(BEFORE INSERT OR UPDATE OF source_id, target_id → task_links_guard, security definer).
+- **updated_at 컬럼이 없다** → set_updated_at을 부착하지 않는다. 링크는 만들거나 지울 뿐 편집 이력을 남기지 않는다.
+- **lag(지연) 컬럼을 두지 않는다** — 자동 스케줄링을 켜지 않아 lag가 화면·계산 어디에도 쓰이지 않는다. 죽은 컬럼을 남기지 않는다는 선택이다(0680 설계 ②).
+- **link_type을 enum으로 받는 이유**: dhtmlx 유선값은 "0"~"3" 문자열이지만 DB에는 의미가 드러나는 이름으로 저장하고 매핑은 앱 계층이 한다.
+- **UNIQUE(source_id, target_id)가 종류만 다른 중복 링크를 막는다** — 같은 쌍에 화살표가 겹치면 화면에서 구분되지 않는다.
+- **realtime publication에 등재돼 있다**(tasks · notifications와 함께 3종). 간트 화면이 다른 세션의 링크 변경을 즉시 반영한다.
+
+#### 링크 가드 — 교차 팀·순환 차단
+
+task_links_guard(**security definer**)가 BEFORE INSERT / UPDATE OF source_id, target_id에서 판정한다.
+
+| 순 | 검사 | 에러 |
+|:--:|------|------|
+| ① | 양쪽 태스크 존재 | common.not_found (**P0002**) |
+| ② | src.team_id <> tgt.team_id | board.link_cross_team |
+| ③ | target에서 출발한 재귀 탐색(상한 64)이 source에 닿으면 순환 | board.link_cycle |
+
+- **definer인 근거**: RLS로 가려진 링크를 못 보면 가드가 헐거워진다 — 보이지 않는 링크를 지나는 순환을 통과시킨다. 판정만 하고 쓰지 않으므로 권한 확대 위험이 없다.
+- 재귀 상한 64는 **폭주 방지값**이다. 실제 사슬이 이보다 길면 순환이 아니어도 거절된다(tasks_hierarchy_guard의 16과 같은 성격).
+- **task_links_guard만 search_path가 다르다** — 49개 함수 중 48개가 search_path = '' 인데 이 함수만 search_path = public, pg_temp다. 라이브가 0680 파일 원문과 일치하므로 드리프트가 아니라 작성 시점의 선택이며, 본문이 public. 스키마 한정을 쓰고 있어 실질 위험은 낮으나 **프로젝트 관행에서 벗어난 유일한 함수**다([09_functions_triggers.md](./09_functions_triggers.md)).
+
+#### 쓰기 권한 축 — 기간과 같다
+
+RLS 정책 4종(SELECT·INSERT·UPDATE·DELETE)이 붙는다. 읽기는 양쪽 태스크가 모두 보이면 되고, 쓰기는 **양쪽 태스크의 팀을 리딩하는 리더 또는 admin**이다.
+
+| cmd | 조건 |
+|-----|------|
+| SELECT | source_id · target_id **양쪽** 태스크가 tasks RLS로 보일 것 |
+| INSERT | created_by = auth.uid() AND source·target **양쪽**의 team_id ∈ led_team_ids() 또는 is_admin() |
+| UPDATE | USING은 source 쪽 리더·admin, WITH CHECK는 source·target 양쪽 |
+| DELETE | source 쪽 리더·admin |
+
+**링크는 일정 제약이므로 start_date·due_at과 같은 축에 있어야 한다**(0680 설계 ③). 팀원에게만 링크 생성을 열면 기간은 못 바꾸면서 제약만 거는 모순이 생긴다.
+
 ---
 
 ## ERD
@@ -166,6 +223,8 @@ erDiagram
     tasks ||--o{ task_activities : logs
     tasks ||--o{ task_comments : discusses
     tasks ||--o{ task_attachments : attaches
+    tasks ||--o{ task_links : "precedes (source_id, CASCADE)"
+    tasks ||--o{ task_links : "follows (target_id, CASCADE)"
     task_issues ||--o{ task_comments : "thread (복합 FK)"
     tasks |o..o{ task_issues : "promoted (promoted_task_id, SET NULL)"
     auth_users ||--o{ task_issues : "reports (reporter_id)"
@@ -173,21 +232,29 @@ erDiagram
     auth_users |o..o{ task_activities : "acted (actor_id, SET NULL)"
     auth_users |o..o{ task_comments : "authored (author_id, SET NULL)"
     auth_users |o..o{ task_attachments : "uploaded (uploader_id, SET NULL)"
+    auth_users |o..o{ task_links : "created (created_by, SET NULL)"
     tasks {
         uuid id PK
         uuid user_id FK "담당자, 가드 잠금"
         uuid team_id FK "NOT NULL, RESTRICT, admin만 변경"
         uuid created_by FK "SET NULL, DEFAULT auth.uid()"
-        text title "1-100자"
-        task_status status "BACKLOG TODO IN_PROGRESS DONE"
-        task_priority priority "LOW MEDIUM HIGH"
+        text title "1-100자, 가드 잠금"
+        text description "가드 잠금"
+        task_status status "BACKLOG TODO IN_PROGRESS DONE, 담당자 편집 가능"
+        task_priority priority "LOW MEDIUM HIGH, 가드 잠금"
         smallint difficulty "1-5, 가드 잠금"
-        date due_date "가드 잠금"
         date start_date "가드 잠금"
-        integer estimated_minutes "가드 잠금"
-        uuid parent_id FK "WBS, SET NULL"
-        numeric sort_key "DEFAULT 없음"
+        timestamptz due_at "마감 시각, 가드 잠금"
+        uuid parent_id FK "WBS, SET NULL, 가드 잠금"
+        numeric sort_key "DEFAULT 없음, 잠그지 않음"
         timestamptz completed_at "sync_completed_at 관리"
+    }
+    task_links {
+        uuid id PK
+        uuid source_id FK "선행, CASCADE, UQ 축"
+        uuid target_id FK "후행, CASCADE, UQ 축"
+        task_link_type link_type "FS SS FF SF, DEFAULT FS"
+        uuid created_by FK "SET NULL, DEFAULT auth.uid()"
     }
     task_issues {
         uuid id PK
@@ -241,19 +308,36 @@ erDiagram
 | tasks → task_comments | 1 : N | **CASCADE** | 댓글 |
 | tasks → task_attachments | 1 : N | **CASCADE** | 첨부 메타 |
 | tasks → task_issues (promoted_task_id) | 0..1 : N | **SET NULL** | 승격 결과. 승격 태스크를 지워도 이슈는 남는다 |
+| tasks → task_links (source_id) | 1 : N | **CASCADE** | 선행. 태스크를 지우면 그 태스크에서 나가는 링크가 사라진다 |
+| tasks → task_links (target_id) | 1 : N | **CASCADE** | 후행. 태스크를 지우면 그 태스크로 들어오는 링크가 사라진다 |
 | task_issues → task_comments | 0..1 : N | **CASCADE** | 이슈 스레드. 복합 FK (task_id, issue_id) |
 | auth.users → task_issues (reporter_id) | 1 : N | **CASCADE** | 보고자 |
 | auth.users → task_issues (resolved_by) | 0..1 : N | **SET NULL** | 해결자 |
 | auth.users → task_activities (actor_id) | 0..1 : N | **SET NULL** | 행위자 |
 | auth.users → task_comments (author_id) | 0..1 : N | **SET NULL** | 작성자 |
 | auth.users → task_attachments (uploader_id) | 0..1 : N | **SET NULL** | 업로더 |
+| auth.users → task_links (created_by) | 0..1 : N | **SET NULL** | 링크 생성자 |
+
+---
+
+## 승격 계보 조회 — task_promotion_chain
+
+0660이 신설한 **security invoker** 조회 함수다. task_issues.promoted_task_id 링크를 거슬러 올라가 "이 태스크가 어느 이슈에서 나왔고 그 이슈는 어느 태스크에서 났는가"를 한 번에 준다.
+
+- 시그니처: task_promotion_chain(p_task_id uuid) · 반환 **7컬럼** TABLE(depth · task_id · task_title · task_status · spawned_issue_id · spawned_issue_content · spawned_issue_created_at) · language sql · STABLE.
+- **depth 0이 사슬의 근원이고 depth N이 인자로 준 태스크**다. 재귀 상한은 32단이다.
+- spawned_issue_* 는 그 행의 태스크에서 발생해 **바로 다음 행의 태스크를 만든** 이슈이므로 **마지막 행은 항상 NULL**이다.
+- **invoker인 근거**(0660 주석): definer로 뚫으면 권한 밖 태스크의 제목이 계보를 통해 새어 나간다.
+- **컬럼을 새로 두지 않은 근거**: 사슬이 이미 task_issues(task_id, promoted_task_id)에 온전히 있다. 비정규화하면 승격 취소·삭제 시 두 곳을 맞춰야 한다.
+- 반환 컬럼명은 후속 마이그레이션 task_promotion_chain_rename_spawned_issue(20260730132650, **파일 없음**)에서 spawned_issue_* 로 바뀌었다([10_migrations_seed.md](./10_migrations_seed.md)).
 
 ---
 
 ## 특이사항
 
-- **태스크 삭제는 부속을 전부 지운다**: 이슈·이력·댓글·첨부가 CASCADE로 딸려 가고, work_log_entries의 연결만 SET NULL로 끊긴다 — **업무 기록은 보존된다**. 첨부의 Storage 객체는 DB CASCADE 대상이 아니라 애플리케이션이 지운다.
-- **부속 3종은 가시성을 상속한다**: task_activities · task_comments · task_attachments의 SELECT는 EXISTS(SELECT 1 FROM tasks t WHERE t.id = task_id)로 표현돼 tasks의 RLS를 그대로 물려받는다. 부속이 노출 폭을 스스로 넓히거나 좁히지 않는다.
+- **태스크 삭제는 부속을 전부 지운다**: 이슈·이력·댓글·첨부·링크가 CASCADE로 딸려 가고, work_log_entries의 연결만 SET NULL로 끊긴다 — **업무 기록은 보존된다**. 첨부의 Storage 객체는 DB CASCADE 대상이 아니라 애플리케이션이 지운다.
+- **부속 3종은 가시성을 상속한다**: task_activities · task_comments · task_attachments의 SELECT는 EXISTS(SELECT 1 FROM tasks t WHERE t.id = task_id)로 표현돼 tasks의 RLS를 그대로 물려받는다. 부속이 노출 폭을 스스로 넓히거나 좁히지 않는다. task_links의 SELECT는 같은 형태를 **양쪽 태스크에 대해** 요구한다.
+- **두 계층 축은 서로 독립이다**: parent_id는 포함 관계(WBS 3단 상한), task_links는 순서 관계(선후행)다. 같은 태스크 쌍이 둘 다 가질 수 있고 상한·순환 판정도 각각의 가드가 따로 한다.
 - **task_issues만 자기 가시성 축을 갖는다**: user_id = auth.uid() OR reporter_id = auth.uid() OR is_my_member(user_id) — 보고자 축이 더해진 이유는 **다른 팀 사람도 이슈를 보고할 수 있고 자기가 낸 이슈는 볼 수 있어야** 하기 때문이다.
 - **sort_key에 DEFAULT가 없는 것이 의도다**: 삽입 경로(add_subtask · 태스크 생성 RPC·앱 write)가 반드시 이웃 값을 보고 계산해 넣도록 강제한다. DEFAULT 0이면 새 태스크가 전부 같은 자리에 쌓여 정렬이 무너진다.
 - **move_task는 1행만 UPDATE한다**: 이웃 sort_key의 중간값을 계산해 대상 행 하나만 갱신하며, 이웃을 찾는 축은 invoker RLS 가시 범위다. 재배열 폭풍이 없다.

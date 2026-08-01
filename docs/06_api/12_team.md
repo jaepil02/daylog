@@ -2,7 +2,8 @@
 
 > **대상**: TEAM 도메인의 데이터 표면 — 팀 집계 definer 2종(team_overview · member_summary), 담당자 재지정 RPC, 팀·팀원 직접 쿼리, 팀 지표 팝업, 관리자 전용 조회 타임시트
 > **작성일**: 2026-07-29
-> **원천**: daylog/src/lib/data/{queries,keys,session,mappers,team-metrics,timesheets}.ts · daylog/src/lib/data/mutations/team.ts · daylog/src/components/{team,timesheet}/ · db_migration/{0020_teams,0420_team_aggregates,0431_member_summary_skipped_axis_fix,0510_rpc_tasks,0610_remove_timesheets,0620_team_overview_period_args}.sql
+> **개정일**: 2026-08-01 — team_overview 반환 12컬럼 → **11컬럼**(avatar_url 없음) · member_summary 반환 5키 → **7키**(휴가·공휴일 포함)와 by_day의 점수·등급 반환(0670) 반영 · 효율 축 6 → **3** · 잠금 컬럼 6 → **5**(제한 시간 폐지) · 마감 초과 판정을 시각 경과로 · my_access_history를 폐지 함수로 정정
+> **원천**: daylog/src/lib/data/{queries,keys,session,mappers,team-metrics,timesheets}.ts · daylog/src/lib/data/mutations/team.ts · daylog/src/lib/supabase/types.ts(생성 타입 — 반환 컬럼 실측) · daylog/src/components/{team,timesheet}/ · db_migration/{0610_remove_timesheets,0620_team_overview_period_args,0630_efficiency_v6_three_axes,0640_drop_unused_functions,0670_member_summary_by_day_score}.sql
 
 팀 화면의 데이터 접근은 두 갈래다. **팀원의 업무 기록은 security definer 집계 함수만 연다** — work_logs·work_log_entries의 SELECT 정책이 본인 전용이라 리더·관리자가 직접 select하면 오류가 아니라 조용한 0행이 온다. 그 밖의 팀 축(팀·소속·프로필·태스크·이슈·휴가)은 RLS 확장 정책이 받쳐 주므로 직접 쿼리로 읽고 쓴다.
 
@@ -21,13 +22,13 @@ definer 집계는 셋이고 그중 둘을 본 문서가 소유한다 — team_ov
 | 갱신 정책 | 낙관적 갱신을 쓰지 않는다. 팀 생성만 myTeams·adminTeams 두 키를 좁혀 무효화하고 나머지 변이는 invalidateAll()이다 — 소속·역할 변경은 tasks·profiles 가시성까지 바꾼다 |
 | 전역 규약 | 클라이언트 3종·에러 규격·toApiError 판정 순서·캐시 정책은 [01_conventions.md](./01_conventions.md)가 정본이다 |
 
-**my_access_history()는 DB에 있으나 앱이 호출하지 않는다** — 피열람 이력 화면이 없어 소비처가 0건이다. 표면 요약에 등재하지 않는다.
+**my_access_history()와 create_timesheet()는 마이그레이션 0640이 DROP했다 — DB에도 앱에도 없다.** 피열람 이력 화면과 타임시트 확정 기능이 없어 소비처가 사라졌고 함수도 함께 걷어냈다. 표면 요약에 등재하지 않으며 현행 기능처럼 서술하지 않는다.
 
 ## 표면 요약
 
 | # | 계층 | 이름 / 시그니처 | 권한 | 페이지네이션 | 기능ID |
 |:-:|------|------|------|------|------|
-| 1 | RPC | team_overview(p_team_id, p_from, p_to) — definer | 리딩 팀 리더·관리자 | 범위 쿼리 | F-TEAM-04 · F-EFF-08 |
+| 1 | RPC | team_overview(p_team_id, p_from, p_to) — definer | 리딩 팀 리더·관리자 | 범위 쿼리 | F-TEAM-04 · F-EFF-07 |
 | 2 | RPC | member_summary(p_user_id, p_from, p_to, p_scope) — definer | 본인 또는 리딩 팀 리더·관리자 | 범위 쿼리 | F-TEAM-08 · F-TEAM-16·17 · F-EFF-02 |
 | 3 | RPC | reassign_task(p_task_id, p_new_user_id) — definer | 관할 팀 리더·관리자 | — | F-TASK-03 |
 | 4 | 직접 쿼리(조회) | useMyTeams — 내 소속 팀·역할 | 본인 | — | F-TEAM-01 |
@@ -53,12 +54,12 @@ definer 집계는 셋이고 그중 둘을 본 문서가 소유한다 — team_ov
 
 ## 상세
 
-### 1. team_overview — 팀 구성원 개요 (RPC · F-TEAM-04 · F-EFF-08)
+### 1. team_overview — 팀 구성원 개요 (RPC · F-TEAM-04 · F-EFF-07)
 
 ```
 team_overview(p_team_id uuid, p_from date default null, p_to date default null)
   returns table (
-    user_id uuid, display_name text, avatar_url text,
+    user_id uuid, display_name text,
     logged_slots integer, total_slots integer, log_rate numeric,
     score numeric, grade efficiency_grade,
     open_task_count integer, overdue_task_count integer,
@@ -70,9 +71,9 @@ team_overview(p_team_id uuid, p_from date default null, p_to date default null)
 | 항목 | 내용 |
 |------|------|
 | 시그니처 | **3인자다.** p_from·p_to는 0620이 더한 선택 인자이며 둘 다 주거나 둘 다 생략한다. **구 시그니처 team_overview(uuid)는 존재하지 않는다** |
-| 검증 순서 | ① 미인증 → auth.unauthenticated ② 기간 한쪽만 → common.validation_failed ③ 기간 역전·두 일자 차이 365 초과 → efficiency.invalid_period ④ 팀 부재 → common.not_found ⑤ 리딩 팀도 관리자도 아님 → team.not_leader |
-| 감사 | 권한 통과 직후 **그 팀 구성원 중 조회자 본인을 제외한 수**만큼 team_access_logs에 INSERT(scope는 TEAM_OVERVIEW, team_id는 p_team_id) |
-| 반환 | **12컬럼**, 표시명 오름차순, memo 없음. 효율 성분은 구성원마다 private.calc_efficiency_core의 기간 합계 행을 취하며 표본 부족이면 score·grade가, 미설정이면 avatar_url이 NULL이다 |
+| 검증 순서 | ① 미인증 → auth.unauthenticated ② 기간 한쪽만 → common.validation_failed ③ 기간 역전·상한 초과 → 기간 오류 ④ 팀 부재 → common.not_found ⑤ 리딩 팀도 관리자도 아님 → team.not_leader |
+| 감사 | 권한 통과 직후 그 팀 구성원 수만큼 team_access_logs에 INSERT(scope는 TEAM_OVERVIEW, team_id는 p_team_id) |
+| 반환 | **11컬럼**, 표시명 오름차순, memo 없음. **avatar_url을 반환하지 않는다**(프로필 사진 표면 자체가 없다). 효율 성분은 구성원마다 private.calc_efficiency_core의 기간 합계 행을 취하며 표본 부족이면 score·grade가 NULL이다 — 생성 타입은 둘을 non-null로 선언하므로 앱이 경계에서 타입을 넓혀 받는다 |
 | 두 축 | 기간 축(logged_slots · total_slots · log_rate · score · grade)은 넘긴 기간을 따르고 생략 시 대상자 시간대의 당월 1일~오늘이다. 상태 축(open_task_count · overdue_task_count · open_issue_count · on_leave_today)은 **항상 현재 기준**이다 |
 | 쿼리 키 | ['team-overview', teamId, from, to] — **기간까지 넣는다.** 빼면 기간을 바꿔도 첫 결과가 재사용된다. 기간 없는 호출은 두 자리가 undefined인 별도 키다 |
 | 소비처 | 팀 관리 표(기간 없이 1회) · 효율 화면 팀 개요(기간을 실어 1회). 훅은 기간이 한쪽만 있으면 조회를 만들지 않는다 |
@@ -91,16 +92,17 @@ member_summary(p_user_id uuid, p_from date, p_to date,
 | 항목 | 내용 |
 |------|------|
 | 호출 인자 | 앱은 앞 세 인자만 넘긴다 — 앱이 남기는 감사 행의 scope는 항상 MEMBER_DETAIL이다 |
-| 검증 순서 | ① 미인증 → auth.unauthenticated ② 기간 NULL·역전·365 초과 → efficiency.invalid_period ③ 대상자가 본인이 아니고 is_my_member도 아님 → team.not_leader ④ 대상자 프로필 없음 → common.not_found |
+| 검증 순서 | ① 미인증 → auth.unauthenticated ② 기간 NULL·역전·상한 초과 → 기간 오류 ③ 대상자가 본인이 아니고 is_my_member도 아님 → team.not_leader ④ 대상자 프로필 없음 → common.not_found |
 | 감사 | 대상자가 조회자와 다를 때만 **1행**. team_id에는 조회자의 리딩 팀 중 대상자가 속한 팀을 싣고 관리자의 전사 열람은 NULL일 수 있다 |
-| 반환 | jsonb **5키 고정** — period · totals · by_day · by_category · by_task. **memo 키를 두지 않는다** |
-| totals | 6축 성분 · score · grade · logged_slots · skipped_slots · total_slots · occupied_minutes · concurrency. 전부 코어 반환이며 함수가 산식을 재구현하지 않는다. skipped_slots도 코어 값 그대로다(자체 계수는 근무 window 밖 건너뜀까지 세어 표면마다 값이 갈렸다) |
-| by_day | logged_slots · skipped_slots · total_slots · occupied_minutes · log_rate · entry_count. **점수·등급·태스크 계열 4축이 없다**(기간 단일값이라 totals에만 있다) |
-| by_category · by_task | 카테고리별 투입 분·비중, 태스크별 제한 시간·실투입. 비중은 서버 산출값이며 화면이 다시 나누지 않는다 |
+| 반환 | jsonb **7키** — period · totals · by_day · by_category · by_task · **leave_dates · holiday_dates**. **memo 키를 두지 않는다** |
+| totals | **3축 성분**(log_rate · due_rate · difficulty_rate) · score · grade · logged_slots · skipped_slots · total_slots · occupied_minutes · concurrency. 전부 코어 반환이며 함수가 산식을 재구현하지 않는다 |
+| by_day | logged_slots · skipped_slots · total_slots · occupied_minutes · log_rate · entry_count에 더해 **score · grade · due_rate · difficulty_rate**를 담는다(0670). 코어가 본인 경로와 똑같이 계산해 둔 값을 노출한 것이며 새 산식이 아니다. due_rate·difficulty_rate는 기간 단일값을 broadcast한 값이라 날짜별로 다르지 않고 **concurrency만 일자 축에 없어 NULL이다** |
+| by_category · by_task | 카테고리별 투입 분·비중, 태스크별 **실투입 분**. 비중은 서버 산출값이며 화면이 다시 나누지 않는다. **제한 시간 축은 v6에서 폐지됐다** |
 | 쿼리 키 | ['member-summary', userId, from, to] — **효율 대상자 경로와 타임시트 preview가 공유**해 왕복도 감사 행도 1건으로 합쳐진다 |
 | 경계 | 일자·기간 경계는 **대상자 시간대** 기준이며 열람자 시간대로 다시 자르지 않는다 |
 
 - 소비처는 셋이다 — 드릴다운 기록·분포 탭(11번), 드릴다운 효율 탭(useEfficiency의 팀원 분기), 타임시트 달력·집계 표(12번).
+- **0670 이후 팀원 조회가 본인과 같은 위젯 구성을 갖는다.** by_day에 score가 실려 추이 차트가 기록 충실도가 아니라 점수를 그리고, by_category·by_task가 함께 와 카테고리 분포와 태스크별 투입도 본인 화면과 동일하게 렌더된다.
 - 드릴다운 기간 피커는 시작일이 종료일보다 뒤이면 조회를 보내지 않는다 — 잘못된 기간의 열람 감사를 남기지 않기 위해서다.
 
 ### 3. reassign_task — 담당자 재지정 (RPC · F-TASK-03)
@@ -140,12 +142,12 @@ reassign_task(p_task_id uuid, p_new_user_id uuid) returns void
 
 | 축 | 내용 | 왕복 | 쿼리 키 |
 |:---:|------|:---:|------|
-| 1 · 기간 무관 | team_members 조회 후 프로필 행 · 최근 기록일(user_id 그룹 + logged_at 최댓값) · 미해결 이슈 수(그룹 + count) · 미완료 태스크 행(user_id, due_date) 넷을 **한 파동**으로 | 1 + 4 | ['team-members', teamId] |
+| 1 · 기간 무관 | team_members 조회 후 프로필 행 · 최근 기록일(user_id 그룹 + logged_at 최댓값) · 미해결 이슈 수(그룹 + count) · 미완료 태스크 행(user_id, due_at) 넷을 **한 파동**으로 | 1 + 4 | ['team-members', teamId] |
 | 2 · 현재 스냅샷 | team_overview를 기간 없이 1회(점수·등급·오늘 휴가) | 1 | ['team-overview', teamId, undefined, undefined] |
 | 3 · 기간 의존 | leaves를 (user_id, leave_type) 그룹 + count로 1회. 반차 0.5 가중은 클라이언트 합산 | 1 | ['team-leave-days', from, to, userIds] |
 
 - 표 10열은 표시명·이메일·역할·근무시간·최근 기록일·미해결 이슈·미완료 태스크·마감 초과·효율·휴가 일수다. 정렬·총원 카운트는 클라이언트 처리이며 null은 방향과 무관하게 뒤로 보낸다.
-- **마감 초과는 축2가 아니라 축1에서 낸다** — team_overview 값은 팀 무관이라 같은 행에서 미완료보다 마감 초과가 많거나 팝업이 비는 모순이 생긴다. 축1은 선택 팀만 읽어 4종 지표가 모두 팀 한정으로 일치한다. 기준일은 **담당자 시간대의 오늘**이며 지표 팝업 필터도 같은 함수(todayInTimezone)를 지난다. 최근 기록일도 기록 소유자 시간대로 환산하고 프로필을 못 읽으면 Asia/Seoul로 폴백한다.
+- **마감 초과는 축2가 아니라 축1에서 낸다** — team_overview 값은 팀 무관이라 같은 행에서 미완료보다 마감 초과가 많거나 팝업이 비는 모순이 생긴다. 축1은 선택 팀만 읽어 4종 지표가 모두 팀 한정으로 일치한다. 판정은 **마감 시각 경과(due_at < now())로 전면 통일됐다**(v6) — 시각 비교는 시간대와 무관하므로 담당자 시간대의 오늘을 유도할 필요가 없고, 표의 카운트와 팝업 목록이 같은 술어를 쓴다. 담당자 시간대는 **최근 기록일 환산 축으로만** 남으며 프로필을 못 읽으면 Asia/Seoul로 폴백한다.
 - 이슈 집계는 tasks로 가는 FK가 둘이라 관계(task_issues_task_fk)를 명시한 inner 임베드로 팀을 좁힌다 — 생략하면 PostgREST가 300으로 거부한다. 효율 화면도 이 훅을 **기간 없이** 불러 같은 캐시를 재사용한다(대상자 셀렉트 옵션 전용).
 
 ### 7. useUnassignedUsers — 미배정 사용자 (직접 쿼리(조회) · F-TEAM-03)
@@ -158,8 +160,8 @@ profiles 전체(표시명 정렬)와 team_members의 user_id 목록을 병렬로
 
 | 팝업 | 훅 | 질의 | 정렬 | 쿼리 키 |
 |------|------|------|------|------|
-| 미완료 태스크 | useMemberOpenTasks(overdueOnly=false) | tasks에서 담당자·팀·상태 DONE 아님, count exact 동반 | due_date 오름차순(null 마지막) → sort_key → id | ['team-member-tasks', teamId, 'open', page, perPage, userId] |
-| 마감 초과 | useMemberOpenTasks(overdueOnly=true) | 위에 더해 due_date 비어 있지 않음 + due_date < today를 **서버에서** 좁힘 | 같음 | ['team-member-tasks', teamId, 'overdue', page, perPage, userId] |
+| 미완료 태스크 | useMemberOpenTasks(overdueOnly=false) | tasks에서 담당자·팀·상태 DONE 아님, count exact 동반 | due_at 오름차순(null 마지막) → sort_key → id | ['team-member-tasks', teamId, 'open', page, perPage, userId] |
+| 마감 초과 | useMemberOpenTasks(overdueOnly=true) | 위에 더해 due_at 비어 있지 않음 + **due_at < now()** 를 **서버에서** 좁힘 | 같음 | ['team-member-tasks', teamId, 'overdue', page, perPage, userId] |
 | 미해결 이슈 | useMemberOpenIssues | task_issues에서 담당자·상태 OPEN + tasks 관계 명시 inner 임베드로 팀 좁힘 | created_at 내림차순 → id | ['team-member-issues', teamId, page, perPage, userId] |
 | 휴가(최근 30일) | useLeaves + 클라이언트 쪽 나눔 | 18번 참조 | leave_date | ['leaves', from, to, userId] |
 
@@ -167,7 +169,8 @@ profiles 전체(표시명 정렬)와 team_members의 user_id 목록을 병렬로
 - **perPage가 쿼리 키에 들어간다** — 쪽 크기가 상수가 아니라 다이얼로그 가용 높이와 표본 행 높이를 실측해 5~30 사이에서 산출한 가변값이라, 키에서 빼면 창 크기가 바뀌어도 키가 같아 낡은 쪽 크기의 결과가 그대로 나온다. scope는 open·overdue 캐시를 가른다(서버에서 좁혀 자르므로 부분집합이라도 공유할 수 없다).
 - **id 최종 tie-break**는 (user_id, team_id, sort_key)가 겹치는 조가 실재해 필요하다 — PK로 전순서를 만들어 쪽 경계의 중복·누락을 막는다.
 - 마지막 쪽을 보는 중 total이 줄면 PostgREST가 416(PGRST103)으로 거부한다. 오류로 죽이지 않고 흡수해 **총건수만 다시 받아** 올바른 쪽 수를 돌려주면 소비처가 다음 렌더에서 접힌다.
-- 팀·대상자가 없거나 마감 초과인데 기준일이 없으면 질의를 켜지 않는다. 무한 스크롤은 쓰지 않는다(팝업 무스크롤 원칙). 휴가만 클라이언트 쪽 나눔인 것은 최근 30일 상한이 이미 있고 useLeaves가 공용 훅이기 때문이다.
+- **기준 시각은 한 번만 찍는다** — 쪽 질의와 총건수 재조회가 각각 now()를 부르면 그 사이 경계를 넘은 태스크가 한쪽에만 들어 total이 어긋난다.
+- 팀·대상자가 없으면 질의를 켜지 않는다. 무한 스크롤은 쓰지 않는다(팝업 무스크롤 원칙). 휴가만 클라이언트 쪽 나눔인 것은 최근 30일 상한이 이미 있고 useLeaves가 공용 훅이기 때문이다.
 - tasks_select·task_issues_select 모두 is_my_member를 포함해 리더·관리자가 팀원 행을 **직접 select**할 수 있다 — definer 경유가 필요한 것은 work_logs 축뿐이다.
 
 ### 10. useTaskIssues — 이슈 목록 (직접 쿼리(조회) · F-BOARD-09)
@@ -192,7 +195,7 @@ taskId를 주면 그 태스크의 전 상태 이슈를, 주지 않거나 null이
 |------|------|
 | 단일 원천 | 집계 본체는 **member_summary(definer) 하나**다. 클라이언트가 축을 다시 계산하면 같은 기간이 화면마다 다른 값으로 보인다 |
 | 덧붙이는 축 | 대상자·기간의 leaves와 전역 holidays 두 범위 조회를 병렬로 실어 붙인다 — 투입 0분인 날이 미기록인지 정당한 휴무인지 집계만 보고 구분되게 한다 |
-| 실측 사실 | member_summary 반환은 5키 고정이라 leave_dates·holiday_dates를 담지 않는다. 그래서 이 두 축은 **항상** 위 두 조회에서 온다 |
+| 우선순위 | member_summary 반환에 leave_dates·holiday_dates가 **이미 비어 있지 않으면 그 값이 정본**이고, 비어 있을 때만 위 두 조회 결과로 채운다. 확정본과 미리보기가 갈리지 않게 하려는 분기다 |
 | 쿼리 키 | ['timesheet-preview', userId, from, to] — memberSummary와 **키를 나눈다.** 같은 키에 담으면 어느 쪽이 먼저 채우느냐에 따라 leaveDates가 비는 경합이 생긴다 |
 | 달력·집계 공유 | 달력 셀용 월 범위 집계(useTimesheetMonthSnapshot)는 preview의 얇은 별칭이다. 선택이 그 달 전체면 키가 일치해 조회가 1건으로 합쳐진다 |
 | 대상자 선택 | 팀은 19번(전체 팀), 대상자는 6번(그 팀 팀원)에서 온다 |
@@ -230,7 +233,7 @@ DB 트리거·RPC는 도메인 코드를 문자열로 RAISE한다. toApiError가
 | team.not_admin | 403 | 비관리자의 teams·team_members·타인 profiles 쓰기, 마지막 관리자 강등·제명 가드 | ✔ |
 | team.not_leader | 403 | team_overview의 팀이 관할 밖 · member_summary의 대상자가 내 팀원 아님 · reassign_task의 태스크가 관할 밖 | ✔ |
 | team.not_member | 403 | reassign_task의 새 담당자가 그 팀 소속이 아님 | ✔ |
-| team.field_locked | 403 | 리더 전용 컬럼(제한 시간·난이도·담당자·시작일·마감일 등) 변경 시도 | ✔ |
+| team.field_locked | 403 | 리더 전용 **잠금 5컬럼**(담당자·팀·난이도·시작일·마감) 변경 시도 | ✔ |
 | team.reassign_blocked | 409 | 연결 기록이 있어 담당자 직접 UPDATE 불가 — 문안이 재지정 기능을 안내한다 | ✔ |
 | team.member_has_tasks | 409 | 미완료 태스크가 남아 제명 불가 — 문안이 재지정 후 재시도를 안내한다 | ✔ |
 | team.team_has_tasks | 409 | 태스크가 남은 팀 삭제 불가(tasks_team_fk가 ON DELETE RESTRICT) | ✔ |
@@ -239,12 +242,13 @@ DB 트리거·RPC는 도메인 코드를 문자열로 RAISE한다. toApiError가
 | task.issue_content_immutable | 403 | 이슈 본문 수정 시도 | ✔ |
 | task.issue_resolution_immutable | 403 | 기록된 처리 내용 수정·삭제 시도 | ✔ |
 | settings.invalid_work_hours | 422 | 팀원 프로필 수정에서 근무 종료가 시작 이하이거나 시각 형식 오류 | — |
-| efficiency.invalid_period | 400 | team_overview·member_summary의 기간 NULL·역전·365 초과 — **앱에 문자열이 없어 코드 그대로 노출된다** | — |
+| **efficiency.invalid_period** | **400** | team_overview·member_summary의 기간 NULL·역전·상한 초과. **DB 전용 코드라 앱 소스에 문자열이 없고 코드 그대로 노출된다** | — |
 | common.validation_failed | 400 | 팀 이름 1~50자·표시명 1~30자 위반, team_overview에 기간을 한쪽만 넘김 | ✔ |
 | common.conflict | 409 | 이미 그 팀에 소속된 사용자 배정(복합 PK 위반) | — |
 | common.not_found | 404 | 팀·대상자·태스크 부재 또는 권한 밖(0행) | ✔ |
 
 - 18종이다 — team 9 · task 2 · common 3 · auth 2 · settings 1 · efficiency 1. refineTeamError 정제 표에 오르는 것은 그중 **15종**이다(settings.invalid_work_hours · common.conflict · efficiency.invalid_period 제외). task 접두 2종은 이슈 표면([06_board_tasks.md](./06_board_tasks.md) 소유)이 같은 정제 함수를 지나기 때문에 여기에 있다.
+- **efficiency.invalid_period는 전수 56종에 포함된다.** 앱 소스에 문자열이 없어도 드릴다운·효율 화면의 기간 피커가 상한을 검사하지 않아 **발화 경로가 실재**한다 — 화면은 시작일 ≤ 종료일만 보고 조회를 보낸다. 정제 계층을 거치지 않아 상태 400·코드 문자열이 그대로 토스트에 뜬다.
 - 직원 관리 경로의 team.handover_target_not_member · team.handover_invalid_target 2종은 [15_admin.md](./15_admin.md) 소유이며 이 둘을 더하면 team 접두는 11종이 된다.
 - 화면 계층 보정이 하나 더 있다 — 관리 컨트롤이 관리자에게만 렌더되므로 team.not_admin은 실제로는 대부분 마지막 관리자 보호이고, common.conflict는 "역할 변경을 쓰라"로 다시 쓴다. 전수 정본은 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md), 06_api 미러는 [02_errors.md](./02_errors.md)다.
 
@@ -256,12 +260,12 @@ DB 트리거·RPC는 도메인 코드를 문자열로 RAISE한다. toApiError가
 | team_members | 조회(4·6·7) · INSERT·UPDATE·DELETE(14·15·17) | 내 팀의 모든 행 읽기 · 쓰기는 관리자. DELETE 전 가드가 미완료 태스크를 검사한다 |
 | team_access_logs | team_overview · member_summary가 append | **세션 INSERT 정책이 없다.** append-only이며 definer 집계 함수만 기록한다 |
 | profiles | 조회(4·5·6·7) · UPDATE(16) | 본인·같은 팀·관리자 읽기 · 쓰기는 본인 또는 관리자. is_admin은 가드 2종이 따로 잠근다 |
-| tasks | 조회(6·8) · reassign_task가 담당자 갱신 | 본인 + 팀 확장. 6컬럼 가드가 리더 전용 컬럼을 잠근다 |
+| tasks | 조회(6·8) · reassign_task가 담당자 갱신 | 본인 + 팀 확장. 컬럼 가드가 리더 전용 **5컬럼**을 잠근다 |
 | task_issues | 조회(6·9·10) · reassign_task가 담당자 갱신 | 보고자 본인 또는 담당자가 내 팀원 |
 | work_logs · work_log_entries | **직접 접근 없음.** member_summary가 definer로 집계하고 reassign_task가 연결을 해제한다 | SELECT 정책이 본인 전용이며 팀 읽기 확장이 없다 |
 | leaves | 조회(6·11·12·18) | 본인 또는 내 팀원 읽기 · 쓰기는 본인 |
 | holidays | 조회(12) | 전원 읽기 · 쓰기 정책 없음(service role 전용) |
-| categories · app_settings · notification_settings · daily_work_schedules | member_summary·코어가 definer로 읽는다 | 효율 분모·배분 계수·등급 컷오프의 입력이다([08_efficiency.md](./08_efficiency.md)) |
+| categories · app_settings · notification_settings · daily_work_schedules | member_summary·코어가 definer로 읽는다 | 효율 분모·등급 컷오프의 입력이다([08_efficiency.md](./08_efficiency.md)). **배분 계수(categories.productivity_weight)는 v6에서 폐지됐다** |
 
 ## 추적성
 

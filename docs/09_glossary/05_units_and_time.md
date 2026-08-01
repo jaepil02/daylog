@@ -2,7 +2,8 @@
 
 > **대상**: DayLog 전 저장·계산·표시의 단위·시간·경계 규칙
 > **작성일**: 2026-07-29
-> **원천**: db_migration/0010(profiles·app_settings) · 0030(work_logs) · 0750·0950(calc_efficiency) · 라이브 app_settings 실측(id=1) · daylog/src/lib/time.ts · daylog/src/lib/work-slots.ts
+> **개정일**: 2026-08-01 — 입력 단위가 기록 슬롯 30분과 설정 계열 10분으로 갈린 사실을 반영하고, 마감을 정시 단위 timestamptz로 정정. 효율 v6로 시간 축을 셋에서 **둘**로 축소
+> **원천**: db_migration/0010(profiles·app_settings) · 0050(work_logs) · 0630_efficiency_v6_three_axes.sql · 0640_drop_unused_objects.sql · 라이브 app_settings 실측(id=1, 2026-08-01) · daylog/src/lib/time.ts(TIME_STEP_MINUTES · DEFAULT_DUE_HOUR) · daylog/src/lib/work-slots.ts
 
 기간·시각·일자의 단위와 시간대 경계 판정을 단일하게 규정한다. DayLog 시간 설계의 두 난제 — 시간대를 바꿔도 표시 시각이 유지되는 것과 30분 경계를 놓치지 않는 것 — 이 여기에 근거한다. 핵심 규칙은 **UTC 저장·사용자 시간대 표시**이며, 절대 시각은 어떤 설정 변경에도 재기록하지 않는다.
 
@@ -10,22 +11,35 @@
 
 | 대상 | 타입 | 단위·규칙 |
 |------|------|-----------|
-| 기간·소요(저장값) | integer | 분 단위 정수 — estimated_minutes · interval_minutes · base_work_minutes · break_minutes · notification_settings.snooze_minutes(하위 호환 존치, 앱 미사용) |
+| 기간·소요(저장값) | integer | 분 단위 정수 — interval_minutes · base_work_minutes · break_minutes |
 | 점유 분(파생값) | integer | 기록 슬롯 수 × 30 — 사용자가 실제로 소비한 시간. **저장하지 않고 조회 시 산출**한다 |
 | 투입 분(파생값) | integer | 항목이 놓인 슬롯당 30 — 동시 진행이어도 각 항목이 30을 온전히 갖는다. **저장하지 않고 조회 시 산출**한다 |
-| 배분 투입 분(파생값) | integer | 슬롯 30분을 그 슬롯 항목들의 categories.productivity_weight 비례로 배분한 값 — **슬롯 내 합은 항상 30**. 효율 v5의 공수 정확도·공수 소화율 2성분 전용 내부 축이며 표시 축이 아니다 |
 | 동시 진행 밀도(파생값) | numeric | Σ항목 수 ÷ 기록 슬롯 수. 기간값이 아니라 **비율**이다 |
 | 시각 | timestamptz | UTC 저장, 표시·경계 판정은 사용자 시간대로 변환 |
 | 슬롯 시각 | timestamptz | work_logs.logged_at — **UTC 30분 그리드**(분 ∈ {0, 30} · 초 0). CHECK로 강제한다 |
-| 일자·기간 경계 | date | 사용자 시간대 기준으로 산출 — used_on · due_date · start_date · period_start · period_end · leave_date · work_date · sent_on |
+| 마감 시각 | timestamptz | tasks.due_at — **정시 단위**(분·초 0). 화면은 0~23시 셀렉트로 입력받고 기본값은 18시다 |
+| 일자·기간 경계 | date | 사용자 시간대 기준으로 산출 — used_on · start_date · period_start · period_end · leave_date · work_date · sent_on |
 | 벽시계 | time | work_start · work_end · start_time · end_time · checkin_window_start · checkin_window_end — 사용자 시간대 벽시계 |
-| 제외 시간대 | jsonb | notification_settings.exclusions — 벽시계 구간 배열(예: 점심 12:00~13:00) |
+| 제외 시간대 | jsonb | notification_settings.exclusions — 벽시계 구간 배열(예: 점심 12:30~13:30) |
 | 색상 | text | hex #RRGGBB |
-| 가중치 | numeric(3,2) | categories.productivity_weight — 0~1 |
 | 난이도 | smallint | tasks.difficulty — 1~5 정수 |
 | 효율 점수 | numeric | 0~100. 표본 부족 시 NULL |
 
-**기간값은 저장값·파생값을 통틀어 전부 정수 분이다.** 점유 분·투입 분·배분 투입 분이 30의 배수 또는 30 이하 정수 배분이라 기간 단위에 numeric 예외를 두지 않는다. numeric인 것은 비율·계수(동시 진행 밀도 · 효율 성분 · productivity_weight · 효율 점수 · tasks.sort_key)뿐이며 이들은 기간값이 아니다.
+**기간값은 저장값·파생값을 통틀어 전부 정수 분이다.** 점유 분·투입 분이 30의 배수라 기간 단위에 numeric 예외를 두지 않는다. numeric인 것은 비율·계수(동시 진행 밀도 · 효율 성분 · 효율 점수 · tasks.sort_key)뿐이며 이들은 기간값이 아니다.
+
+## 입력 단위 — 세 축을 혼동하지 않는다
+
+**단위가 하나가 아니다.** 기록 슬롯·설정 계열 시간·마감이 각각 다른 단위를 쓰며, 강제 지점도 다르다.
+
+| 축 | 입력 단위 | 대상 | 강제 지점 |
+|------|:--------:|------|-----------|
+| **업무 기록 슬롯** | **30분 고정** | work_logs.logged_at | **DB CHECK** work_logs_slot_boundary_chk — UTC 30분 그리드를 벗어난 값은 저장 자체가 거부된다 |
+| **설정 계열 시간** | **10분** | 개인 근무시간(work_start · work_end) · 일별 근무시간(start_time · end_time) · 제외 시간대(exclusions) · 출근 창(checkin_window_start · checkin_window_end) | **앱 검증** — daylog/src/lib/time.ts의 TIME_STEP_MINUTES = 10과 isTimeStepBoundary. DB는 순서 CHECK(end > start)만 본다 |
+| **마감** | **정시(1시간)** | tasks.due_at | **앱 입력 형태** — 화면이 0~23시 셀렉트를 제공하고 기본값은 DEFAULT_DUE_HOUR = 18이다. DB에 시각 단위 CHECK는 없다 |
+
+- **30분과 10분을 섞지 않는다.** 근무시간을 10분 단위로 정할 수 있어도 기록 슬롯은 30분 격자에 스냅된다 — 효율 분모는 근무 window를 30분 격자로 내림·올림해 전개한다.
+- 설정 계열의 종전 30분 격자 강제는 폐지됐다(2026-07-30 확정). 10분 단위는 **앱 검증뿐이라 서버가 최종 방어선이 아니다** — DB에 직접 쓰면 10분 배수가 아닌 값도 들어간다.
+- 마감의 정시 단위도 화면 입력 형태일 뿐이며 DB 제약이 아니다. 레거시 행을 옮긴 db_migration/0631이 당일 18:00으로 재정렬한 것도 같은 관행을 따른 것이다.
 
 ## 30분 슬롯 정의
 
@@ -38,27 +52,27 @@
 
 ## 시간 축 규약(동시 진행)
 
-**한 슬롯에 항목을 여럿 두는 것은 그 30분 동안 여러 업무를 동시에 진행했다는 뜻이다.** 30분을 쪼개 나눠 갖는 것이 아니므로 각 항목이 30분을 온전히 갖고, 그러면서도 사용자가 소비한 시간은 여전히 30분이다. 시간을 **세 축**으로 분리한다.
+**한 슬롯에 항목을 여럿 두는 것은 그 30분 동안 여러 업무를 동시에 진행했다는 뜻이다.** 30분을 쪼개 나눠 갖는 것이 아니므로 각 항목이 30분을 온전히 갖고, 그러면서도 사용자가 소비한 시간은 여전히 30분이다. 시간 축은 **둘**이다 — 효율 v6가 공수 2성분을 폐지하면서 배분 투입 분 축이 함께 사라졌다.
 
 | 축 | 산출 | 합산 | 답하는 질문 |
 |------|------|:--:|-----------|
 | **점유 분** | 기록 슬롯 수 × 30 | 가능 | 이 사람이 얼마나 일했는가 |
 | **투입 분** | 그 항목이 놓인 슬롯당 30 | **불가**(중복) | 이 업무에 얼마나 걸렸는가 |
-| **배분 투입 분** | 슬롯 30분 × 그 항목의 productivity_weight ÷ 슬롯 내 가중치 합 | 가능(슬롯 합 30) | 효율 공수 2성분의 실투입 입력 |
-| **동시 진행 밀도** | Σ항목 수 ÷ 기록 슬롯 수 | 비율 | 얼마나 병행했는가 |
+
+동시 진행 밀도(Σ항목 수 ÷ 기록 슬롯 수)는 **비율이라 시간 축이 아니다** — 위 둘과 같은 표에서 세지 않는다.
 
 | 슬롯 항목 수 | 항목당 투입 분 | 슬롯 투입 분 합 | 슬롯 점유 분 | 밀도 |
 |:-----------:|:-------------:|:-------------:|:-----------:|:---:|
 | 1 | 30 | 30 | 30 | 1.0 |
 | 2 | 30 | 60 | 30 | 2.0 |
 | 3 | 30 | 90 | 30 | 3.0 |
-| 6 | 30 | 180 | 30 | 6.0 |
+| 4 | 30 | 120 | 30 | 4.0 |
 
 - **투입 분 합을 점유 분과 같은 축에서 더하지 않는다.** 투입 분은 업무 하나를 두고 보면 실제 경과와 일치하지만 여러 업무에 걸쳐 합하면 같은 30분이 여러 번 세어진다.
-- 카테고리별 시간·태스크 실투입 시간·AI 요약 입력이 **투입 분**을 쓴다. **업무 집중 비중은 투입 분이 아니다** — 시간 가중이 아니라 슬롯별 평균 가중치의 슬롯 균등 평균이라 축이 다르다.
-- **배분 투입 분은 효율 v5의 공수 정확도·공수 소화율 2성분 전용 내부 축**이며 화면 표시 축이 아니다 — 화면이 보여 주는 시간은 그대로 점유 분과 투입 분이고, 배분 값이 노출되는 자리는 공수 정확도 드릴다운뿐이다.
-- 셋 다 **컬럼으로 저장하지 않고 조회 시 산출**한다.
-- 슬롯당 항목 수에는 **상한을 두지 않는다**. 효율 공수 2성분이 배분 투입 분(슬롯 합계는 항상 30)으로 옮겨 가면서 항목 수가 시간 총량을 팽창시키지 못하게 됐다. app_settings.max_entries_per_slot 컬럼(라이브값 6)은 하위 호환으로 존치하되 트리거가 읽지 않는다.
+- 카테고리별 시간·태스크 실투입 시간·AI 요약 입력이 **투입 분**을 쓴다.
+- **효율 점수는 어느 시간 축도 성분으로 쓰지 않는다.** v6 3축은 기록 슬롯 비율(기록 충실도)과 태스크 난이도 합(납기 준수율·이행 난이도 비중)으로 산출하며, 점유 분·투입 분은 표시 축으로만 남는다.
+- 둘 다 **컬럼으로 저장하지 않고 조회 시 산출**한다.
+- 슬롯당 항목 수에는 **상한을 두지 않는다**. 효율 성분이 항목 수에 의존하지 않아 항목을 늘려도 점수가 팽창하지 않는다. 근거 컬럼 app_settings.max_entries_per_slot은 db_migration/0640에서 삭제됐고, 이름이 남은 트리거 work_log_entries_limit_guard는 건너뜀 슬롯 차단만 수행한다.
 - 건너뜀 슬롯(skipped = true)은 항목을 가질 수 없다 — 점유도 투입도 발생하지 않는다.
 
 ## 근무시간 규칙(자율출근제)
@@ -91,7 +105,9 @@
 1. daily_work_schedules[user_id, 해당 일자]가 있으면 그 start_time ~ end_time
 2. 없으면 profiles.work_start ~ profiles.work_end(개인 기본값)
 
-이 순서는 **전 소비처 공통**이며 각자 재정의하지 않는다. daylog/src/lib/work-slots.ts의 resolveDayWindow가 같은 규칙을 크론·리마인더 경로에서 재현한다(세션이 없어 RPC를 부를 수 없는 경로의 복제이며 정본은 DB의 calc_efficiency 계열이다).
+이 순서는 **전 소비처 공통**이며 각자 재정의하지 않는다. daylog/src/lib/work-slots.ts의 resolveDayWindow가 같은 규칙을 크론·리마인더 경로에서 재현한다 — 세션이 없어 RPC를 부를 수 없는 경로의 복제이며 **정의처는 private.calc_efficiency_core 하나**다.
+
+work-slots.ts 헤더 주석이 정본으로 인용하는 마이그레이션 경로는 **현재 db_migration에 존재하지 않는 낡은 참조**다(2026-08-01 파일 목록 대조). 구조만 위 서술대로 읽고 그 경로를 인용하지 않는다.
 
 ### 효율 분모(단일 정본)
 
@@ -124,7 +140,8 @@
 ## 날짜 경계 판정
 
 - **UTC 시각(슬롯)**: work_logs.logged_at은 UTC timestamptz다. 절대 시각이 진실이며 시간대 변경에 불변이다.
-- **사용자 시간대 date(기간·일자)**: 1일 상한(ai_usage_logs.used_on) · 마감(tasks.due_date) · 요약 기간(ai_summaries.period_start/period_end) · 휴가(leaves.leave_date) · 일별 근무(daily_work_schedules.work_date)의 경계는 사용자 시간대로 판정한다.
+- **사용자 시간대 date(기간·일자)**: 1일 상한(ai_usage_logs.used_on) · 시작일(tasks.start_date) · 요약 기간(ai_summaries.period_start/period_end) · 휴가(leaves.leave_date) · 일별 근무(daily_work_schedules.work_date)의 경계는 사용자 시간대로 판정한다.
+- **마감(tasks.due_at)은 date가 아니라 timestamptz다.** 준수 판정은 완료 시각과의 원시 비교이며 어느 쪽도 일자로 절사하지 않는다. 표시·일자 비교(간트 막대·카드 라벨·지연 배지)만 담당자 시간대로 환산한다.
 - **서비스 기준 시간대 고정(유일한 예외)**: 메일 발송량 **합산** 상한의 하루 경계만 서비스 기준 시간대(app.service_timezone GUC 폴백 Asia/Seoul)로 고정한다. 이 상한은 사용자별이 아니라 전 사용자 대상이라 기준 시간대를 특정 사용자에게서 가져올 수 없고, 크론 경로에는 세션 사용자가 아예 없다.
 - 같은 크론 안에서도 **멱등 확인(사용자별)은 사용자 시간대**, **합산 상한 검사는 서비스 기준 시간대**로 경계가 다르다 — 스코프가 다르기 때문이며 의도된 구분이다.
 - **주간 조회는 단일 범위 쿼리**다. 사용자 시간대 기준 주 범위를 산출한 뒤 7일치를 한 번에 로드한다.

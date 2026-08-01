@@ -2,7 +2,8 @@
 
 > **대상**: LOG-DAY (+ 화면 내 요소 3종 — SlotEditDialog · WorkScheduleDialog · LeaveDialog)
 > **작성일**: 2026-07-29
-> **원천**: daylog/src/app/(app)/timetable/page.tsx · components/timetable/{TimetableView,WeekCanvas,SlotEditDialog,WorkScheduleDialog,LeaveDialog}.tsx · lib/data/mutations/{worklog,leaves,work-schedules}.ts (.omc/handoffs/asbuilt/app_facts.md §1.3 · screen_facts.md §2.7)
+> **개정일**: 2026-08-01 — WorkScheduleDialog의 시각 입력을 네이티브 time에서 **10분 단위 시·분 셀렉트**로 정정(커밋 7f9182c) · 건너뜀 생성 경로가 QUICK-MODAL 단독임을 명시
+> **원천**: daylog/src/app/(app)/timetable/page.tsx · components/timetable/{TimetableView,WeekCanvas,SlotEditDialog,WorkScheduleDialog}.tsx · components/leave/LeaveDialog.tsx · lib/data/mutations/{worklog,leaves,work-schedules}.ts (.omc/handoffs/asbuilt/component_facts.md §8·§9.10 · screen_verify_20260801.md §2.2 · app_facts.md §1.3)
 
 LOG-DAY는 타임라인(일간)과 히트맵(주간) 두 뷰를 SegmentedButton으로 토글하는 **단일 화면**이다. 히트맵 뷰의 상세 명세는 [07_weekly.md](./07_weekly.md)가 별도로 담당하며, 본 문서는 타임라인 뷰·날짜 내비게이션·슬롯 편집·휴가·자율출근 근무시간을 담는다. 구 WEEK-HEATMAP 화면코드는 폐지되어 라우트/timetable/week는 리다이렉트 스텁으로만 남는다(README 참조).
 
@@ -30,7 +31,7 @@ LOG-DAY는 타임라인(일간)과 히트맵(주간) 두 뷰를 SegmentedButton�
 | 빈 슬롯 기록 작성·기존 블록 편집 진입 | + 버튼으로 SlotEditDialog(단일). 기록 블록 클릭 시 블록이 덮는 슬롯 전체 + 기존 로그로 편집창(휴가일이어도 기존 기록 편집은 막지 않는 의도적 비대칭) | F-LOG-03 |
 | 연속 동일 기록 블록 병합 표시 | 인접 슬롯의 **항목 배열 전체**(카테고리+메모+태스크, 순서 포함)가 같으면 하나의 블록으로 span 렌더 | F-LOG-04 |
 | 범위 선택 일괄 입력 | 세로 드래그(마우스 전용)·"범위 선택" 버튼(터치 대체)·Shift+클릭 3경로. 미리보기 하이라이트, 휴가·공휴일 슬롯 자동 배제(0개면 열지 않음), 기존 기록 포함 시 덮어쓰기 경고 배너 | F-LOG-05 |
-| 건너뜀 슬롯 표시·해제·재기록 | skipped=true거나 항목 0개 슬롯을 "건너뜀" 라벨로 렌더, 셀 안 "해제"로 deleteWorkLog(슬롯 행 삭제=빈 슬롯 복귀), 클릭 시 새 입력 취급 | F-LOG-11 |
+| 건너뜀 슬롯 표시·해제·재기록 | skipped=true거나 항목 0개 슬롯을 "건너뜀" 라벨로 렌더, 셀 안 "해제"로 deleteWorkLog(슬롯 행 삭제=빈 슬롯 복귀), 클릭 시 새 입력 취급. **이 화면에는 건너뜀을 만드는 경로가 없다** — 생성은 QUICK-MODAL의 "건너뛰기" 버튼 하나뿐이고(앱 전체 유일), 타임라인·히트맵은 해제와 덮어쓰기만 한다. SlotEditDialog에도 건너뜀 토글이 없다 | F-LOG-11 |
 | 24시간 확장 구간 | 상단(00:00~근무시작)·하단(근무종료~24:00) 펼침/접기. 근무 외 기록이 1건이라도 있으면 기본 펼침, 접힌 라벨에 "· 기록 N건" | F-LOG-12 |
 | 현재 시각 라인·근무 window 톤다운·제외/주말 표시 | 오늘이 표시 범위에 있으면 현재 슬롯 위치에 라인(1분 갱신), 근무 window 밖 슬롯은 톤다운, 제외 시간대·주말 표시(입력은 막지 않음) | F-LOG-13 |
 | 동시 진행 시각 표현·블록 툴팁 | 단일 카드는 대표 항목+"+N" 뱃지, 병합 블록은 시간범위→태스크→메모→카테고리 점(최대 4개)+"외 N건 동시". 툴팁에 항목 전체 목록 | F-LOG-14 |
@@ -104,7 +105,7 @@ LOG-DAY는 타임라인(일간)과 히트맵(주간) 두 뷰를 SegmentedButton�
 | 근무시간 저장 | daily_work_schedules에 onConflict:user_id,work_date upsert(하루 1행) | F-LOG-18 |
 | 기본값으로 되돌리기 | 기존 행이 있을 때만 노출, 그날 행 삭제 → 개인 기본값 폴백(0행 삭제도 멱등 성공) | F-LOG-18 |
 
-**주요 UI 요소**: 출근 프리셋 칩, 출근/퇴근 time input(step=600), 창 밖 경고 문구, 자동계산 안내, 미설정일 폴백 안내("지금은 기본 근무시간(09:00~18:00)이 적용 중").
+**주요 UI 요소**: 출근 프리셋 칩, 출근·퇴근 시각 입력(**시 셀렉트와 분 셀렉트 조합, 분은 10분 단위 6선택지**), 창 밖 경고 문구, 자동계산 안내, 미설정일 폴백 안내("지금은 기본 근무시간(09:00~18:00)이 적용 중"). 2026-07-31 커밋 7f9182c에서 브라우저 네이티브 time 입력을 이 조합으로 교체했다 — 네이티브 피커의 step 속성은 스피너 간격에만 반영될 뿐 선택지 자체를 좁히지 못하고 브라우저마다 동작이 달라, 단위를 강제하려면 선택지를 직접 소유해야 하기 때문이다. 값 계약은 "HH:MM" 문자열 그대로다.
 
 **상태·에러**: 출퇴근 순서 검증(퇴근≤출근 시 필드 에러+토스트, 최종 강제는 DB CHECK → settings.invalid_work_schedule/422). **낙관적 갱신 아님**(await 후 toast, invalidateAll()만).
 

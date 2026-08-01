@@ -2,7 +2,8 @@
 
 > **대상**: DASH 도메인의 데이터 표면 — 당일 기록률·카테고리 분포·미기록 시간대·진행 중 태스크 4위젯이 소비하는 조회와 그 파생 집계
 > **작성일**: 2026-07-29
-> **원천**: daylog/src/app/(app)/dashboard/page.tsx · daylog/src/components/dashboard/RecordRateCard.tsx · CategoryDonutCard.tsx · MissedSlotsCard.tsx · TasksWidget.tsx · daylog/src/lib/data/queries.ts · daylog/src/lib/data/keys.ts · daylog/src/lib/time.ts
+> **개정일**: 2026-08-01 — 폐지된 dashboard_today RPC 서술 제거(DB·생성 타입 어디에도 없다) · 진행 중 태스크 위젯의 범위가 RLS 가시 범위 전량임을 실측으로 확정
+> **원천**: daylog/src/app/(app)/dashboard/page.tsx · daylog/src/components/dashboard/RecordRateCard.tsx · CategoryDonutCard.tsx · MissedSlotsCard.tsx · TasksWidget.tsx · daylog/src/lib/data/queries.ts · daylog/src/lib/data/keys.ts · daylog/src/lib/time.ts (.omc/handoffs/asbuilt/app_facts.md §0.3·§4 · screen_verify_20260801.md 갭 1)
 
 대시보드는 **전용 표면을 하나도 갖지 않는다.** 4위젯은 다른 도메인이 소유하는 조회 훅 다섯을 그대로 구독하고, 화면에 필요한 수치를 각 컴포넌트가 렌더 시점에 산출한다. 대시보드 전용 RPC·Route Handler·변이는 없으며 읽기 전용 화면이다.
 
@@ -18,7 +19,7 @@
 | 권한 | 전 표면 인증 사용자 본인 기준이다. 다만 진행 중 태스크 위젯은 담당자 필터가 없어 RLS 가시 범위를 그대로 싣는다(#5 참조) |
 | 로딩·실패 | 조회 훅은 로딩과 실패를 모두 null로 돌려주고 위젯은 그 상태에서 스켈레톤을 그린다 — 위젯에 오류 표시가 없다 |
 | 무효화 | 전용 캐시 키가 없다. 어떤 변이든 성공 후 invalidateAll()이 걸리면 위젯이 함께 갱신된다 |
-| 미호출 함수 | DB의 dashboard_today()는 앱이 호출하지 않는다. stats_category_minutes도 대시보드는 쓰지 않는다 — 상세 절 끝에 적는다 |
+| 대시보드 전용 집계 함수 | 없다. stats_category_minutes도 대시보드는 쓰지 않는다 — 도넛은 슬롯 배열에서 직접 산출한다(상세 절 끝 참조) |
 
 ## 표면 요약
 
@@ -83,7 +84,7 @@
 | 폴백 | 이름을 못 찾으면 표시명 미분류·기본 회색으로 그린다 |
 | 소유 | [04_worklog.md](./04_worklog.md) #4 |
 
-- productivity_weight는 대시보드에서 쓰지 않는다 — 배분 투입 분 축은 효율 산식 전용이다.
+- 도넛이 쓰는 컬럼은 id·name·color뿐이다. 구 카테고리 생산성 가중치 컬럼은 효율 v6 개편으로 삭제됐다([09_settings.md](./09_settings.md)).
 
 ### 5. useTasks — 진행 중 태스크 (직접 쿼리(조회) · F-DASH-05)
 
@@ -91,13 +92,14 @@
 |------|------|
 | 쿼리 키 | ["tasks"] — 보드 화면과 캐시를 공유한다 |
 | 조건 | tasks 전 행 select. **담당자 필터를 걸지 않는다** |
-| 권한 | tasks_select 정책(user_id = auth.uid() OR is_my_member(user_id))이 가시 범위를 정한다 — 팀장 세션에는 리딩 팀원의 태스크가, 관리자 세션에는 전사 태스크가 함께 실린다 |
+| 권한 | tasks_select 정책(user_id = auth.uid() OR is_my_member(user_id))이 가시 범위를 정한다 — **팀장 세션에는 리딩 팀원의 태스크가, 관리자 세션에는 전사 태스크가 함께 실린다** |
 | 대시보드 사용 | 진행 상태만 필터해 목록으로 그린다. 마감 강조(기한 초과·오늘 마감)는 dueDate와 기준 일자의 문자열 비교다 |
 | 소유 | [06_board_tasks.md](./06_board_tasks.md) |
 
-- 요약 카운트(미완료 수·지연 수·다음 마감일)를 받아오는 표면이 없어 위젯은 목록만 그린다. 행 클릭은 보드 허브의 제자리 상세 패널로 이동한다(경로 쿼리 task=).
+- **이 위젯은 본인 태스크만 보여주지 않는다.** 위젯 코드가 진행 상태로만 거르고 담당자 조건을 걸지 않으며, useTasks가 RLS 가시 범위 전량을 반환하기 때문이다. 2026-08-01 실브라우저 실측에서 관리자 화면에 6건이 떴고 그중 1건이 다른 사용자 소유·다른 팀 태스크였다(본인 진행 중은 5건). 나머지 3위젯은 본인 기록만 본다 — **한 화면 안에서 위젯마다 범위 축이 다르다.**
+- 요약 카운트(미완료 수·지연 수·다음 마감일)를 받아오는 표면이 없어 위젯은 목록만 그린다. 행 클릭은 화면을 떠나지 않고 태스크 상세 팝업을 열고, 그 팝업의 "칸반보드에서 열기"를 눌렀을 때만 보드 허브로 이동한다(경로 쿼리 task=).
 
-**미호출 DB 함수** — dashboard_today()는 기록 슬롯·총 슬롯·기록률·항목 수·점유 분·동시 진행 밀도·최다 카테고리·미완료/지연 태스크 수·다음 마감일을 한 번에 돌려주도록 DB에 존재하지만 **앱 코드에 호출부가 없다**(생성 타입 정의에만 나타난다). 위 4위젯이 그 자리를 대신하며, 그 대가로 근무 window 축이 효율 분모 정본과 갈리고 집계가 클라이언트에 남는다. **stats_category_minutes도 대시보드는 호출하지 않는다** — 도넛은 #1의 슬롯 배열에서 직접 산출하며, 그 RPC의 소유 문서는 [08_efficiency.md](./08_efficiency.md)다.
+**대시보드 전용 집계 함수는 없다.** 기록 슬롯·총 슬롯·기록률·점유 분 따위를 한 번에 돌려주는 dashboard_today 함수는 **DB에도 생성 타입에도 존재하지 않는다**(호출부 0건·생성 타입 0건, 2026-08-01 실측). 위 4위젯이 각자 클라이언트에서 값을 만들며, 그 대가로 근무 window 축이 효율 분모 정본과 갈리고 집계가 클라이언트에 남는다. **stats_category_minutes도 대시보드는 호출하지 않는다** — 도넛은 #1의 슬롯 배열에서 직접 산출하며, 그 RPC의 소유 문서는 [08_efficiency.md](./08_efficiency.md)다.
 
 ## 에러 코드
 

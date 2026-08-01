@@ -2,7 +2,8 @@
 
 > **대상**: DayLog — 환경변수 13종과 클라이언트 노출 구분 · service role 사용처 한정 · 크론 시크릿 fail-closed · 빌드 산출물 검증 · 시크릿 취급 규약
 > **작성일**: 2026-07-29
-> **원천**: daylog/src 전수 환경변수 참조 실측 · daylog/src/lib/supabase/service.ts · daylog/src/lib/cron/auth.ts · daylog/src/app/api/** · daylog/next.config.ts
+> **개정일**: 2026-08-01 — env 목록을 app_facts §10 코드 실측(2026-08-01)으로 재확인, LLM_PROVIDER 미사용 명시
+> **원천**: daylog/src 전수 환경변수 참조 실측(daylog/src/app/**·daylog/src/lib/**·daylog/src/proxy.ts, .omc/handoffs/asbuilt/app_facts.md §10) · daylog/src/lib/supabase/service.ts · daylog/src/lib/cron/auth.ts · daylog/src/app/api/** · daylog/next.config.ts
 
 시크릿 관리는 세 가지를 강제한다. **LLM 키와 Supabase service role 키를 클라이언트 번들에 노출하지 않는다.** **service role 키의 사용 지점을 최소화한다.** **시크릿 미설정을 통과가 아니라 거부로 처리한다.** 노출 구분은 Next.js의 NEXT_PUBLIC_ 접두 규약으로 명확히 한다.
 
@@ -39,6 +40,8 @@
 | HOLIDAY_API_KEY | 서버 | 키 불요 공개 API 폴백 | 과금 없음 |
 
 **클라이언트 노출은 셋뿐이고 전부 공개돼도 무해한 값**이다. 공개 키가 안전한 이유는 그 키로 도달 가능한 모든 표면이 RLS 뒤에 있기 때문이며, 이 전제가 깨지는 순간(RLS 비활성 테이블 하나) 공개 키가 곧 데이터 유출이 된다.
+
+**LLM_PROVIDER는 코드가 읽지 않는다.** app/api/summary/route.ts 안에 문서용 표기로만 남아 있으며 프로바이더 분기 축 자체가 없다(Claude 단일 연동, [04_llm_security.md](./04_llm_security.md)). 실제로 읽는 것은 위 표의 LLM_MODEL·LLM_API_KEY 둘뿐이다 — 프로바이더를 바꾸려면 env가 아니라 route.ts의 어댑터를 교체해야 한다. 이 변수는 시크릿도 아니고 유효한 설정 값도 아니므로 값을 채워도 동작에 영향이 없다.
 
 ---
 

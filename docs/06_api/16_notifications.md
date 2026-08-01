@@ -2,7 +2,8 @@
 
 > **대상**: NTF 도메인의 데이터 표면 — 알림 목록·미읽음 카운트 조회, 읽음·스누즈·삭제 변이 6종, realtime 채널, 기록(발화) 경로
 > **작성일**: 2026-07-29
-> **원천**: daylog/src/lib/data/queries.ts(useNotifications · useUnreadNotificationCount) · daylog/src/lib/data/mutations/notifications.ts · daylog/src/lib/data/keys.ts · daylog/src/lib/realtime/notifications.ts · daylog/src/lib/realtime/channel.ts · daylog/src/lib/notifications/meta.ts · daylog/src/lib/types.ts · daylog/src/app/api/admin/reactivate/route.ts · db_migration/0600_notifications.sql · db_migration/0601_notifications_hardening.sql · db_migration/0602_complete_onboarding_acl.sql
+> **개정일**: 2026-08-01 — realtime 구독 테이블을 2종에서 **3종**으로 정정(task_links 추가) · 알림 kind 17종과 사용자 갱신 가능 컬럼 2종을 재확인 · 행 선택 동작이 딥링크 이동에서 상세 팝업으로 바뀐 사실 반영
+> **원천**: daylog/src/lib/data/queries.ts(useNotifications · useUnreadNotificationCount) · daylog/src/lib/data/mutations/notifications.ts · daylog/src/lib/data/keys.ts · daylog/src/lib/realtime/{notifications,channel,teamTasks}.ts · daylog/src/lib/notifications/meta.ts · daylog/src/lib/types.ts · daylog/src/app/api/admin/reactivate/route.ts · db_migration/0600_notifications.sql · db_migration/0601_notifications_hardening.sql (.omc/handoffs/asbuilt/app_facts.md §7.4 · component_facts.md §5 · screen_verify_20260801.md §2.6)
 
 알림은 **읽기와 쓰기의 표면이 갈린다.** 사용자가 만질 수 있는 것은 자기 수신함의 조회와 read_at · snooze_until 두 컬럼의 갱신, 그리고 삭제뿐이다. 알림을 **만드는** 표면은 앱에 없다 — notifications 테이블에 INSERT 정책이 없고, 기록 경로는 private.push_notification(security definer)과 service role 둘뿐이다. 그래서 이 문서의 표면 요약에는 조회 2종과 변이 6종만 오르고, 발화는 별도 절에서 트리거·RPC·Route Handler 축으로 기술한다.
 
@@ -22,20 +23,20 @@
 
 | # | 계층 | 이름 / 시그니처 | 권한 | 페이지네이션 | 기능ID |
 |---|---|---|---|---|---|
-| 1 | 직접 쿼리(조회) | useNotifications(tab, group, page, perPage) → { rows, total } \| null | 본인 | 오프셋(.range · perPage 가변) | F-NTF-01 · F-NTF-02 · F-NTF-03 · F-NTF-07 |
-| 2 | 직접 쿼리(조회) | useUnreadNotificationCount() → number \| null | 본인 | — | F-NTF-09 |
+| 1 | 직접 쿼리(조회) | useNotifications(tab, group, page, perPage) → { rows, total } \| null | 본인 | 오프셋(.range · perPage 가변) | F-NTF-01 · F-NTF-02 · F-NTF-03 · F-NTF-08 |
+| 2 | 직접 쿼리(조회) | useUnreadNotificationCount() → number \| null | 본인 | — | F-NTF-10 |
 | 3 | 직접 쿼리(변이) | markNotificationsRead(ids: string[]) | 본인 | — | F-NTF-04 |
 | 4 | 직접 쿼리(변이) | markNotificationUnread(id: string) | 본인 | — | F-NTF-04 |
 | 5 | 직접 쿼리(변이) | markAllNotificationsRead() | 본인 | — | F-NTF-04 |
-| 6 | 직접 쿼리(변이) | snoozeNotification(id: string, untilIso: string) | 본인 | — | F-NTF-05 |
-| 7 | 직접 쿼리(변이) | unsnoozeNotification(id: string) | 본인 | — | F-NTF-05 |
-| 8 | 직접 쿼리(변이) | deleteNotification(id: string) | 본인 | — | F-NTF-06 |
+| 6 | 직접 쿼리(변이) | snoozeNotification(id: string, untilIso: string) | 본인 | — | F-NTF-06 |
+| 7 | 직접 쿼리(변이) | unsnoozeNotification(id: string) | 본인 | — | F-NTF-06 |
+| 8 | 직접 쿼리(변이) | deleteNotification(id: string) | 본인 | — | F-NTF-07 |
 
 **조회 2 · 변이 6 = 표면 8.** RPC 0 · Route Handler 0.
 
 ## 상세
 
-### 1. useNotifications — 알림 목록 조회 (직접 쿼리(조회) · F-NTF-01 · F-NTF-02 · F-NTF-03 · F-NTF-07)
+### 1. useNotifications — 알림 목록 조회 (직접 쿼리(조회) · F-NTF-01 · F-NTF-02 · F-NTF-03 · F-NTF-08)
 
 ```
 useNotifications(
@@ -64,7 +65,7 @@ notifications 단일 테이블 select다. 탭·그룹·정렬·범위를 **전�
 - 화면은 탭 3종의 건수를 항상 보이려고 같은 훅을 perPage = 1로 **탭마다 한 번 더** 호출해 total만 취한다. 세 건수 모두 현재 그룹 필터를 반영해 탭 간 기준이 일치한다.
 - 쿼리 키는 qk.notifications(tab, group, page, perPage)다. **perPage가 키에 들어가는 이유**는 쪽 크기가 브레이크포인트 상수가 아니라 패널 가용 높이에서 매 렌더 산출되는 값이어서다 — 키에서 빼면 창 크기가 바뀌어 쪽 크기가 달라져도 캐시가 적중해 낡은 행 수가 그대로 남는다.
 
-### 2. useUnreadNotificationCount — 미읽음 배지 카운트 (직접 쿼리(조회) · F-NTF-09)
+### 2. useUnreadNotificationCount — 미읽음 배지 카운트 (직접 쿼리(조회) · F-NTF-10)
 
 head: true · count: exact 조회 한 번으로 수만 받는다. 판정식은 **미읽음 ∧ 비스누즈** — read_at IS NULL AND (snooze_until IS NULL OR snooze_until ≤ now)로 unread 탭과 같은 축이다. 배지와 목록이 갈리지 않게 판정식을 한 축으로 묶는 것이 규약이다.
 
@@ -78,9 +79,9 @@ head: true · count: exact 조회 한 번으로 수만 받는다. 판정식은 *
 | markNotificationUnread(id) | UPDATE read_at = NULL WHERE id = id | 행 액션의 읽음·안읽음 토글 |
 | markAllNotificationsRead() | UPDATE read_at = now() WHERE user_id = uid AND read_at IS NULL | **스누즈 중인 알림도 포함**한다(snooze_until 조건 없음). 버튼 활성 판정은 필터와 무관한 전역 미읽음 수다 |
 
-행 본문 클릭(알림 열기)은 **읽음 처리를 기다리지 않고 먼저 딥링크로 이동**한다. 왕복 지연으로 클릭이 씹힌 것처럼 보이는 것을 막기 위해서이며, 읽음 처리 실패는 토스트로만 알린다.
+행 본문 클릭(알림 열기)은 **읽음 처리를 보내되 왕복을 기다리지 않고 상세 팝업을 먼저 띄운다.** 팝업 안의 읽음 배지는 낙관적으로 반영하고, 읽음 처리 실패는 토스트로만 알린다(목록은 무효화로 실제 상태를 회수한다). **이 시점에 화면 전환은 일어나지 않는다** — 딥링크 이동은 팝업 하단 바로가기 버튼을 눌렀을 때만 수행하며, 이동 전에 팝업을 닫아 뒤로 돌아왔을 때 잔상이 남지 않게 한다(2026-07-30 확정). 2026-08-01 실측에서 행 클릭 직후 notifications.read_at이 갱신되는 것을 DB로 확인했다.
 
-### 4. 스누즈 변이 2종 (직접 쿼리(변이) · F-NTF-05)
+### 4. 스누즈 변이 2종 (직접 쿼리(변이) · F-NTF-06)
 
 | 함수 | DB 동작 | 비고 |
 |---|---|---|
@@ -95,11 +96,11 @@ head: true · count: exact 조회 한 번으로 수만 받는다. 판정식은 *
 
 **재부상은 서버 발화 없이 조회 시점 필터로 판정한다.** 만료된 스누즈는 다음 조회에서 unread 축에 다시 걸린다. 화면을 켜 둔 채 만료 시각을 지나도 자동 재조회 타이머는 없다 — 1분 tick은 상대 시각·배지 표기만 갱신하며, 실제 재조회는 realtime 이벤트·탭 전환·라우트 재진입 때 일어난다.
 
-### 5. deleteNotification — 알림 삭제 (직접 쿼리(변이) · F-NTF-06)
+### 5. deleteNotification — 알림 삭제 (직접 쿼리(변이) · F-NTF-07)
 
 DELETE WHERE id = id. **확인 팝업 없는 즉시 hard delete이고 실행 취소가 없다.** 되돌릴 수 없다는 사실을 메뉴 항목 문면에 적어 경고를 대신한다(팝업 안에 팝업을 띄우지 않는 원칙). 읽음 일괄 삭제 경로는 소비처가 이 함수를 반복 호출한다.
 
-### 6. realtime 채널 — notifications:{userId} (F-NTF-08)
+### 6. realtime 채널 — notifications:{userId} (F-NTF-09)
 
 앱 셸이 **1회만** 마운트하는 브리지가 채널을 잡는다. 화면 수명에 구독을 묶으면 알림센터를 떠난 순간 도착 알림을 놓치기 때문이다.
 
@@ -186,7 +187,7 @@ push_notification을 호출하는 축은 셋이다.
 
 인덱스는 둘이다 — (user_id, created_at desc) WHERE read_at IS NULL(목록·배지 축)과 UNIQUE (user_id, dedupe_key) WHERE read_at IS NULL AND dedupe_key IS NOT NULL(코얼레싱 추론 대상).
 
-realtime publication에 등재된 테이블은 tasks와 notifications **2종**이다.
+realtime 구독 대상 테이블은 **3종**이다 — notifications · tasks · task_links. 알림 도메인이 쓰는 것은 notifications 하나이고, 나머지 둘은 업무 허브의 team-tasks 채널이 함께 듣는다(task_links는 2026-07-31 간트 선후행 링크 신설로 추가됐다). 채널 이름은 **2종**이 실제로 쓰인다 — notifications:{userId} · team-tasks:{teamId}(코어에 room:{id} 예약이 있으나 채팅 도메인이 없어 미사용이다). **테이블 수와 채널 수는 축이 다르므로 섞어 쓰지 않는다.**
 
 ## 추적성
 
@@ -195,14 +196,15 @@ realtime publication에 등재된 테이블은 tasks와 notifications **2종**�
 | F-NTF-01 | 알림센터 화면·탭 3종 | useNotifications(탭 축 + 탭별 건수 조회) |
 | F-NTF-02 | 그룹 필터 칩 | useNotifications(group 서버 필터) |
 | F-NTF-03 | 무스크롤 쪽 나눔 | useNotifications(.range · perPage 가변 · PGRST103 복구) |
-| F-NTF-04 | 알림 열기·읽음 토글·모두 읽음 | markNotificationsRead · markNotificationUnread · markAllNotificationsRead |
-| F-NTF-05 | 알림별 스누즈·해제 | snoozeNotification · unsnoozeNotification |
-| F-NTF-06 | 알림 삭제 | deleteNotification |
-| F-NTF-07 | 알림 행 표시·상대 시각 | useNotifications 반환 필드(item_count · snooze_until · created_at) |
-| F-NTF-08 | 실시간 도착·자동 갱신·도착 토스트 | realtime 채널 notifications:{userId} |
-| F-NTF-09 | 미읽음 배지 | useUnreadNotificationCount |
-| F-NTF-10 | 이벤트 알림 수신 17종 | 발화 경로(트리거 11 · RPC 2 · Route Handler 1) — 앱 표면 아님 |
-| F-NTF-11 | 빈 상태·로딩·연타 잠금·메뉴 방향 | 화면 표현(데이터 표면 없음) |
+| F-NTF-04 | 알림 행 열기(읽음 처리 + 상세 팝업)·읽음 토글·모두 읽음 | markNotificationsRead · markNotificationUnread · markAllNotificationsRead |
+| F-NTF-05 | 알림 상세 다이얼로그·연결 화면 바로가기 | 데이터 표면 없음 — 목록이 가진 행 스냅샷에서 파생하며, 여는 시점의 읽음 처리만 F-NTF-04의 markNotificationsRead를 공유한다 |
+| F-NTF-06 | 알림별 스누즈·해제 | snoozeNotification · unsnoozeNotification |
+| F-NTF-07 | 알림 삭제 | deleteNotification |
+| F-NTF-08 | 알림 행 표시·상대 시각 | useNotifications 반환 필드(item_count · snooze_until · created_at) |
+| F-NTF-09 | 실시간 도착·자동 갱신·도착 토스트 | realtime 채널 notifications:{userId} |
+| F-NTF-10 | 미읽음 배지 | useUnreadNotificationCount |
+| F-NTF-11 | 이벤트 알림 수신 17종 | 발화 경로(트리거 11 · RPC 2 · Route Handler 1) — 앱 표면 아님 |
+| F-NTF-12 | 빈 상태·로딩·연타 잠금·메뉴 방향 | 화면 표현(데이터 표면 없음) |
 
 ## 관련 문서
 

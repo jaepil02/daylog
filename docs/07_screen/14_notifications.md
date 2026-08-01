@@ -1,8 +1,9 @@
 # 14. 알림 (NTF) — 신설
 
-> **대상**: NOTIF-LIST
+> **대상**: NOTIF-LIST(+ 화면 내 요소 1종 — 알림 상세 다이얼로그)
 > **작성일**: 2026-07-29
-> **원천**: daylog/src/app/(app)/notifications/page.tsx · components/notifications/* · lib/notifications/meta.ts · lib/realtime/notifications.ts · lib/data/mutations/notifications.ts (.omc/handoffs/asbuilt/app_facts.md §1.13 · notifications_facts.md 전체 · screen_facts.md §2.8)
+> **개정일**: 2026-08-01 — 행 선택 동작을 **즉시 딥링크 이동에서 상세 팝업 + 선택적 바로가기**로 정정(2026-07-30 확정)
+> **원천**: daylog/src/app/(app)/notifications/page.tsx · components/notifications/* · lib/notifications/meta.ts · lib/realtime/notifications.ts · lib/data/mutations/notifications.ts (.omc/handoffs/asbuilt/component_facts.md §5 · screen_verify_20260801.md §2.6 · notifications_facts.md 전체)
 
 알림센터는 구 22본 인벤토리에 없던 **신설 화면**이다(커밋 b5377a8, 2026-07-28). 인앱 알림 단일 채널(메일 병행 없음)이며, 기록 경로는 private.push_notification(security definer)과 service role뿐이다. 알림 kind 17종·발화 트리거 등 DB 계약 상세는 [../02_features/15_notifications.md](../02_features/15_notifications.md)·[../05_database/13_notifications.md](../05_database/13_notifications.md)가 정본이고, 본 문서는 화면 표면만 기술한다.
 
@@ -29,22 +30,22 @@
 | 그룹 필터 칩(전체 + 4종) | 전체/업무/이슈·댓글/팀·계정/휴가 칩으로 kind IN NOTIFICATION_GROUP_KINDS[group] **서버 필터**(클라이언트 필터 아님). 변경 시 쪽 0으로 리셋 | F-NTF-02 |
 | 무스크롤 쪽 나눔 | 목록은 스크롤 축 없이 내용 높이만큼 차오르고, 쪽당 행 수를 **패널 가용 CSS 높이에서 실측 산출**(measurePerPage, 하한5·상한30·부트스트랩8). window resize+ResizeObserver 2경로 재측정 | F-NTF-03 |
 | 쪽 크기 변경 시 위치 보존 | perPage가 달라지면 단순 클램프가 아니라 보던 첫 항목 인덱스를 새 쪽 크기로 환산. 서버 416(PGRST103)은 총건수만 재조회해 자동으로 접힘 | F-NTF-03 |
-| 알림 열기(읽음 + 딥링크 이동) | 행 본문 클릭 시 미읽음이면 읽음 처리를 **기다리지 않고** 먼저 linkPath로 이동(왕복 지연으로 클릭이 씹힌 것처럼 보이는 것 방지) | F-NTF-04 |
+| 알림 열기(읽음 + 상세 팝업) | 행 본문 클릭 시 **알림 상세 다이얼로그**가 열린다. 미읽음이면 여는 시점에 읽음 처리를 함께 보내되 왕복을 기다리지 않고 팝업을 먼저 띄우며, 팝업 안의 읽음 배지는 낙관적으로 반영한다. **화면 전환은 이때 일어나지 않는다** — 이동은 팝업 하단 바로가기 버튼만 수행한다(2026-07-30 확정. 종전에는 클릭이 곧 딥링크 이동이라 알림을 다 읽기 전에 화면이 바뀌고, 목록에서 1줄로 잘린 본문을 보려면 되돌아와야 했다) | F-NTF-04 |
 | 읽음/안읽음 토글 | 행 우측 아이콘으로 상태 반전, 왕복 중 disabled | F-NTF-04 |
 | 모두 읽음 | 미읽음 전체(read_at IS NULL)를 읽음 처리 — **스누즈 중인 것도 포함**(snooze_until 조건 없음). 전역 미읽음이 0이면 비활성 | F-NTF-04 |
-| 스누즈(4종 프리셋) | 행 메뉴 "30분 뒤/1시간 뒤/3시간 뒤/내일 아침 · {해석된 시각}". **행동 요구형 4종이면서 미읽음이고 아직 스누즈 중이 아닐 때만** 메뉴 노출. "내일 아침"은 수신자 tz 기준 다음 영업일(주말 스킵, 공휴일은 스킵 안 함) 근무 시작 시각 | F-NTF-05 |
-| 스누즈 해제 | "스누즈 해제·지금 다시 알림"으로 snooze_until=null(만료 전 수동 복귀) | F-NTF-05 |
-| 알림 삭제 | 메뉴 "삭제·되돌릴 수 없습니다"(danger). **확인 팝업 없이 즉시 hard delete**, 실행 취소 없음 — 되돌릴 수 없음을 항목 문면에 명시하는 방식(팝업 내 팝업 금지 원칙) | F-NTF-06 |
-| 알림 행 표시 | 그룹 톤 아이콘+(미읽음 점)+제목(1줄 말줄임)+코얼레싱 건수 배지(itemCount>1)+"다시 알림" 배지(스누즈 만료 미읽음)+"…까지 스누즈" 배지+본문 1줄+상대 시각(title에 절대 시각) | F-NTF-07 |
-| 상대 시각 표기 · 1분 tick | "방금/n분 전/n시간 전(같은 달력일 안에서만)/어제/M월 d일(지난 해면 연도 포함)". 화면에 머무는 동안 1분마다 기준 시각 갱신. 시각 기준은 **수신자 timezone**(없으면 브라우저→UTC 폴백) | F-NTF-07 |
-| 실시간 도착 · 자동 갱신 | 셸에 1회 마운트되는 브리지가 notifications:{uid} 채널을 구독해 INSERT/UPDATE/DELETE마다 목록·미읽음 배지 캐시를 무효화. 재연결 시에도 같은 경로로 복구 | F-NTF-08 |
-| 도착 알림 토스트 + "보기" | 새 알림 도착 시 제목 한 줄 토스트(info), "보기"를 누르면 그 알림 딥링크로 이동(액션 있는 토스트라 6초 유지) | F-NTF-08 |
-| 미읽음 배지 카운트 | 벨·네비 배지용 미읽음 수를 head:true count exact로 조회. 판정식이 미읽음 탭과 동일해 배지/목록 불일치가 없다 | F-NTF-09 |
-| 빈 상태 4종 | 필터 걸림="이 분류에는 알림이 없습니다", 미읽음 탭="읽지 않은 알림이 없습니다", 스누즈 탭="미뤄 둔 알림이 없습니다", 그 외="아직 도착한 알림이 없습니다" | F-NTF-11 |
-| 로딩 스켈레톤·행 액션 연타 잠금 | 조회 중 6줄 스켈레톤(쪽 이동 시 이전 쪽 유지). 행 단위 변이 왕복 중이면 그 행의 모든 액션·메뉴 항목 disabled+busy 표시 | F-NTF-11 |
-| 행 메뉴 위/아래 펼침 전환 | 목록 아래 절반의 행은 드롭다운을 위로 편다(셸이 overflow:hidden이라 아래로 펴면 잘림) | F-NTF-11 |
+| 스누즈(4종 프리셋) | 행 메뉴 "30분 뒤/1시간 뒤/3시간 뒤/내일 아침 · {해석된 시각}". **행동 요구형 4종이면서 미읽음이고 아직 스누즈 중이 아닐 때만** 메뉴 노출. "내일 아침"은 수신자 tz 기준 다음 영업일(주말 스킵, 공휴일은 스킵 안 함) 근무 시작 시각 | F-NTF-06 |
+| 스누즈 해제 | "스누즈 해제·지금 다시 알림"으로 snooze_until=null(만료 전 수동 복귀) | F-NTF-06 |
+| 알림 삭제 | 메뉴 "삭제·되돌릴 수 없습니다"(danger). **확인 팝업 없이 즉시 hard delete**, 실행 취소 없음 — 되돌릴 수 없음을 항목 문면에 명시하는 방식(팝업 내 팝업 금지 원칙) | F-NTF-07 |
+| 알림 행 표시 | 그룹 톤 아이콘+(미읽음 점)+제목(1줄 말줄임)+코얼레싱 건수 배지(itemCount>1)+"다시 알림" 배지(스누즈 만료 미읽음)+"…까지 스누즈" 배지+본문 1줄+상대 시각(title에 절대 시각) | F-NTF-08 |
+| 상대 시각 표기 · 1분 tick | "방금/n분 전/n시간 전(같은 달력일 안에서만)/어제/M월 d일(지난 해면 연도 포함)". 화면에 머무는 동안 1분마다 기준 시각 갱신. 시각 기준은 **수신자 timezone**(없으면 브라우저→UTC 폴백) | F-NTF-08 |
+| 실시간 도착 · 자동 갱신 | 셸에 1회 마운트되는 브리지가 notifications:{uid} 채널을 구독해 INSERT/UPDATE/DELETE마다 목록·미읽음 배지 캐시를 무효화. 재연결 시에도 같은 경로로 복구 | F-NTF-09 |
+| 도착 알림 토스트 + "보기" | 새 알림 도착 시 제목 한 줄 토스트(info), "보기"를 누르면 그 알림 딥링크로 이동(액션 있는 토스트라 6초 유지) | F-NTF-09 |
+| 미읽음 배지 카운트 | 벨·네비 배지용 미읽음 수를 head:true count exact로 조회. 판정식이 미읽음 탭과 동일해 배지/목록 불일치가 없다 | F-NTF-10 |
+| 빈 상태 4종 | 필터 걸림="이 분류에는 알림이 없습니다", 미읽음 탭="읽지 않은 알림이 없습니다", 스누즈 탭="미뤄 둔 알림이 없습니다", 그 외="아직 도착한 알림이 없습니다" | F-NTF-12 |
+| 로딩 스켈레톤·행 액션 연타 잠금 | 조회 중 6줄 스켈레톤(쪽 이동 시 이전 쪽 유지). 행 단위 변이 왕복 중이면 그 행의 모든 액션·메뉴 항목 disabled+busy 표시 | F-NTF-12 |
+| 행 메뉴 위/아래 펼침 전환 | 목록 아래 절반의 행은 드롭다운을 위로 편다(셸이 overflow:hidden이라 아래로 펴면 잘림) | F-NTF-12 |
 
-**주요 UI 요소**: PageHeader+모두읽음 버튼, Tabs 3종(전체/미읽음/스누즈됨), 그룹 필터 Chip 5종(전체+업무/이슈·댓글/팀·계정/휴가), 알림 행(그룹톤 아이콘·미읽음 도트·제목·건수 배지·스누즈 배지·본문 1줄·상대시각·읽음토글·⋮메뉴), 쪽 넘김(총건수+현재/전체쪽).
+**주요 UI 요소**: PageHeader+모두읽음 버튼, Tabs 3종(전체/미읽음/스누즈됨), 그룹 필터 Chip 5종(전체+업무/이슈·댓글/팀·계정/휴가), 알림 행(그룹톤 아이콘·미읽음 도트·제목·건수 배지·스누즈 배지·본문 1줄·상대시각·읽음토글·⋮메뉴), 쪽 넘김(총건수+현재/전체쪽), 알림 상세 다이얼로그(아래 요소 참조).
 
 **레이아웃·스크롤·모바일**: 루트 flex:1;min-height:0. 목록 패널은 로딩·빈 상태 시 flex:1로 중앙정렬, 행이 그려지면 flex:0 1 auto로 내용 높이만큼만 차오른다. **패널·목록 어디에도 overflow:auto/hidden을 두지 않는다**(행 액션 드롭다운이 패널 밖으로 펼쳐지므로 클리핑하면 마지막 행 메뉴가 잘리기 때문 — [01_standards.md](./01_standards.md) §5-4의 예외 사례). 768px 미만 탭 패딩 축소, 행 그리드 2행 재배치(상대시각을 본문 아래로), 행 액션 상시 노출(호버 없는 환경). 1024px 미만은 PC 전용 hover-reveal 미적용.
 
@@ -61,15 +62,35 @@
 
 - useNotifications(tab,group,page,perPage) — 서버측 .eq/.is/.or/.in 필터 + .range() 페이지네이션 + count:"exact" → **notifications**. **PGRST103 복구**: range가 총건수 초과 시 isRangeNotSatisfiable로 감지해 count만 재조회하고 rows:[] 반환. useUnreadNotificationCount()(head:true 단독 쿼리, 사이드바·모바일벨·모두읽음 판정 3곳 소비). **realtime**: useRealtimeNotifications, 채널명 notifications:${uid}, postgres_changes INSERT/UPDATE/DELETE 3종(전부 user_id=eq.{uid} 필터). INSERT는 무효화+토스트 콜백, UPDATE/DELETE는 무효화만. 6개 뮤테이션(읽음/안읽음/모두읽음/삭제/스누즈/해제) → **notifications**(read_at·snooze_until 2컬럼만 갱신 가능, BEFORE UPDATE 컬럼 가드) → 성공 시 invalidateAll().
 
-**담은 기능ID**: F-NTF-01 · F-NTF-02 · F-NTF-03 · F-NTF-04 · F-NTF-05 · F-NTF-06 · F-NTF-07 · F-NTF-08 · F-NTF-09 · F-NTF-10 · F-NTF-11
+**담은 기능ID**: F-NTF-01 · F-NTF-02 · F-NTF-03 · F-NTF-04 · F-NTF-05 · F-NTF-06 · F-NTF-07 · F-NTF-08 · F-NTF-09 · F-NTF-10 · F-NTF-11 · F-NTF-12
 
-**비고**: NotificationsRealtimeBridge는 AppShell.tsx에서 children과 형제로 렌더 — AppShell이 (app) 라우트 그룹 공통 셸이므로 셸 인스턴스당 1회만 마운트한다(라우트 전환 시 AppShell 자체 리마운트 여부는 확인 못 함). alarm.md §4.3이 규정한 "가장 이른 snooze_until에 맞춘 클라이언트 단일 타이머 refetch"는 **구현되지 않았다** — 재부상은 조회 시점 필터 + 사용자 상호작용(탭 전환·재진입)·realtime 이벤트로만 반영되며, 화면을 켜 둔 채 스누즈 만료 시각이 지나도 다음 상호작용 전까지 배지·목록이 자동 갱신되지 않는다.
+**비고**: 2026-08-01 실브라우저 실측에서 행 클릭 즉시 read_at이 갱신되고 상세 팝업이 열리는 것을 DB 대조로 확인했다. NotificationsRealtimeBridge는 AppShell.tsx에서 children과 형제로 렌더 — AppShell이 (app) 라우트 그룹 공통 셸이므로 셸 인스턴스당 1회만 마운트한다(라우트 전환 시 AppShell 자체 리마운트 여부는 확인 못 함). **스누즈 만료를 감시하는 클라이언트 타이머는 두지 않는다** — 재부상은 조회 시점 필터 + 사용자 상호작용(탭 전환·재진입)·realtime 이벤트로만 반영되며, 화면을 켜 둔 채 스누즈 만료 시각이 지나도 다음 상호작용 전까지 배지·목록이 자동 갱신되지 않는다.
+
+---
+
+### NOTIF-LIST 내 요소 — 알림 상세 다이얼로그
+
+**노출 위치**: 알림 행 본문 클릭. 대상이 바뀌면 새로 마운트해 상태가 남지 않는다. 목록이 갱신돼 대상 행이 사라져도 팝업은 스냅샷을 들고 있어 저절로 닫히지 않는다.
+
+**기능**
+
+| 기능 | UI/처리 | 기능ID |
+|------|---------|--------|
+| 알림 전문 표시 | 그룹·종류 라벨("업무 · 마감일 변경" 꼴)·**제목 전문**(목록에서는 1줄로 잘린다)·본문·읽음 상태 배지·묶음 건수 배지·"다시 알림" 배지·스누즈 만료 배지 | F-NTF-05 |
+| 도착·읽음 시각 | 도착은 절대 시각과 상대 시각을 함께, 읽었으면 읽음 시각을 추가로 적는다. 목록 행과 같은 수신자 시간대·같은 "지금" 기준을 공유해 두 표면의 표기가 갈리지 않는다 | F-NTF-05 |
+| 선택적 바로가기 | 하단에 "닫기"와 바로가기 버튼 2개. 바로가기 라벨은 딥링크에서 파생한다 — 쿼리에 task가 있으면 "업무 상세 열기", 아니면 "{화면명} 열기", 미등록 경로면 "바로가기". **누르지 않으면 이 화면에 머문다**. 이동 전에 팝업을 닫아 뒤로 돌아왔을 때 떠 있던 팝업이 남지 않게 한다 | F-NTF-05 |
+
+**주요 UI 요소**: 그룹 톤 아이콘, 종류 라벨, 제목 전문, 배지 줄, 본문, 도착·읽음 메타, 닫기·바로가기 버튼.
+
+**상태·에러**: 스누즈·삭제 같은 행 액션은 여기 두지 않는다(팝업 안에 또 팝업을 띄우지 않는 원칙에 따라 목록 행 메뉴가 계속 담당한다). 본문이 길어지면 팝업이 늘어나되 줄바꿈으로 흘러가며 내부 스크롤 축을 만들지 않는다.
+
+**데이터 연동**: 목록이 이미 가진 알림 행 스냅샷에서 파생(별도 조회 없음). 여는 시점의 읽음 처리는 markNotificationsRead → **notifications**(read_at).
 
 ---
 
 ## 알림 kind 전수 (17종)
 
-DB CHECK·앱 타입이 정확히 일치한다. 구 계약 문서(alarm.md·notifications_contract.md)의 18종(TIMESHEET_CONFIRMED 포함)에서, 타임시트 확정 기능 자체가 0610_remove_timesheets.sql로 전면 폐지되며 도메인째 제거됐다.
+DB CHECK·앱 타입이 정확히 일치한다. 구 설계의 18종(TIMESHEET_CONFIRMED 포함)에서, 타임시트 확정 기능 자체가 0610_remove_timesheets.sql로 전면 폐지되며 도메인째 제거됐다.
 
 | # | kind | 화면 라벨 | 그룹 | 스누즈 | 발화원 | 딥링크 |
 |---|---|---|---|:---:|---|---|
@@ -95,7 +116,7 @@ DB CHECK·앱 타입이 정확히 일치한다. 구 계약 문서(alarm.md·noti
 
 **스누즈 가능 4종**(SNOOZABLE_KINDS): TASK_ASSIGNED · TASK_DUE_CHANGED · HANDOVER_RECEIVED · ISSUE_REPORTED — 구 계약 5종(TIMESHEET_CONFIRMED 포함)에서 타임시트 폐지로 4종만 남았다. 그룹 필터 칩 순서: 업무 → 이슈·댓글 → 팀·계정 → 휴가.
 
-**⚠ 실측 정정**: MEMBER_ONBOARDED admin축 딥링크는 alarm.md 원안(/admin/users)과 다르게 구현·계약 모두 **/team?member={uid}**로 통일돼 있다(계약이 명시적으로 뒤집었고 구현은 계약을 따름). alarm.md 본문은 개정되지 않아 alarm.md만 단독으로 읽으면 오도된다.
+**⚠ 실측 정정**: MEMBER_ONBOARDED admin축 딥링크는 구 설계 원안(/admin/users)과 다르게 **/team?member={uid}**로 통일돼 있다.
 
 ---
 
@@ -103,8 +124,8 @@ DB CHECK·앱 타입이 정확히 일치한다. 구 계약 문서(alarm.md·noti
 
 | 소비처 | 노출 위치 | 정본 |
 |---|---|---|
-| Sidebar.NavUnreadBadge | 데스크톱 좌측 네비 "알림" 항목 우측 | F-NTF-09 |
-| AppShell.TopbarBell | 모바일 앱바 우측 벨(데스크톱은 앱바 자체가 숨겨짐) | F-NTF-09 |
+| Sidebar.NavUnreadBadge | 데스크톱 좌측 네비 "알림" 항목 우측 | F-NTF-10 |
+| AppShell.TopbarBell | 모바일 앱바 우측 벨(데스크톱은 앱바 자체가 숨겨짐) | F-NTF-10 |
 
 두 곳 모두 count===null(로딩)이거나 count≤0이면 배지 자체를 렌더하지 않는다(빈 배지가 "0건 있음"으로 오독되는 것 방지). 99 초과는 "99+". 정본은 [01_standards.md](./01_standards.md) §4(3섹션 11항목)와 [../02_features/11_common.md](../02_features/11_common.md)(F-CMN-03·04)가 공유한다.
 

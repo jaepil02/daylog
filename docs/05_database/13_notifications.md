@@ -2,7 +2,8 @@
 
 > **대상**: DayLog — 인앱 알림 수신함(notifications)
 > **작성일**: 2026-07-29
-> **원천**: db_migration/0600_notifications.sql · db_migration/0601_notifications_grant_hardening.sql · db_migration/0602_complete_onboarding_public_revoke.sql · db_migration/0610_remove_timesheets.sql · db_migration/0640_drop_unused_objects.sql · 라이브 Supabase 실측(2026-07-29)
+> **개정일**: 2026-08-01 — realtime 등재 2 → 3종(task_links) · kind 17종의 발화 경로 분해(push_notification 16 + service role 직접 1) 명시 · ESTIMATE_CHANGED가 죽은 라벨이 된 사실 반영 · 라이브 kind 분포 등재
+> **원천**: db_migration/0600_notifications.sql · db_migration/0601_notifications_grant_hardening.sql · db_migration/0602_complete_onboarding_public_revoke.sql · db_migration/0610_remove_timesheets.sql · db_migration/0630_efficiency_v6_three_axes.sql · db_migration/0640_drop_unused_objects.sql · db_migration/0680_task_links.sql · 라이브 Supabase 실측(2026-08-01 — 컬럼·인덱스·트리거 · push_notification prosrc 정독 · kind 정규식 추출 · pg_publication_tables · notifications 행 분포)
 
 사용자별 인앱 알림 수신함이다. **인앱 단일 채널**이며 메일 병행이 없고, 브라우저 푸시도 쓰지 않는다. 발화는 전부 DB 트리거·RPC·service role에서 일어나고 사용자는 읽음·스누즈 2컬럼만 갱신한다.
 
@@ -26,7 +27,7 @@
 |--------|------|:--:|----|------|
 | id | uuid | N | PK | 식별자. DEFAULT gen_random_uuid() |
 | user_id | uuid | N | FK → auth.users.id (**CASCADE**) | 수신자. 소유 축 |
-| kind | text | N | | 알림 종류 17종. **enum이 아니다** · CHECK kind = upper(kind) |
+| kind | text | N | | 알림 종류 17종(그중 16종이 push_notification 경유). **enum이 아니다** · CHECK kind = upper(kind) |
 | actor_id | uuid | Y | FK → auth.users.id (**SET NULL**) | 행위자. service role 발화는 NULL |
 | task_id | uuid | Y | FK → tasks.id (**CASCADE**) | 태스크 축 알림만 값을 갖는다. 태스크가 지워지면 알림도 사라진다 |
 | title | text | N | | 제목. 저장 시 left(120)으로 자른다 |
@@ -99,7 +100,12 @@ notifications_column_guard는 **invoker**이며 BEFORE UPDATE에서 read_at · s
 
 **발화 경로는 셋이다** — DB 트리거 **11개**(task_activities 1 · task_issues 2 · task_comments 1 · task_attachments 1 · team_members 3 · leaves 3) · RPC 본문 **2곳**(handover_user · complete_onboarding) · Route Handler **1곳**(ACCOUNT_REACTIVATED). 트리거 함수는 8종이며 여러 트리거가 같은 함수를 공유한다.
 
-- **ESTIMATE_CHANGED · DIFFICULTY_CHANGED는 알림이 없다** — task_activities에 이력으로만 남는다. 담당자가 바꿀 수 없는 값이라 통지 실익이 낮다.
+**17종 중 16종이 private.push_notification을 거친다.** 라이브 함수 소스에서 push_notification(…, 'KIND', …) 호출을 정규식으로 전수 추출하면 ACCOUNT_REACTIVATED를 뺀 16종이 나온다 — 그 한 종만 service role이 테이블에 직접 INSERT하기 때문이다. push_notification 호출부는 함수 **10종 · 호출 20개**다(notify_task_activity 5 · notify_team_member 4 · notify_task_issue 3 · complete_onboarding 2 · handover_user·notify_leave_inserted·notify_leave_updated·notify_leave_deleted·notify_task_attachment·notify_task_comment 각 1).
+
+**라이브 kind 분포**(2026-08-01 · 56행 · 미읽음 22 / 읽음 34): TASK_DUE_CHANGED 21 · TASK_ASSIGNED 8 · ISSUE_REPORTED 8 · TASK_STATUS_CHANGED 7 · ROLE_CHANGED 2 · TASK_UNASSIGNED 2 · LEAVE_REGISTERED 2 · TEAM_MEMBER_JOINED 2 · COMMENT_ADDED 1 · TEAM_ASSIGNED 1 · ISSUE_RESOLVED 1 · HANDOVER_RECEIVED 1 — **17종 중 12종만 실사용**이며 ATTACHMENT_ADDED · LEAVE_CANCELED · MEMBER_ONBOARDED · TEAM_REMOVED · ACCOUNT_REACTIVATED는 아직 0건이다. snooze_until 보유 3행 · dedupe_key 보유 1행 · 코얼레싱된 행(item_count > 1) 1건이다.
+
+- **DIFFICULTY_CHANGED는 알림이 없다** — task_activities에 이력으로만 남는다. 담당자가 바꿀 수 없는 값이라 통지 실익이 낮다.
+- **ESTIMATE_CHANGED는 이력조차 남지 않는다** — 감시 대상 컬럼 tasks.estimated_minutes가 0630에서 삭제되며 발화 경로 자체가 사라진 죽은 enum 라벨이다([07_constraints_integrity.md](./07_constraints_integrity.md)).
 - **일괄 인수인계는 태스크 축 알림을 억제한다**: handover_user가 재배정 구간을 app.notify_suppress_task_axis GUC로 감싸 notify_task_activity를 통째로 건너뛰게 하고, 대신 HANDOVER_RECEIVED 1건으로 집약한다. 그러지 않으면 이관 태스크 수만큼 TASK_ASSIGNED·TASK_UNASSIGNED가 쏟아진다.
 - **휴가 알림이 statement 트리거인 이유**: set_leave가 기간을 일자별 행으로 전개하므로 ROW 트리거면 n일 = n건이 된다. transition table로 사용자별 min·max 일자를 집계해 리더당 1건으로 만든다. dedupe_key에 txid_current()를 넣어 같은 트랜잭션의 발화를 한 행으로 모은다.
 - **ACCOUNT_REACTIVATED만 push_notification을 거치지 않는다**: 비활성 계정에는 알림을 넣지 않는다는 억제 규칙이 바로 이 경우를 막기 때문이다(재활성화 시점에 계정은 아직 비활성으로 읽힐 수 있다). 대신 자기 행위 제외 판정을 애플리케이션 코드가 한다.
@@ -131,7 +137,7 @@ notifications_column_guard는 **invoker**이며 BEFORE UPDATE에서 read_at · s
 
 ## realtime
 
-public.notifications는 supabase_realtime publication에 등재돼 있다(0600의 조건부 DO 블록). 등재 테이블은 **tasks · notifications 2종**이며 insert·update·delete·truncate 전부 발행한다.
+public.notifications는 supabase_realtime publication에 등재돼 있다(0600의 조건부 DO 블록). 등재 테이블은 **tasks · notifications · task_links 3종**이며 insert·update·delete·truncate 전부 발행한다 — 세 번째는 0680이 간트 화면의 링크 동기화를 위해 더했다.
 
 - 클라이언트는 이 채널로 도착 이벤트를 받아 목록·배지 쿼리를 무효화한다. 서버 타이머·폴링이 없으므로 재조회는 realtime 이벤트·탭 전환·라우트 재진입 시점에만 일어난다.
 - 스누즈 만료가 화면을 켜 둔 채 지나가도 자동 갱신되지 않는다는 한계가 여기서 나온다 — 다음 상호작용 전까지 스누즈됨으로 보일 수 있다.
@@ -152,7 +158,7 @@ erDiagram
     notifications {
         uuid id PK
         uuid user_id FK "수신자, CASCADE"
-        text kind "17종, CHECK upper(kind)"
+        text kind "17종(16종 push_notification 경유), CHECK upper(kind)"
         uuid actor_id FK "행위자, SET NULL"
         uuid task_id FK "tasks, CASCADE"
         text title "left(120)"

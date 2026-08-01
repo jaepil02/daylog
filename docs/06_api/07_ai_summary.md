@@ -2,6 +2,7 @@
 
 > **대상**: AI 도메인 — 기간 요약 생성·재생성(Route Handler), 요약 목록·당일 사용량 조회, 1일 상한 원자 소모, 수정본 저장
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-01 — 어긋난 절 3건 정정. maxDuration을 **60초 지정**으로(미지정이라 적혀 있었다) · **maxOutputTokens 16000** 명시 추가 · 파일 행수 272 → 282. LLM_PROVIDER를 코드가 읽지 않는다는 사실을 덧붙인다
 > **원천**: daylog/src/app/api/summary/route.ts · daylog/src/lib/data/mutations/summary.ts · daylog/src/lib/data/queries.ts · daylog/src/lib/data/keys.ts · daylog/src/lib/data/mappers.ts · daylog/src/lib/time.ts · daylog/src/app/(app)/summary/page.tsx · db_migration/0060_ai.sql · db_migration/0210_rls_policies.sql · db_migration/0530_rpc_ops.sql
 
 AI 요약은 DayLog에서 LLM을 부르는 유일한 표면이다. 생성 경로는 Route Handler **POST /api/summary** 한 곳뿐이고 Node 런타임에서 동작하며, LLM 키·모델 선택·프롬프트·상한 판정이 전부 서버에 있다. 브라우저는 fetch로 그 라우트를 부르고 결과 객체를 받을 뿐이다.
@@ -61,13 +62,14 @@ AI 요약은 DayLog에서 LLM을 부르는 유일한 표면이다. 생성 경로
 
 | 항목 | 내용 |
 |------|------|
-| 파일 | daylog/src/app/api/summary/route.ts (272행) |
-| 런타임 | export const runtime = "nodejs". maxDuration은 지정하지 않는다(크론 3본 전용) |
+| 파일 | daylog/src/app/api/summary/route.ts (282행) |
+| 런타임 | export const runtime = "nodejs" · **export const maxDuration = 60**. Claude Opus 5는 thinking이 기본으로 켜져 한 번의 generateObject가 수십 초까지 늘어나는데, 기본 함수 제한으로는 사용자 클릭 경로가 타임아웃으로 끊긴다. 크론 3본(각 300초)과 달리 **사용자 대기 화면**이라 60초로 잡는다 |
+| 출력 상한 | **maxOutputTokens = 16000**을 명시한다. 미지정이면 SDK가 모델 최대치를 그대로 max_tokens로 보내고(실측 128000) thinking 토큰이 그 한도를 함께 쓰므로 비스트리밍 호출이 HTTP 타임아웃까지 늘어질 수 있다. 요약 JSON은 수천 토큰이면 충분하고 나머지는 thinking 여유분이다 |
 | 요청 | { period: TODAY \| THIS_WEEK \| LAST_WEEK, force?: boolean } |
 | 성공 | 200 · dbToAiSummary(저장 행) — id · periodStart · periodEnd · content · editedContent · model · generatedAt |
 | 가드 | 세션 getUser() 하나. requireAdmin·크론 시크릿을 쓰지 않는다 |
 | 클라이언트 | createServerSupabaseClient()(쿠키 세션) 단일. service role을 만들지 않는다 |
-| LLM | Claude 단일 연동(@ai-sdk/anthropic의 createAnthropic). 프로바이더 분기가 없다 |
+| LLM | Claude 단일 연동(@ai-sdk/anthropic 4.0.25의 createAnthropic). 프로바이더 분기가 없다. env 계약은 LLM_MODEL·LLM_API_KEY 둘뿐이며 **LLM_PROVIDER는 코드가 읽지 않는다**(문서용 표기다) |
 
 **흐름** — 번호가 곧 실행 순서다.
 

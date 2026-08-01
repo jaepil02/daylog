@@ -2,11 +2,12 @@
 
 > **대상**: 일별 근무 window 조회·저장·해제(daily_work_schedules), 회사 근무 정책 조회·수정(app_settings 단일 행), 근무 window 결정 규칙
 > **작성일**: 2026-07-29
-> **원천**: daylog/src/lib/data/work-schedules.ts · daylog/src/lib/work-slots.ts(resolveDayWindow · computeCheckoutHm) · daylog/src/components/timetable/WorkScheduleDialog.tsx · daylog/src/components/settings/CompanyPolicySection.tsx
+> **개정일**: 2026-08-01 — 폐지된 set_daily_schedule RPC 서술 제거(DB·생성 타입 어디에도 없다) · 시각 입력 10분 단위 반영 · 근무 window 소비처 중 주간 히트맵이 일별 오버라이드를 반영하지 않는 비대칭 등재
+> **원천**: daylog/src/lib/data/work-schedules.ts · daylog/src/lib/work-slots.ts(resolveDayWindow · computeCheckoutHm) · daylog/src/components/timetable/WorkScheduleDialog.tsx · daylog/src/components/settings/CompanyPolicySection.tsx (.omc/handoffs/asbuilt/app_facts.md §0.3 · component_facts.md §8.2·§8.6)
 
 DayLog는 자율출근제다 — 출퇴근 실적을 기록하지 않고, 그날의 근무 window(효율 분모 산정 범위)만 자기 선언으로 정한다. 전사 정책값(출근 창·기준 근무 시간·휴게 시간)은 app_settings 단일 행이며 admin이 바꾼다. 일별 근무 window(daily_work_schedules)는 본인만 쓰며, 회사 정책값을 참고해 퇴근 시각을 자동 제안받되 최종 저장값은 사용자가 정한다.
 
-이 도메인의 전 표면은 **직접 쿼리**다. daily_work_schedules.upsert(onConflict user_id,work_date) / delete와 app_settings.update(id=1)가 실제 경로이며, **DB에는 set_daily_schedule(p_work_date, p_start_time, p_end_time) RPC가 있으나 앱은 어디서도 호출하지 않는다**(DB에 있으나 앱이 호출하지 않는 함수 6종 중 하나) — 실제 경로는 클라이언트가 퇴근 시각을 먼저 계산해 함께 저장하는 직접 upsert다.
+이 도메인의 전 표면은 **직접 쿼리**다. daily_work_schedules.upsert(onConflict user_id,work_date) / delete와 app_settings.update(id=1)가 실제 경로이며, 클라이언트가 퇴근 시각을 먼저 계산해 함께 저장한다. **set_daily_schedule RPC는 존재하지 않는다** — 호출부도 생성 타입 Functions 19종에도 없다(2026-08-01 실측). 구 문서가 "DB에는 있으나 앱이 호출하지 않는다"고 적었던 서술은 폐기한다.
 
 ## 공통 규약
 
@@ -14,7 +15,9 @@ DayLog는 자율출근제다 — 출퇴근 실적을 기록하지 않고, 그날
 |------|------|
 | 쓰기 권한 | daily_work_schedules는 **본인 전용** 쓰기다 — 리더도 못 쓴다. 타인이 쓰면 그 사람의 효율 분모를 조작할 수 있다. app_settings는 **admin 전용** 쓰기다 |
 | 읽기 권한 | daily_work_schedules 읽기는 본인 또는 관할 리더·admin(리더 읽기 확장 4종 중 하나). app_settings는 인증 사용자 전원 읽기 |
-| 근무 window 결정 | 그날 **daily_work_schedules** 행이 있으면 그 start~end(벽시계), 없으면 **profiles.work_start~work_end** 폴백. 정의처는 resolveDayWindow(lib/work-slots.ts)이며, 타임테이블 렌더(WeekCanvas.tsx)·메일 일일 리포트(api/mail/send)가 이 규칙을 복제하고, DB의 private.calc_efficiency_core도 같은 순서(그날 daily_work_schedules 우선 → profiles 기본값)를 적용한다 — 소비처 3곳이 정의를 재정의하지 않고 참조만 한다 |
+| 근무 window 결정 | 그날 **daily_work_schedules** 행이 있으면 그 start~end(벽시계), 없으면 **profiles.work_start~work_end** 폴백. 정의처는 resolveDayWindow(lib/work-slots.ts)다. 이 규칙을 따르는 소비처는 **3곳**이다 — 타임라인 렌더(WeekCanvas.tsx) · 메일 일일 리포트(api/mail/send) · DB의 private.calc_efficiency_core(같은 순서를 적용한다). **주간 히트맵(WeekHeatmap.tsx)은 이 규칙을 따르지 않는다** — 아래 비대칭 항목 참조 |
+| ⚠ 소비처 비대칭 | 주간 히트맵은 resolveDayWindow도 useWorkSchedules도 호출하지 않고 **profiles.work_start~work_end 개인 기본값만** 쓴다. 같은 날짜를 타임라인과 히트맵으로 보면 근무 window 경계가 다르게 그려질 수 있다(코드 정독으로 확인 — grep 결과 0건) |
+| 시각 입력 단위 | 화면의 출퇴근·출근 창 입력은 **10분 단위**다(시 셀렉트 + 분 셀렉트 6선택지). 2026-07-31 커밋 7f9182c에서 브라우저 네이티브 time 입력을 이 조합으로 교체했다 — 네이티브 피커의 step 속성은 스피너 간격에만 반영될 뿐 선택지를 좁히지 못하기 때문이다. 저장 값 계약은 HH:MM 문자열 그대로이며 **DB에 격자 제약은 없다** |
 | 퇴근 자동 계산 | computeCheckoutHm(lib/work-slots.ts) = 출근 + app_settings.base_work_minutes + break_minutes, 24:00 − 1분 클램프(자정 넘김 미지원). 사용자가 퇴근을 직접 고친 뒤에는 출근 변경이 그 값을 덮어쓰지 않는다 |
 | 소프트 제약 | 출근 창(checkin_window_start~end)은 소프트 제약이다 — 창 밖 시각도 저장되며 화면이 경고 스타일로 구분 표시만 한다. DB CHECK로 막지 않는다 |
 | 소급 없음 | 회사 정책 변경은 과거 daily_work_schedules 행에 소급 적용되지 않는다 |
@@ -62,7 +65,7 @@ DayLog는 자율출근제다 — 출퇴근 실적을 기록하지 않고, 그날
 | 화면 계약 | WorkScheduleDialog가 출근 변경 시 computeCheckoutHm으로 퇴근을 재계산해 제안하되, 사용자가 퇴근을 직접 고친 뒤에는(endEdited) 재계산이 그 값을 덮지 않는다. 출근 창 밖 입력은 에러가 아니라 경고 스타일로만 표시한다(소프트 제약) |
 | 무효화 | 성공 후 invalidateAll() — 근무 window가 바뀌면 효율·대시보드·주간 조회의 분모가 바뀐다 |
 
-- **set_daily_schedule RPC는 이 표면에서 쓰지 않는다.** 실제 경로는 daily_work_schedules에 대한 직접 upsert다.
+- 이 표면의 실제 경로는 daily_work_schedules에 대한 **직접 upsert 하나뿐**이다. 경유하는 RPC가 없다.
 
 ### 4. deleteWorkSchedule — 일별 설정 해제 (직접 쿼리(변이) · F-LOG-18)
 

@@ -2,7 +2,8 @@
 
 > **대상**: DayLog — 키 서버 전용 · 구조화 출력 · 1일 상한 원자 강제 · 모델명 분리 · 프롬프트 인젝션 방어 실태와 한계 · 데이터 노출 경계
 > **작성일**: 2026-07-29
-> **원천**: daylog/src/app/api/summary/route.ts(전문 정독) · daylog/src/lib/data/queries.ts · db_migration/0060_ai.sql · 0530_rpc_ops.sql · 라이브 claim_ai_usage·ai_summaries 정책 실측(2026-07-28)
+> **개정일**: 2026-08-01 — Anthropic 전환 후 금지 6항 유지를 코드로 재검증(어긋난 곳 없음), LLM_PROVIDER 서술만 정정
+> **원천**: daylog/src/app/api/summary/route.ts(전문 정독) · daylog/src/lib/data/queries.ts · db_migration/0060_ai.sql · 0530_rpc_ops.sql · .omc/handoffs/asbuilt/app_facts.md §8(2026-08-01 재정독) · 라이브 claim_ai_usage·ai_summaries 정책 실측(2026-07-28)
 
 LLM 경로는 금지 6항 중 **넷**(클라이언트 키 노출 · 응답 문자열 파싱 · 모델명 하드코딩 · 상한 없는 노출)이 걸린 표면이다. 통제는 네 축이다 — **서버 경유 고정 · 구조화 출력 · 원자 상한 · 모델명 분리**.
 
@@ -56,7 +57,7 @@ LLM 경로는 금지 6항 중 **넷**(클라이언트 키 노출 · 응답 문�
 | 모델명 | 환경변수로 분리한다. 코드 상수는 GA 폴백 하나뿐이며 잘못된 모델 ID로 서비스가 죽지 않게 하는 안전망이다 |
 | 폴백 | 모델 부재 계열 실패에 한해 GA 모델로 **1회만** 재시도한다. 재시도도 실패하면 502로 끝낸다 — 무한 재시도로 비용이 새지 않는다 |
 | 추적 | 실제 생성에 쓰인 모델명을 요약 행에 저장한다 |
-| 프로바이더 | Claude 단일 연동이라 분기 축이 없다. 프로바이더 지정 환경변수는 코드에 존재하지 않는다 |
+| 프로바이더 | Claude 단일 연동이라 분기 축이 없다. **LLM_PROVIDER 환경변수는 코드가 읽지 않는다**(route.ts 안에 문서용 표기로만 남아 있다) — 값을 채워도 동작에 영향이 없다. 프로바이더를 바꾸려면 env가 아니라 route.ts의 어댑터를 교체해야 한다 |
 
 ---
 

@@ -2,7 +2,8 @@
 
 > **대상**: AUTH·ONB 도메인 — 로그인 Route Handler, supabase.auth 경유 표면(로그아웃·초대 세션 수립·비밀번호 재설정 요청/설정), complete_onboarding RPC, proxy.ts 라우트 가드
 > **작성일**: 2026-07-29
-> **원천**: daylog/src/app/api/auth/login/route.ts · daylog/src/lib/data/mutations/auth.ts · daylog/src/components/auth/ForgotPassword.tsx · daylog/src/components/auth/ResetPassword.tsx · daylog/src/components/auth/InviteAccept.tsx · daylog/src/components/auth/OnboardingWizard.tsx · daylog/src/lib/data/queries.ts(useMyTeams) · daylog/src/proxy.ts · db_migration/0500_complete_onboarding_disclosure_guard_fix.sql · db_migration/0600_notifications.sql
+> **개정일**: 2026-08-01 — proxy.ts 판정 순서를 전문 정독으로 재확인(경로 집합 3종·역할 게이트 fail-closed·/api 미경유) · 역할별 차단이 403이 아니라 /dashboard 리다이렉트임을 실브라우저로 확정 · 로그인 실패 문안의 출처 명시
+> **원천**: daylog/src/app/api/auth/login/route.ts · daylog/src/lib/data/mutations/auth.ts · daylog/src/components/auth/ForgotPassword.tsx · daylog/src/components/auth/ResetPassword.tsx · daylog/src/components/auth/InviteAccept.tsx · daylog/src/components/auth/OnboardingWizard.tsx · daylog/src/lib/data/queries.ts(useMyTeams) · daylog/src/proxy.ts · db_migration/0500_complete_onboarding_disclosure_guard_fix.sql (.omc/handoffs/asbuilt/app_facts.md §2·§3.3-(1) · screen_verify_20260801.md §2.10)
 
 DayLog에는 자기 회원가입 경로가 없다. 계정은 관리자가 초대 발급(POST /api/admin/invite)으로 만들며, 그 표면은 [15_admin.md](./15_admin.md)가 소유한다. 이 문서는 발급된 계정이 실제로 쓰는 인증 표면 다섯 화면 — 로그인·로그아웃·초대 수락·비밀번호 재설정·최초 로그인 초기 확인(온보딩) — 만 담는다.
 
@@ -12,8 +13,9 @@ DayLog에는 자기 회원가입 경로가 없다. 계정은 관리자가 초대
 
 | 항목 | 규칙 |
 |------|------|
-| 공개 경로 | **/login · /invite · /forgot-password · /reset-password 4개 고정**. 그 밖의 라우트는 미인증 접근 시 /login?redirectTo=원경로로 보낸다. 제거 경로(/ · /signup)는 redirectTo 없이 흡수한다 |
-| 로그인 실패 | 오답·미존재·비활성(ban)·요청 바디 파싱 실패를 구분하지 않고 **auth.invalid_credentials(401) 단일 응답**으로 흡수한다(계정 열거 방지) |
+| 경로 집합 3종 | **공개 경로 4개** — /login · /invite · /forgot-password · /reset-password. **인증 후에도 머무는 공개 경로 3개** — /reset-password · /forgot-password · /invite(복구·초대 링크가 세션을 먼저 만든 뒤 비밀번호를 받는 화면이라 인증됐다고 되돌리면 도달할 수 없다). **제거 경로 2개** — / · /signup. 그 밖의 라우트는 미인증 접근 시 /login?redirectTo=원경로로 보내고, 제거 경로는 redirectTo 없이 흡수한다 |
+| **/api는 가드를 타지 않는다** | proxy의 matcher가 /api/**를 제외한다 — Route Handler의 인증은 각 라우트가 스스로 진다(관리자 9본은 requireAdmin, 크론 3본은 Bearer 시크릿) |
+| 로그인 실패 | 오답·미존재·비활성(ban)·요청 바디 파싱 실패·빈 입력을 구분하지 않고 **auth.invalid_credentials(401) 단일 응답**으로 흡수한다(계정 열거 방지). 사용자에게 보이는 문안 "이메일 또는 비밀번호가 올바르지 않습니다."는 **클라이언트 상수**이며 서버 응답 바디를 신뢰하지 않는다 — 클라·서버 양쪽에 열거 방지가 이중으로 걸린다 |
 | 재설정 요청 응답 | 계정 존재 여부와 무관하게 **항상 같은 완료 안내**로 수렴한다 — resetPasswordForEmail의 성공·실패·429(요청 제한)를 구분해 보여주지 않는다. 재전송은 60초 쿨다운 |
 | 초대·재설정 링크 실패 | 만료·재사용·위조·토큰 부재를 구분하지 않고 **auth.invalid_credentials(401)** 하나로 흡수한다. 전용 코드는 없다 |
 | 최종 강제 | 라우트 가드(proxy.ts)는 UX 보조이며 신뢰 경계가 아니다. 우회해도 RLS가 데이터 접근을 막는다 |
@@ -155,9 +157,12 @@ Next.js Proxy(구 middleware)가 요청마다 세션을 갱신하고 4단계로 
 | 2 | 유효 세션이 있는가 | /login?redirectTo=원경로(제거 경로는 redirectTo 없이) |
 | 2b | (미인증) URL에 token_hash·code·error* 파라미터가 있는가 | 파라미터를 보존해 /reset-password 또는 /invite로 리다이렉트(F-AUTH-08 — Redirect URLs 오설정 안전망) |
 | 3 | profiles.select("onboarded_at, is_admin")로 onboarded_at이 있는가 | /onboarding(단 /reset-password·/forgot-password·/invite는 예외 통과 — 초대·복구 세션이 온보딩으로 튕겨 비밀번호 설정을 놓치지 않게 한다) |
-| 4 | 경로별 역할 요건(roleGateOf) — /timesheet*·/admin*는 ADMIN, /team*는 LEADER(+ADMIN) | /dashboard로 되돌린다. LEADER 판정은 team_members.select("role")을 추가 조회한다 |
+| 4 | 경로별 역할 요건(roleGateOf) — /timesheet·/timesheet/\*·/admin·/admin/\*는 ADMIN, /team·/team/\*는 LEADER(관리자도 통과) | **/dashboard로 되돌린다**(403 화면이 아니다). LEADER 판정은 team_members.select("role")을 추가 조회한다 |
 
-- **완료자가 공개·온보딩 경로에 오면** /dashboard로 되돌린다(재설정 화면은 예외).
+- **역할 게이트는 그 경로에서만 역할을 조회한다.** roleGateOf가 null을 반환하는 경로(대부분)에서는 역할 조회 왕복 자체를 만들지 않는다.
+- **LEADER 판정은 fail-closed다** — team_members 조회가 실패하거나 팀에 배정되지 않았으면 둘 다 불통과다. ADMIN 게이트는 is_admin이 아니면 조회 없이 즉시 되돌린다.
+- **차단 방식은 403이 아니라 리다이렉트다.** 2026-08-01 실측에서 팀장 계정이 /admin/users와 /timesheet에 직접 진입하자 둘 다 /dashboard로 이동했고, 팀원 계정에는 해당 네비 항목 자체가 노출되지 않았다.
+- **완료자가 공개·온보딩 경로에 오면** /dashboard로 되돌린다(인증 후에도 머무는 공개 경로 3개는 예외).
 - **이 가드는 UX 보조다.** 우회해도 조회는 RLS로 0행이거나 team.not_leader·team.not_admin으로 거부된다 — 최종 강제는 RLS(하이브리드 admin: profiles.is_admin 전역, team_members.role='ADMIN'은 봉인).
 
 ## 에러 코드

@@ -2,7 +2,12 @@
 
 > **대상**: DayLog 인증·온보딩 도메인 — 로그인·세션·보호 라우트·초대 수락·비밀번호 재설정·최초 확인·열람 고지
 > **작성일**: 2026-07-29
-> **원천**: daylog/src/app/api/auth/login/route.ts · daylog/src/proxy.ts · daylog/src/lib/data/mutations/auth.ts · daylog/src/components/auth/{AuthForm,InviteAccept,ResetPassword,ForgotPassword}.tsx · daylog/src/components/onboarding/OnboardingWizard.tsx · daylog/src/components/disclosure/DisclosureContent.tsx · db_migration/0500_complete_onboarding_disclosure_guard_fix.sql · db_migration/0600_notifications.sql
+> **개정일**: 2026-08-01 — 역할 게이트 불통과가 **403이 아니라 /dashboard 리다이렉트**임을 실브라우저 확인 결과로 명시하고 403 계층과 분리 · 공개 경로 4개와 admin 판정 단일 정본을 도입부에 고정 · 메일 링크 의존 경로(초대·재설정)와 온보딩의 **실동작 미검증** 범위를 구분 등재
+> **원천**: daylog/src/app/api/auth/login/route.ts · daylog/src/proxy.ts · daylog/src/lib/data/mutations/auth.ts · daylog/src/components/auth/{AuthForm,InviteAccept,ResetPassword,ForgotPassword}.tsx · daylog/src/components/onboarding/OnboardingWizard.tsx · daylog/src/components/disclosure/DisclosureContent.tsx · db_migration/0500_complete_onboarding_disclosure_guard_fix.sql · db_migration/0600_notifications.sql · 실브라우저 확인(2026-08-01 · 역할 게이트 리다이렉트)
+
+**공개 경로는 4개다** — /login · /invite · /forgot-password · /reset-password. 그 밖의 모든 경로는 세션을 요구하고, 제거된 경로(/ · /signup)는 404가 아니라 /login으로 흡수한다.
+
+**전역 관리자 판정의 정본은 profiles.is_admin 컬럼 하나다.** 라우트 게이트·RLS 헬퍼·Route Handler 가드가 전부 이 컬럼을 본다 — user_role enum에 ADMIN 값이 없으므로 팀 역할로 관리자를 표현하는 경로가 존재하지 않는다.
 
 DayLog에는 자기 회원가입 경로가 없다(REQ-GLB-14). 계정은 관리자가 초대로 발급하고([17_team.md](./17_team.md) F-TEAM-11), 사용자는 초대 링크에서 비밀번호만 설정한 뒤 최초 로그인 초기 확인(온보딩) 3단계를 거쳐 서비스에 진입한다. 인증 상태·온보딩 여부·역할에 따른 라우트 분기는 proxy.ts가 fail-closed로 수행하지만 이는 UX 보조이며 데이터 접근의 최종 강제는 RLS다. 로그인 실패는 사유를 가르지 않는 단일 응답으로 흡수해 계정 열거를 막는다.
 
@@ -88,7 +93,8 @@ DayLog에는 자기 회원가입 경로가 없다(REQ-GLB-14). 계정은 관리�
 | REQ-AUTH-18 | 미인증 보호 경로 차단 | 세션이 없으면 공개 4종(/login · /invite · /forgot-password · /reset-password)만 통과시키고 나머지는 /login?redirectTo={원경로}로 보낸다. 제거된 경로(/ · /signup)는 redirectTo 없이 /login으로 흡수해 404를 만들지 않는다. 모든 리다이렉트는 세션 갱신 쿠키를 이월해 응답 교체로 쿠키가 유실되지 않게 한다. 판정 대상에서 /api와 정적 자산은 제외한다. | 비인증 | P0 |
 | REQ-AUTH-19 | 미온보딩 강제 이동 | 인증됐지만 profiles.onboarded_at이 없으면(행 자체가 없는 경우 포함) /onboarding으로 보낸다. 단 /reset-password · /forgot-password · /invite는 인증 상태에서도 머물러야 하므로 예외로 통과시킨다. onboarded_at과 is_admin은 profiles 한 번의 조회로 함께 읽는다. | 본인 | P0 |
 | REQ-AUTH-20 | 완료자 경로 흡수 | 온보딩 완료자가 /login · /onboarding · 제거 경로에 도달하면 /dashboard로 보낸다(재설정·초대 경로는 예외). | 본인 | P0 |
-| REQ-AUTH-21 | 역할 라우트 게이트 | /timesheet 계열과 /admin 계열은 profiles.is_admin, /team 계열은 team_members.role = LEADER 또는 is_admin을 요구하고 불통과는 /dashboard로 보낸다. 관리자는 모든 역할 게이트를 통과한다. **조회 실패·팀 미배정도 불통과로 처리한다(fail-closed)**. /settings · /notifications에는 역할 게이트를 두지 않는다. 이 가드는 UX 보조이며 데이터 접근의 최종 강제는 RLS다. | 팀장 / 관리자 | P0 |
+| REQ-AUTH-21 | 역할 라우트 게이트 | /timesheet 계열과 /admin 계열은 profiles.is_admin, /team 계열은 team_members.role = LEADER 또는 is_admin을 요구한다. 관리자는 모든 역할 게이트를 통과한다. **조회 실패·팀 미배정도 불통과로 처리한다(fail-closed)**. /settings · /notifications에는 역할 게이트를 두지 않는다. 이 가드는 UX 보조이며 데이터 접근의 최종 강제는 RLS다. | 팀장 / 관리자 | P0 |
+| REQ-AUTH-23 | 불통과 응답은 리다이렉트다 — 403 화면이 아니다 | 자격 미달 사용자가 관리 경로로 **직접 URL 진입해도 403 화면이 뜨지 않고 /dashboard로 리다이렉트된다**(2026-08-01 실브라우저 확인). 페이지 라우팅 계층에는 권한 거부 화면 자체가 없다 — 접근 사실을 화면으로 알리지 않고 조용히 흡수하는 것이 규약이다. 403은 **데이터·API 계층에서만** 나온다: RLS 위반의 기본 매핑인 auth.forbidden, 관리자 전용 Route Handler·RPC의 team.not_admin, 온보딩 고지 미수락의 onb.disclosure_required가 그것이다. **두 계층을 같은 것으로 서술하지 않는다** — 라우팅 게이트를 403으로 적으면 존재하지 않는 화면을 명세하는 것이 된다. | 팀원 이상 | P0 |
 
 ---
 
@@ -145,6 +151,25 @@ DayLog에는 자기 회원가입 경로가 없다(REQ-GLB-14). 계정은 관리�
 
 ---
 
+## 검증 상태 — 실동작 확인 범위
+
+**요구사항의 근거 강도가 경로마다 다르다.** 아래 구분을 지우고 전부 같은 수준으로 서술하지 않는다.
+
+| 경로 | 상태 | 근거 |
+|------|:---:|------|
+| 로그인·로그아웃·세션 유지 | **실동작 확인** | 실브라우저 조작 |
+| 미인증 보호 경로 차단(REQ-AUTH-18) · 미온보딩 강제 이동(REQ-AUTH-19) · 완료자 경로 흡수(REQ-AUTH-20) | **실동작 확인** | 실브라우저 조작 |
+| 역할 라우트 게이트 불통과 → /dashboard 리다이렉트(REQ-AUTH-21·23) | **실동작 확인** | 실브라우저 직접 URL 진입 |
+| 초대 링크 세션 수립·초대 수락(REQ-AUTH-11~15) | **미검증** | 로컬 환경에 메일 발송 키가 없어 초대 메일을 받을 수 없다 — 코드·마이그레이션 정독으로만 서술한다 |
+| 비밀번호 재설정 요청·복구 링크 소비(REQ-AUTH-06~10) | **미검증** | 위와 같다(회신 링크 수신 불가) |
+| 해시·쿼리 파라미터 복구 안전망(REQ-AUTH-16·17) | **미검증** | 유효한 토큰을 만들 수 없어 경로를 태울 수 없다 |
+| 온보딩 3단계·complete_onboarding 완료(REQ-ONB-01~10) | **미검증** | 라이브 계정 7명이 모두 온보딩을 마쳤거나 초대 수락 전이라 이 화면에 도달하는 세션을 만들지 못했다 — RPC 시그니처·가드·알림 발화는 DB 실측으로 확인했으나 화면 흐름은 확인하지 못했다 |
+
+- **미검증은 미구현이 아니다.** 코드와 마이그레이션이 존재하고 계약이 정의돼 있으나 이번 사이클에서 실행으로 확인하지 못했다는 뜻이다.
+- 재검증하려면 메일 발송 키를 갖춘 환경에서 초대 발급 → 수락 → 온보딩 완료를 한 줄기로 통과시켜야 한다. 그 전까지 이 절의 구분을 유지한다.
+
+---
+
 ## 관련 테이블
 
 | 테이블 | 역할 |
@@ -174,6 +199,8 @@ DayLog에는 자기 회원가입 경로가 없다(REQ-GLB-14). 계정은 관리�
 | auth.unauthenticated | 401 | 세션 없이 인증 필요 경로·RPC 호출 |
 | common.validation_failed | 400 | 표시명 길이·비밀번호 규칙·입력 형식 위반 |
 | onb.disclosure_required | 403 | 열람 범위 고지 미수락 상태의 온보딩 완료 시도 |
+
+**이 표의 403은 전부 데이터·API 계층의 응답이다** — 라우팅 게이트 불통과는 코드가 아니라 /dashboard 리다이렉트로 나타난다(REQ-AUTH-23).
 
 ---
 

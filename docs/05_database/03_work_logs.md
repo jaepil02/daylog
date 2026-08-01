@@ -2,7 +2,8 @@
 
 > **대상**: DayLog — 30분 슬롯 원장과 기록 항목(work_logs · work_log_entries)
 > **작성일**: 2026-07-29
-> **원천**: db_migration/0050_work_logs.sql · db_migration/0110_indexes.sql · db_migration/0210_rls_policies.sql · db_migration/0500_rpc_onboarding_worklog.sql · db_migration/0432_efficiency_v5_weighted_allocation.sql · db_migration/0640_drop_unused_objects.sql · 라이브 Supabase 실측(2026-07-29)
+> **개정일**: 2026-08-01 — 시간 3축 → 2축(배분 투입 분 폐지 · 0630) · stats_task_minutes 반환 3컬럼으로 정정 · 항목 수 상한 서술에서 v5 한정 표기 제거
+> **원천**: db_migration/0050_work_logs.sql · db_migration/0110_indexes.sql · db_migration/0210_rls_policies.sql · db_migration/0500_rpc_onboarding_worklog.sql · db_migration/0630_efficiency_v6_three_axes.sql · db_migration/0640_drop_unused_objects.sql · 라이브 Supabase 실측(2026-08-01 — 컬럼·인덱스·트리거 전수 · 가드 본문 prosrc · 격자 CHECK 위반 INSERT 거부 실행 시험)
 
 서비스의 원장이다. 구조는 **work_logs(슬롯당 1행) 1:N work_log_entries N:1 tasks**이며, 슬롯은 UTC 30분 그리드에 정렬되고 한 슬롯에 여러 업무를 동시에 기록할 수 있다. 항목 수 상한은 없다.
 
@@ -54,25 +55,25 @@
 
 - 인덱스 4종: work_log_entries_pkey · **work_log_entries_slot_task_uidx** UNIQUE(work_log_id, task_id) WHERE task_id IS NOT NULL · work_log_entries_task_id_idx(부분, task_id IS NOT NULL) · work_log_entries_work_log_id_idx.
 - **부분 UQ가 한 슬롯 안의 태스크 중복을 막는다** — 같은 30분에 같은 태스크를 두 번 적으면 그 태스크의 투입이 부풀기 때문이다. task_id가 NULL인 항목은 대상 밖이라 태스크 없는 항목은 여럿 존재할 수 있다. 위반은 log.duplicate_task_entry로 표면화된다.
-- 트리거 3종: **work_log_entries_limit_guard**(BEFORE INSERT — 건너뜀 슬롯 거부. v5에서 **항목 수 상한 검사가 제거**돼 이 검사 하나만 남았다) · **work_log_entries_auto_start_task**(AFTER INSERT/UPDATE OF task_id — 연결된 태스크가 BACKLOG·TODO면 IN_PROGRESS로 전이하고 sort_key를 IN_PROGRESS 맨 뒤로 민다) · work_log_entries_set_updated_at.
+- 트리거 3종: **work_log_entries_limit_guard**(BEFORE INSERT — 건너뜀 슬롯 거부. **항목 수 상한 검사가 제거**돼 이 검사 하나만 남았다 — 이름과 실제 동작이 어긋나 있다) · **work_log_entries_auto_start_task**(AFTER INSERT/UPDATE OF task_id — 연결된 태스크가 BACKLOG·TODO면 IN_PROGRESS로 전이하고 sort_key를 IN_PROGRESS 맨 뒤로 민다) · work_log_entries_set_updated_at.
 - **두 복합 FK가 교차 소유자 참조를 차단한다**: (user_id, work_log_id) → work_logs(user_id, id)와 (user_id, task_id) → tasks(user_id, id). FK 검사는 RLS를 우회하므로, 단일 컬럼 FK였다면 타인 슬롯·타인 태스크의 uuid를 아는 사용자가 그것을 참조하는 자기 항목을 만들 수 있다. user_id를 FK에 끼워 넣으면 그 조합이 존재하지 않아 거부된다([07_constraints_integrity.md](./07_constraints_integrity.md)).
 - **category_id만 단일 컬럼 FK다** — 카테고리에 소유자가 없어 차단할 "타인 카테고리"가 존재하지 않는다([02_categories.md](./02_categories.md)).
 - **task_id의 SET NULL은 컬럼 지정형이다**: ON DELETE SET NULL (task_id). 복합 FK 전체를 NULL로 만들면 user_id까지 NULL이 되어 NOT NULL 위반이 나므로 지울 컬럼을 task_id로 한정한다. 태스크를 지워도 기록은 남고 연결만 끊긴다.
 
 ---
 
-## 시간 3축 — 저장하지 않고 산출한다
+## 시간 2축 — 저장하지 않고 산출한다
 
 | 축 | 정의 | 소비처 |
 |----|------|--------|
 | **투입 분** | 항목이 놓인 슬롯당 30. 한 슬롯에 항목이 3개면 각 항목이 30분씩 갖는다 | 카테고리 통계 · 태스크 투입 배너 · 팀 드릴다운 |
-| **점유 분** | 기록 슬롯 수 × 30. 항목 수와 무관하다 | 하루 총 기록 시간 · 공수 소화율의 분모 |
-| **배분 투입 분** | 슬롯 30분을 항목들의 카테고리 productivity_weight 비례로 나눈 값. 슬롯 합은 항상 30 | **효율 v5의 공수 2성분 전용**(공수 정확도 · 공수 소화율) |
+| **점유 분** | 기록 슬롯 수 × 30. 항목 수와 무관하다 | 하루 총 기록 시간 · member_summary의 occupied_minutes |
 
-- 셋 다 컬럼으로 저장하지 않는다. 저장하면 재계산 시점이 갈려 같은 사실의 정본이 둘이 된다.
-- **어느 축을 쓰는 자리인지 먼저 판별해야 한다.** 투입 분의 총합은 점유 분보다 크거나 같고(동시 진행이 있으면 크다), 배분 투입 분의 총합은 점유 분과 항상 같다.
-- 병행 정도는 **동시 진행 밀도**(Σ항목 수 ÷ 기록 슬롯 수)로 따로 낸다. 표시 전용이며 효율 성분이 아니다.
-- stats_task_minutes가 이 구분을 그대로 반환한다 — total_minutes(투입 분)와 allocated_minutes(배분 투입 분)를 함께 준다([09_functions_triggers.md](./09_functions_triggers.md)).
+- 둘 다 컬럼으로 저장하지 않는다. 저장하면 재계산 시점이 갈려 같은 사실의 정본이 둘이 된다.
+- **어느 축을 쓰는 자리인지 먼저 판별해야 한다.** 투입 분의 총합은 점유 분보다 크거나 같다 — 동시 진행이 있으면 크다.
+- **배분 투입 분(제3축)은 폐지된 개념이다.** 슬롯 30분을 카테고리 가중치 비례로 나누던 v5의 축으로, 그 값을 먹던 공수 정확도·공수 소화율이 0630에서 사라지며 함께 없어졌다. categories.productivity_weight 컬럼도 같은 마이그레이션이 지웠다 — **현행 어느 함수도 이 축을 산출하지 않는다**([02_categories.md](./02_categories.md)).
+- 병행 정도는 **동시 진행 밀도**(Σ항목 수 ÷ 기록 슬롯 수)로 따로 낸다. 표시 전용이며 효율 성분이 아니다. 기록 슬롯이 0이면 NULL이다.
+- stats_task_minutes의 반환은 **3컬럼**(task_id · title · total_minutes)이다 — 0630이 배분 축과 함께 allocated_minutes를 뺐다. stats_category_minutes는 5컬럼(category_id · category_name · color · total_minutes · occupied_minutes)으로 투입 분과 점유 분을 나란히 준다([09_functions_triggers.md](./09_functions_triggers.md)).
 
 ---
 
@@ -121,7 +122,7 @@ erDiagram
     }
     categories {
         uuid id PK
-        numeric productivity_weight "배분 계수"
+        text name "전사 공용 분류"
     }
     tasks {
         uuid id PK
@@ -148,15 +149,15 @@ erDiagram
 - **선검증 2종이 RPC 안에 있다**: 30분 격자 위반은 log.invalid_slot(422), 보관 카테고리 참조는 log.category_archived(422)다. 뒤엣것은 FK로 표현할 수 없는 검사다 — 보관은 행 삭제가 아니라 컬럼 갱신이라 참조 대상이 여전히 존재한다.
 - **직전 슬롯 복사 RPC(copy_previous_slot)는 0640에서 제거됐다**: 앱이 호출한 적이 없고 본문에 memo 유실 버그가 있던 미사용 복제 RPC였다. 현재 직전 슬롯 복사 기능은 없다.
 - **auto_start_task가 상태 전이를 자동화한다**: 항목에 태스크를 연결하면 그 태스크가 BACKLOG·TODO일 때 IN_PROGRESS로 옮기고 sort_key를 IN_PROGRESS 컬럼 맨 뒤(최대값 + 1000)로 민다. 기록이 곧 착수 신호라는 규약이며 DONE·이미 IN_PROGRESS인 태스크는 건드리지 않는다.
-- **항목 수 상한을 두지 않는다**(v5). 배분 축이 슬롯 합을 30으로 고정해 공수 팽창을 막으므로 개수를 막을 근거가 사라졌다. app_settings.max_entries_per_slot 컬럼은 0640에서 제거됐다. log.entry_limit_exceeded 코드는 하위 호환으로 남아 있고 서버가 발화하지 않는다.
+- **항목 수 상한을 두지 않는다.** 0432가 상한 강제를 폐지했고 0640이 app_settings.max_entries_per_slot 컬럼까지 지웠다. 가드 함수 이름은 work_log_entries_limit_guard로 남아 있으나 본문은 건너뜀 슬롯 차단만 한다 — **이름과 동작이 어긋나는 지점**이며 라이브 최대 항목 수가 슬롯당 4개(평균 1.04)라 아직 드러나지 않았다. log.entry_limit_exceeded 코드는 하위 호환으로 남아 있고 서버가 발화하지 않는다.
 - **memo가 팀에 새지 않는 것은 구조적 강제다**: member_summary는 jsonb 5키(period · totals · by_day · by_category · by_task)를 고정 반환하고 memo 키가 없으며, member_task_entries도 반환 타입에 memo를 담지 않는다. 정책을 넓히지 않는 것과 반환 타입에서 빼는 것이 이중으로 겹친다.
 - **근무시간 밖 기록을 허용한다**: logged_at에 근무 window 제약이 없어 00:00~23:30 전 슬롯을 입력할 수 있다. 근무 window는 효율 분모의 산출 축일 뿐 입력 제한이 아니다([14_work_schedules_policy.md](./14_work_schedules_policy.md)).
 
 ## 관련 문서
 
-- 카테고리·생산성 가중치 → [02_categories.md](./02_categories.md)
+- 카테고리(전사 공용 분류) → [02_categories.md](./02_categories.md)
 - 태스크·복합 FK 대상 키 → [04_tasks.md](./04_tasks.md)
-- 효율 v5 산식·배분 축·분모 window → [09_functions_triggers.md](./09_functions_triggers.md)
+- 효율 v6 3축 산식·분모 window → [09_functions_triggers.md](./09_functions_triggers.md)
 - 복합 FK·부분 UQ·CHECK 전수 → [07_constraints_integrity.md](./07_constraints_integrity.md)
 - RLS 정책 전수·팀 확장 부재 → [08_rls_policies.md](./08_rls_policies.md)
 - 저장·조회 API 계약 → [../06_api/04_worklog.md](../06_api/04_worklog.md)

@@ -2,7 +2,8 @@
 
 > **대상**: DayLog — 메일 발송 원장(mail_logs)
 > **작성일**: 2026-07-29
-> **원천**: db_migration/0070_mail.sql · db_migration/0110_indexes.sql · db_migration/0210_rls_policies.sql · db_migration/0530_rpc_ops.sql · 라이브 Supabase 실측(2026-07-29)
+> **개정일**: 2026-08-01 — 라이브 재실측 결과 **본문 서술이 전부 일치해 내용을 바꾸지 않는다**. 근거 갱신만 기록한다
+> **원천**: db_migration/0070_mail.sql · db_migration/0110_indexes.sql · db_migration/0210_rls_policies.sql · db_migration/0530_rpc_ops.sql · 라이브 Supabase 실측(2026-08-01 — 컬럼 8개 · 인덱스 3종 · 정책 SELECT 1개 · 트리거 0개 · pg_db_role_setting에 app.* 영구 설정 0건 재확인)
 
 메일 발송 사실을 성공·실패 구분 없이 전부 남기는 append-only 원장이다. 멱등 판단(오늘 이미 보냈는가)과 상한 판정(개인 5 · 전역 500)의 근거가 되며, 설정 화면의 최근 발송 이력도 이 테이블을 읽는다.
 

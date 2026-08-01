@@ -2,15 +2,42 @@
 
 > **대상**: DayLog 변이·RPC·Route Handler·집계 함수가 반환하는 도메인 에러 코드 전수
 > **작성일**: 2026-07-29
-> **원천**: daylog/src 전수 grep(정규식 "(auth|common|cron|team|task|log|board|mail|ai|settings|onb)\.[a-z_]+") · daylog/src/lib/data/session.ts(toApiError 판정 순서) · db_migration/0750·0950(efficiency RAISE) · .omc/handoffs/asbuilt/app_facts.md §4
+> **개정일**: 2026-08-01 — 간트 선후행 링크(db_migration/0680_task_links.sql) 신설로 board 네임스페이스가 2종에서 7종으로 늘고 DB 전용 코드 판정으로 전수를 51종에서 **56종**으로 재확정. 라이브 pg_proc RAISE 전수(29종) 대조로 DB 전용 등재 기준(발화 가능성)을 명문화
+> **원천**: daylog/src 전수 grep(따옴표로 감싼 소문자 점 표기 리터럴 전수 · 확장자 형태 제외) · daylog/src/lib/data/session.ts(toApiError 판정 순서) · daylog/src/lib/data/mutations/taskLinks.ts(refineLinkError) · 라이브 pg_proc.prosrc RAISE 전수(29종) · .omc/handoffs/asbuilt/db_facts.md §9-1 · app_facts.md §4
 
 에러는 **{namespace}.{snake_case} 코드 + HTTP 상태**로 반환한다. 로그인 실패는 계정 존재 여부를 구분하지 않는 통일 응답을 쓰고 비소유 자원은 404로 존재를 감춘다. 클라이언트 검증은 UX 보조이며 **서버 검증(RLS·CHECK·트리거·RPC)이 최종 판단**이다. 본 표는 DayLog 전 문서에 등장하는 명시 에러 코드의 **유일 정본**이며, 새 코드는 여기서만 채번한다 — [06_api/02_errors.md](../06_api/02_errors.md)는 미러다.
 
-전수는 **51종 · 12네임스페이스**다: auth · common · cron · team · task · log · board · mail · ai · settings · onb · efficiency.
+전수는 **56종 · 12네임스페이스**다: auth · common · cron · team · task · log · board · mail · ai · settings · onb · efficiency.
 
 ## 정본 산식
 
-50종은 daylog/src 전수 grep으로 확인한 앱 실사용 코드다. 1종(efficiency.invalid_period)은 앱 소스에 문자열이 없고 private.calc_efficiency_core·team_overview의 RAISE로만 존재하는 **DB 전용 코드**다 — 두 산출을 합집합으로 더해 51종이다.
+**앱 소스 전수 grep 55종 + 앱에 문자열이 없고 DB 함수 RAISE로만 존재하는 1종의 합집합으로 56종**이다. 종수와 네임스페이스 수 모두 두 산출을 더한다.
+
+| 산출 | 종수 | 네임스페이스 | 근거 |
+|------|:----:|:----:|------|
+| daylog/src 전수 grep | 55 | 11 | 앱 실사용 코드. 문자열 리터럴 기준이며 컬럼 참조(tasks.team_id)는 제외한다 |
+| DB 전용(앱 소스에 문자열 없음) | 1 | 1 | efficiency.invalid_period — efficiency 네임스페이스는 **앱 소스에 등장하지 않는다** |
+| **합집합** | **56** | **12** | |
+
+**세는 기준을 밝히는 이유**: 앱 소스만 grep하면 55종 · 11네임스페이스가 나오고(.omc/handoffs/asbuilt/app_facts.md §5의 독립 측정과 네임스페이스별 종수까지 일치한다), 여기에 DB 전용 1종을 더해야 56종 · 12네임스페이스가 된다. **두 값은 어긋난 것이 아니라 산출 범위가 다르다** — 앱 계약만 볼 때는 55종 · 11네임스페이스, DB RAISE까지 포함한 전수는 56종 · 12네임스페이스다. 본 문서는 사용자에게 도달하는 코드의 전수를 다루므로 **후자를 정본으로 삼는다**.
+
+앱 기준 네임스페이스별 종수: ai 3 · auth 5 · board 7 · common 5 · cron 1 · log 8 · mail 4 · onb 1 · settings 3 · task 7 · team 11 = **55**.
+
+### DB 전용 코드의 등재 기준 — 발화 가능성
+
+라이브 pg_proc의 RAISE 문자열은 **29종**이며(2026-08-01 실측) 그중 26종은 src grep 결과에 이미 포함된다. 앱 소스에 없는 나머지 **3종** 중 **1종만 등재한다**.
+
+등재 기준은 **앱 경로에서 실제로 발화할 수 있는가**다. 발화할 수 없는 코드를 계약에 올리면 구현자가 없는 분기를 만들고 검증자는 재현되지 않는 항목을 붙들게 된다.
+
+| DB 전용 후보 | 발화 지점 | 등재 | 근거(2026-08-01 실측) |
+|------|------|:---:|------|
+| efficiency.invalid_period | public.calc_efficiency · public.member_summary · public.team_overview의 기간 검증 | **등재** | 앱이 사용자 선택 기간으로 이 셋을 호출한다 — 366/365일 초과 입력이 실제로 도달한다 |
+| team.last_admin_protected | public.profiles_last_admin_guard(BEFORE UPDATE OF is_admin) | 미등재 | **앱에 profiles.is_admin을 UPDATE하는 경로가 없다.** profiles UPDATE는 표시명·근무시각뿐이고(mutations/team.ts · settings.ts), 계정 발급은 INSERT라 BEFORE UPDATE 가드가 발화하지 않으며, /api/admin/users는 GET만 있다. 마지막 관리자 보호의 앱 표면은 api/admin/deactivate/route.ts의 자체 검사가 내는 **team.not_admin(403)**이다 |
+| notification.field_locked | public.notifications_column_guard | 미등재 | 앱의 notifications 갱신 경로는 read_at·snooze_until 두 컬럼뿐이며 가드가 허용하는 컬럼과 정확히 일치한다 — 앱에서 발화시킬 수 없는 내부 무결성 가드다 |
+
+두 미등재 코드는 **DB 계층에는 살아 있다** — 서버 롤·마이그레이션·향후 관리 화면이 해당 컬럼을 건드리면 발화한다. 앱에 그 경로가 생기면 그때 전수에 편입한다.
+
+정의처 주의: efficiency.invalid_period의 RAISE는 **private.calc_efficiency_core에 없다** — 그 함수는 language sql이라 RAISE를 두지 않고, 기간 검증은 전부 위 세 호출측 래퍼가 한다.
 
 ## toApiError 판정 순서 (daylog/src/lib/data/session.ts)
 
@@ -25,6 +52,12 @@
 | 5 | 그 외 | common.unknown(HTTP는 e.status ?? 500) |
 
 2단계가 3단계보다 먼저인 이유는 RPC가 명시한 코드를 도메인별 오버라이드가 덮어쓰지 않게 하기 위해서다. **efficiency.invalid_period는 2단계에서 그대로 노출되며 도메인 오버라이드가 문안을 정제하지 않는다** — HTTP 상태가 400으로 고정되고 메시지가 코드 문자열 그대로 클라이언트에 닿는다.
+
+### 호출부 정제(refine) — 2단계 400 고정의 예외
+
+2단계의 400 고정은 **toApiError가 반환한 직후의 값**이며, 호출부가 그 위에서 상태·문안을 다시 지정할 수 있다. 링크 축이 이 경로를 쓴다 — daylog/src/lib/data/mutations/taskLinks.ts의 refineLinkError가 RAISE 원문(message가 code와 같은 경우)만 골라 상태와 한국어 문안으로 교체한다. 그래서 board.link_cycle·board.link_cross_team은 400이 아니라 **422**로 나간다. mutations/tasks.ts의 refineTaskDatesError가 같은 계약이다.
+
+정제 대상 판정은 **message === code**일 때로 한정한다 — 이미 문안이 붙은 오류를 덮어쓰지 않기 위해서다.
 
 ## HTTP 상태 규약
 
@@ -83,7 +116,7 @@
 |------|:----:|-----------|------|
 | common.validation_failed | 400 | 라우트 다수 + session.ts(23514 기본) + mutations/* 48개소 | 입력 검증 실패 |
 | common.unknown | 500 | 라우트 다수 + lib/data/admin.ts · mutations/summary.ts | 미분류 실패(session.ts는 e.status ?? 500) |
-| common.not_found | 404 | api/admin/* · mutations/{team,plan,comments,attachments,tasks}.ts | 대상 부재 또는 권한 밖(RLS 0행) |
+| common.not_found | 404 | api/admin/* · mutations/{team,plan,comments,attachments,tasks,taskLinks}.ts | 대상 부재 또는 권한 밖(RLS 0행) |
 | common.conflict | 409 | session.ts(23505 기본) · mutations/team.ts · mutations/attachments.ts · components/team/errors.ts | unique 제약 위반 |
 | common.invalid_reference | 422 | session.ts(23503 기본) | FK 위반 |
 
@@ -100,7 +133,7 @@
 | team.not_admin | 403 | api/admin/_lib/guard.ts · deactivate/route.ts · invite/cancel/route.ts · handover/route.ts · mutations/team.ts · lib/data/session.ts · components/team/errors.ts | 관리자 권한 필요(마지막 관리자 보호 포함) |
 | team.not_leader | 403 | mutations/team.ts | 팀장 권한 필요 |
 | team.not_member | 403 | mutations/team.ts | 대상 사용자가 그 팀 소속이 아님 |
-| team.field_locked | 403 | mutations/team.ts | 팀장 전용 컬럼(담당자·난이도·제한 시간·start_date·due_date) 변경 시도 |
+| team.field_locked | 403 | mutations/team.ts · tasks_column_guard · task_issues_guard 트리거 | 리더 전용 **9컬럼**(담당자·팀·제목·설명·중요도·난이도·시작일·마감 시각·상위 태스크) 변경 시도. 팀 이동(team_id)은 리더로도 부족하고 관리자 전용이다 |
 | team.reassign_blocked | 409 | mutations/team.ts · mutations/tasks.ts | 연결 기록이 있어 담당자 직접 UPDATE 불가 — reassign_task RPC를 써야 한다 |
 | team.member_has_tasks | 409 | mutations/team.ts | 미완료 태스크가 남아 제명 불가 |
 | team.team_has_tasks | 409 | mutations/team.ts | tasks_team_fk ON DELETE RESTRICT — 태스크가 남은 팀은 삭제 불가 |
@@ -127,21 +160,30 @@
 |------|:----:|-----------|------|
 | log.invalid_slot | 422 | mutations/worklog.ts | 슬롯 시각이 30분 경계가 아님 |
 | log.category_archived | 422 | mutations/worklog.ts | 보관된 카테고리로 기록 시도 |
-| log.entry_limit_exceeded | 422 | mutations/worklog.ts | 슬롯 항목 수 상한 초과 — **v5에서 상한을 폐지해 현재 서버가 던지지 않는다**. 하위 호환 매핑만 존치한다 |
+| log.entry_limit_exceeded | 422 | mutations/worklog.ts | 슬롯 항목 수 상한 초과 — **현재 서버가 던지지 않는다**. 0432가 상한 강제를 폐지했고 0640이 근거 컬럼 app_settings.max_entries_per_slot까지 삭제했다. work_log_entries_limit_guard는 이름과 달리 건너뜀 슬롯 차단만 수행한다. 앱의 하위 호환 매핑만 존치한다 |
 | log.entry_on_skipped_slot | 409 | mutations/worklog.ts | 건너뜀 슬롯에 항목 추가 시도 |
 | log.duplicate_task_entry | 409 | mutations/worklog.ts | 같은 슬롯에 같은 태스크 중복 연결 |
 | log.task_not_yours | 422 | mutations/worklog.ts | 복합 FK work_log_entries_task_fk 위반 — 타인 담당 태스크 연결 시도 |
 | log.leave_invalid_range | 422 | mutations/leaves.ts | 휴가 종료일이 시작일보다 이름 |
 | log.leave_range_too_long | 422 | mutations/leaves.ts | 휴가 기간 전개 상한(366일) 초과 |
 
-### board — 보드 (2종)
+### board — 보드·간트 (7종)
 
 | 코드 | HTTP | 발생 위치(대표) | 의미 |
 |------|:----:|-----------|------|
-| board.invalid_hierarchy | 422 | mutations/plan.ts | 3단계 상한 초과 · 자기·후손을 상위로 지정 |
-| board.invalid_date_range | 422 | mutations/tasks.ts | 마감일이 시작일보다 이름 |
+| board.invalid_hierarchy | 422 | mutations/plan.ts · tasks_hierarchy_guard 트리거 | 3단계 상한 초과 · 자기·후손을 상위로 지정 |
+| board.invalid_date_range | 422 | mutations/tasks.ts | 마감 시각이 시작일보다 이름 |
+| board.link_self | 422 | mutations/taskLinks.ts — 클라이언트 선검증 + 제약 task_links_no_self(23514) | 태스크를 자기 자신과 연결 |
+| board.link_duplicate | 409 | mutations/taskLinks.ts — 제약 task_links_pair_uniq(23505) | 이미 연결된 (선행, 후행) 쌍의 재등록 |
+| board.link_cycle | 422 | task_links_guard 트리거 RAISE → refineLinkError 정제 | 후행에서 링크를 따라가 선행에 닿는 순환 |
+| board.link_cross_team | 422 | task_links_guard 트리거 RAISE → refineLinkError 정제 | 서로 다른 팀의 태스크 연결 |
+| board.link_forbidden | 403 | mutations/taskLinks.ts — RLS task_links_insert/update/delete 위반(42501) | 의존관계 편집 권한 없음(리더·관리자 전용) |
 
-팀원의 태스크 생성·삭제 시도는 board 전용 코드가 아니라 RLS 위반의 기본 매핑인 auth.forbidden(403)으로 나간다.
+- 링크 5종은 **db_migration/0680_task_links.sql**이 도입한 간트 선후행 의존관계 축이다. 무결성은 제약 2종(task_links_no_self · task_links_pair_uniq)과 트리거 task_links_guard가, 권한은 RLS가 강제하며 앱은 문안만 정제한다.
+- **board.link_forbidden이 auth.forbidden이 아닌 이유**: 링크 편집 권한은 기간 컬럼(start_date · due_at)과 같은 축이라 도메인 문안을 붙여야 사용자가 무엇을 못 하는지 안다. 42501 기본 매핑을 on42501 훅으로 덮어쓴다.
+- 링크 대상 태스크가 보이지 않으면 common.not_found(404)다 — 트리거가 P0002로 RAISE하고 refineLinkError가 404로 정제한다.
+- 팀원의 태스크 생성·삭제 시도는 board 전용 코드가 아니라 RLS 위반의 기본 매핑인 auth.forbidden(403)으로 나간다.
+- **board.attachment_not_found는 존재하지 않는 코드다.** daylog/src/lib/data/mutations/attachments.ts의 주석 한 줄이 그 이름을 적고 있으나 같은 파일의 attachmentNotFound()가 실제로 던지는 것은 **common.not_found(404)**다(2026-08-01 실측). 낡은 주석이므로 이 이름을 전수에 등재하지 않는다 — 첨부 부재·권한 밖은 common.not_found로 통일한다.
 
 ### mail — 메일 (4종)
 
@@ -178,25 +220,30 @@
 
 | 코드 | HTTP | 발생 위치(대표) | 의미 |
 |------|:----:|-----------|------|
-| efficiency.invalid_period | 400 | private.calc_efficiency_core · team_overview(db_migration 0750·0950 RAISE) | 366/365일 상한을 넘는 조회 기간. **DB RAISE 전용이며 앱 소스에 문자열이 없다** — toApiError 2단계(RPC RAISE 정규식)를 그대로 통과해 문안이 정제되지 않은 채 노출된다. 문안 정제 필요 여부는 잔여 작업으로 남는다([01_overview/05_priorities_roadmap.md](../01_overview/05_priorities_roadmap.md)) |
+| efficiency.invalid_period | 400 | public.calc_efficiency · public.member_summary · public.team_overview(db_migration 0630·0640·0670이 현행 정의) | 366/365일 상한을 넘는 조회 기간. **DB RAISE 전용이며 앱 소스에 문자열이 없다** — toApiError 2단계(RPC RAISE 정규식)를 그대로 통과해 문안이 정제되지 않은 채 노출된다. 문안 정제 필요 여부는 잔여 작업으로 남는다([01_overview/05_priorities_roadmap.md](../01_overview/05_priorities_roadmap.md)) |
+
+RAISE 지점은 라이브 pg_proc.prosrc 전수 조회로 확인한 셋이다 — private.calc_efficiency_core는 language sql이라 RAISE를 두지 않고 기간 검증은 전부 호출측 래퍼가 한다.
 
 ## 도메인별 집계
 
-| 네임스페이스 | 코드 수 |
-|--------|:-------:|
-| auth | 5 |
-| common | 5 |
-| cron | 1 |
-| team | 11 |
-| task | 7 |
-| log | 8 |
-| board | 2 |
-| mail | 4 |
-| ai | 3 |
-| settings | 3 |
-| onb | 1 |
-| efficiency | 1 |
-| **합계** | **51** |
+| 네임스페이스 | 코드 수 | 산출 |
+|--------|:-------:|------|
+| ai | 3 | src |
+| auth | 5 | src |
+| board | **7** | src(링크 5종 신설 포함) |
+| common | 5 | src |
+| cron | 1 | src |
+| efficiency | 1 | DB 전용 |
+| log | 8 | src |
+| mail | 4 | src |
+| onb | 1 | src |
+| settings | 3 | src |
+| task | 7 | src |
+| team | 11 | src |
+| **합계** | **56** | src 55 + DB 전용 1 |
+
+검산: 3+5+7+5+1+1+8+4+1+3+7+11 = **56**.
+산출별 검산 — src 3+5+7+5+1+8+4+1+3+7+11 = **55**, DB 전용 efficiency.invalid_period **1**, 합 **56**.
 
 ## 관련 문서
 

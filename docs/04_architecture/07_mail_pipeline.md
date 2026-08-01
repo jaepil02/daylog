@@ -2,6 +2,7 @@
 
 > **대상**: 네이버 SMTP + nodemailer · nodejs 런타임 고정 · await 유실 방지 · 발송 경로 3종 · 상한 2축 · 멱등 축 · 공휴일 동기화
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-01 — 코드 재정독으로 전 절을 재검증했다(경로 3종 · SMTP 설정과 발신자 규칙 · 전송기 재사용 차이 · 상한 2축과 계수 기준 · 멱등 축 3종 · 리마인더 게이트 순서 · mail_logs 기록 시점 · mail.empty_period 409). **어긋난 절이 없어 본문을 그대로 둔다**
 > **원천**: daylog/src/app/api/mail/send/route.ts · daylog/src/lib/cron/{mailer,daily-report,log-reminder,sync-holidays,auth}.ts · daylog/src/lib/mail/*(report-data · report-template · reminder-template) · db_migration/0070_mail.sql · 0530_rpc_ops.sql · 라이브 claim_mail_send 실측(2026-07-28)
 
 메일은 **네이버 SMTP + nodemailer**로 발송하며 라우트는 **nodejs 런타임 고정**이다. 서버리스에서 메일은 두 가지로 실패한다 — Edge 런타임이 SMTP가 쓰는 네트워크 계층을 지원하지 않고, 응답을 먼저 반환하면 함수가 종료되며 발송이 유실된다. 그래서 **런타임 고정과 await 발송**이 계약이다.

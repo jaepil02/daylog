@@ -1,8 +1,9 @@
 # 02 인증·세션 (Authentication & Session)
 
-> **대상**: @supabase/ssr 쿠키 세션 · 서버 경유 로그인 · 계정 발급(초대) · 초대 수락 · 비밀번호 재설정 · 보호 라우트 프록시 · 역할 가드 · 비활성화 세션 · service role 표면
+> **대상**: @supabase/ssr 쿠키 세션 · 서버 경유 로그인 · 계정 발급(초대) · 초대 수락 · 비밀번호 재설정 · 보호 라우트 프록시 · 역할 가드 · 클라이언트 역할 파생 · 비활성화 세션 · service role 표면
 > **작성일**: 2026-07-29
-> **원천**: daylog/src/proxy.ts · daylog/src/app/api/auth/login/route.ts · daylog/src/app/api/admin/** · daylog/src/lib/data/mutations/auth.ts · daylog/src/components/auth/* · daylog/src/lib/supabase/* · db_migration/0500·0600 · 라이브 auth 스키마 실측(2026-07-28)
+> **개정일**: 2026-08-01 — 역할 게이트 불통과가 403이 아니라 /dashboard 리다이렉트임을 실브라우저 실측으로 확정하고, 화면 표시를 가르는 클라이언트 역할 파생(useTeamRole)과 service role 표면 9본의 클라이언트 구분을 명시했다
+> **원천**: daylog/src/proxy.ts · daylog/src/app/api/auth/login/route.ts · daylog/src/app/api/admin/** · daylog/src/lib/data/mutations/auth.ts · daylog/src/components/auth/* · daylog/src/components/team/useTeamRole.ts · daylog/src/lib/supabase/* · db_migration/0500·0600 · 라이브 auth 스키마 실측 · 실브라우저 권한 경계 검증(2026-08-01 · admin·leader1·member1 3계정)
 
 DayLog의 인증은 **@supabase/ssr 쿠키 세션**이며, 계정은 **관리자 초대로만** 생긴다. 자기 회원가입 경로가 없으므로 공개 경로는 **/login · /invite · /forgot-password · /reset-password 4개**이고 나머지 화면은 인증 전용이다. 인증 경계는 proxy.ts가 1차로 세우고 역할 경계는 프록시 + 화면 이중 가드가 유도하되, **최종 판정은 RLS와 Route Handler 가드**다.
 
@@ -100,10 +101,30 @@ DayLog의 인증은 **@supabase/ssr 쿠키 세션**이며, 계정은 **관리자
 | /team · /team/* | LEADER 이상 | is_admin이면 통과, 아니면 team_members를 1회 조회해 role='LEADER' 보유 여부 |
 | 그 외(대시보드 · 타임테이블 · 보드 · 요약 · 효율 · 설정 · 알림) | 없음 | — |
 
-- **fail-closed다.** 역할 조회가 실패하거나 팀 미배정이면 통과시키지 않고 /dashboard로 되돌린다.
+- **불통과의 결과는 403 화면이 아니라 /dashboard 리다이렉트다.** 라우트 가드가 신뢰 경계가 아니라 UX 보조이므로 "막았다"를 알리는 대신 갈 수 있는 곳으로 돌려보낸다. 403 문안이 나오는 자리는 데이터 계층(RLS 위반 → auth.forbidden, 관리자 전용 라우트 → team.not_admin)이며 화면 진입과는 층이 다르다.
+- 실브라우저 실측(2026-08-01): 팀장 계정으로 /admin/users와 /timesheet에 접근하면 **둘 다 /dashboard로 되돌아왔고**, 팀원 계정에는 관리 화면이 네비게이션에 노출되지 않았다.
+- **fail-closed다.** 역할 조회가 실패하거나 팀 미배정이면 통과시키지 않고 같은 방식으로 /dashboard로 되돌린다.
 - 역할 조회 왕복은 게이트가 걸린 경로에서만 발생한다(roleGateOf가 null이면 추가 조회를 하지 않는다).
 - admin 판정 축은 **profiles.is_admin 단일 정본**이다. user_role enum에 ADMIN 값이 없으며 admin ⊃ leader 포함관계는 private.is_my_member 한 곳에서 구현된다.
 - 이 가드는 **UX 보조**다. 우회해 도달해도 데이터는 RLS가 막으며, service role을 쓰는 /api/admin 하위만 예외적으로 이 가드가 아닌 Route Handler의 requireAdmin()이 마지막 계층이다.
+
+---
+
+## 클라이언트 역할 파생 (useTeamRole)
+
+프록시가 **진입**을 가르고, 화면 안에서 **무엇을 렌더할지**는 별도의 클라이언트 파생값이 가른다. 정본은 daylog/src/components/team/useTeamRole.ts이며 판정 축은 프록시와 같다 — profiles.is_admin과 team_members.role 둘뿐이다.
+
+| 값 | 산출 |
+|----|------|
+| role | 소속 팀 전체에서 가장 높은 team_members.role을 고른 뒤, **is_admin이면 ADMIN으로 덮어쓴다**. 순위는 MEMBER 1 · LEADER 2 · ADMIN 3이다 |
+| isLeader | role이 LEADER 이상 — **admin은 LEADER 팀이 하나도 없어도 참**이다 |
+| isAdmin | profiles.is_admin 그대로 |
+| ledTeams | LEADER 이상인 **소속 팀만** 추린 목록. admin이라고 전사 팀이 여기 들어오지 않는다 |
+| loading | 팀 목록·admin 판정 중 하나라도 미확정이면 참 — **"역할 미확정"과 "팀 없음"을 구분**한다 |
+
+- **team_members.role에 ADMIN 값이 봉인돼 있어** 팀 역할만 보면 관리자가 LEADER로만 보인다. 그래서 profiles 축을 접합해 실효 역할을 올린다 — 하이브리드 RBAC의 클라이언트 쪽 구현이다.
+- **isLeader와 ledTeams는 다른 질문에 답한다.** "편집 컨트롤을 열까"는 isLeader(간트 canEdit이 이 축이다), "어느 팀을 관리 대상으로 보여줄까"는 ledTeams다. 팀 없는 관리자에서 둘이 갈리므로 섞어 쓰지 않는다.
+- 이 훅의 값은 **표시만 결정한다.** 참이라고 데이터가 열리지도, 거짓이라고 잠기지도 않는다 — 최종 강제는 RLS와 트리거 가드다.
 
 ---
 
@@ -136,6 +157,8 @@ DayLog의 인증은 **@supabase/ssr 쿠키 세션**이며, 계정은 **관리자
 | /api/admin/handover/preview | GET | 가드=세션 · 조회=service role(요청 admin이 그 팀 리더가 아니면 RLS로 안 보이므로) |
 | /api/admin/teams | GET | **세션만** — teams_select가 "내 팀 또는 admin"이라 세션으로 전체가 보인다 |
 | /api/admin/users | GET | 가드=세션 · 조회=service role + Admin API listUsers |
+
+아홉 본 중 **service role을 쓰는 것은 7본**이고 나머지 2본은 세션만으로 돈다 — 팀 목록은 teams_select가 "내 팀 또는 admin"이라 세션으로 전체가 보이고, 인수인계 실행은 **세션이어야만** 한다.
 
 requireAdmin()은 ① 세션 getUser() ② **같은 세션 클라이언트로** profiles.is_admin 조회 순으로 판정한다. 판정 축이 team_members.role이 아닌 이유는 팀에 속하지 않은 관리자도 통과해야 하기 때문이다. **가드는 service role 클라이언트를 만들지 않는다** — 통과한 라우트가 필요한 시점에 직접 생성해 사용 범위를 좁힌다.
 

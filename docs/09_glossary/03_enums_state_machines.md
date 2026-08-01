@@ -1,12 +1,13 @@
 # Enum·상태머신 사전
 
-> **대상**: DayLog enum 10종 전값 + 주요 상태전이
+> **대상**: DayLog enum 11종 전값 + 주요 상태전이
 > **작성일**: 2026-07-29
-> **원천**: db_migration/0002·0300·0750·0950(enum 정의) · 라이브 Supabase 실측(pg_enum 전수 대조) · daylog/src/lib/types.ts · daylog/src/lib/data/mappers.ts
+> **개정일**: 2026-08-01 — task_link_type(db_migration/0680) 신설로 enum 10종·라벨 38에서 **11종·라벨 42**로 재확정. task_activity_kind의 죽은 라벨과 효율 v6 3축 반영
+> **원천**: db_migration/0002(enum 정의) · 0680_task_links.sql(task_link_type) · 라이브 Supabase 실측(pg_enum 전수 대조 2026-08-01) · daylog/src/lib/types.ts · daylog/src/lib/data/mappers.ts
 
 상태·분류는 PostgreSQL native enum으로 정의해 전 도메인이 공유한다. 상태 전이는 DB 트리거와 서버 검증(RLS + CHECK, 복합 연산은 RPC)이 함께 강제하며, 클라이언트 분기만으로 상태를 지키지 않는다.
 
-## enum 10종 전값(라벨 38)
+## enum 11종 전값(라벨 42)
 
 | # | enum | 값 수 | 값 | 주 사용 위치 |
 |---|------|:---:|----|-------------|
@@ -15,15 +16,32 @@
 | 3 | task_priority | 3 | LOW · MEDIUM · HIGH | tasks.priority |
 | 4 | issue_status | 2 | OPEN · RESOLVED | task_issues.status |
 | 5 | task_activity_kind | 9 | CREATED · STATUS_CHANGED · ASSIGNED · DUE_DATE_CHANGED · ESTIMATE_CHANGED · DIFFICULTY_CHANGED · ISSUE_REPORTED · ISSUE_RESOLVED · PROMOTED_FROM_ISSUE | task_activities.kind |
-| 6 | leave_type | 3 | FULL · HALF_AM · HALF_PM | leaves.leave_type |
-| 7 | holiday_source | 3 | API · COMPANY · MANUAL | holidays.source |
-| 8 | mail_kind | 3 | DAILY_REPORT · ON_DEMAND · REMINDER | mail_logs.kind |
-| 9 | efficiency_grade | 4 | A · B · C · D | private.calc_efficiency_core · team_overview 반환 |
-| 10 | access_scope | 5 | TEAM_OVERVIEW · MEMBER_DETAIL · EFFICIENCY · LEAVE · SCHEDULE | team_access_logs.scope · member_summary 인자 |
+| 6 | **task_link_type** | 4 | FS · SS · FF · SF | task_links.link_type — 간트 선후행 의존관계 |
+| 7 | leave_type | 3 | FULL · HALF_AM · HALF_PM | leaves.leave_type |
+| 8 | holiday_source | 3 | API · COMPANY · MANUAL | holidays.source |
+| 9 | mail_kind | 3 | DAILY_REPORT · ON_DEMAND · REMINDER | mail_logs.kind |
+| 10 | efficiency_grade | 4 | A · B · C · D | private.calc_efficiency_core · calc_efficiency · team_overview 반환 |
+| 11 | access_scope | 5 | TEAM_OVERVIEW · MEMBER_DETAIL · EFFICIENCY · LEAVE · SCHEDULE | team_access_logs.scope · member_summary 인자 |
 
-값 수 합계 2+4+3+2+9+3+3+3+4+5 = **38라벨**.
+값 수 합계 2+4+3+2+9+4+3+3+3+4+5 = **42라벨**.
 
-한글 표시: BACKLOG=대기 · TODO=예정 · IN_PROGRESS=진행 · DONE=완료 / LOW=낮음 · MEDIUM=보통 · HIGH=높음 / OPEN=열림 · RESOLVED=해결 / FULL=종일 · HALF_AM=오전 반차 · HALF_PM=오후 반차 / DAILY_REPORT=일일 리포트 · ON_DEMAND=요청형 · REMINDER=리마인더 / API=공휴일 소스 동기화 · COMPANY=회사 지정 · MANUAL=수동 보정 / LEADER=팀장 · MEMBER=팀원.
+한글 표시: BACKLOG=대기 · TODO=예정 · IN_PROGRESS=진행 · DONE=완료 / LOW=낮음 · MEDIUM=보통 · HIGH=높음 / OPEN=열림 · RESOLVED=해결 / FS=종료-시작 · SS=시작-시작 · FF=종료-종료 · SF=시작-종료 / FULL=종일 · HALF_AM=오전 반차 · HALF_PM=오후 반차 / DAILY_REPORT=일일 리포트 · ON_DEMAND=요청형 · REMINDER=리마인더 / API=공휴일 소스 동기화 · COMPANY=회사 지정 · MANUAL=수동 보정 / LEADER=팀장 · MEMBER=팀원.
+
+### task_link_type — 간트 선후행 의존관계
+
+task_links.link_type이 쓰는 4값이며 기본값은 FS다. 화살표 방향은 source → target이고, 값은 두 태스크의 **어느 끝점끼리 묶이는지**를 뜻한다 — FS(선행 종료 후 후행 시작) · SS(동시 시작) · FF(동시 종료) · SF(선행 시작 후 후행 종료).
+
+- 간트 라이브러리의 유선 값은 "0"~"3" 문자열이지만 **DB에는 의미가 드러나는 이름으로 저장하고 매핑은 앱 계층이 한다**(db_migration/0680 설계 ①).
+- **지연(lag) 컬럼을 두지 않는다** — 자동 스케줄링을 켜지 않아 lag가 화면·계산 어디에도 쓰이지 않는다. 죽은 컬럼을 남기지 않고 필요해지면 그때 추가한다(설계 ②).
+- tasks.parent_id는 **포함 관계(WBS)**이고 task_links는 **시간 선후 제약**이다 — 축이 다르며 한 태스크가 선행·후행을 여럿 가질 수 있어 컬럼으로 표현되지 않는다.
+
+### task_activity_kind의 죽은 라벨 — ESTIMATE_CHANGED
+
+**ESTIMATE_CHANGED는 발화 경로가 없다.** 효율 v6(db_migration/0630)가 tasks.estimated_minutes 컬럼을 삭제하면서 이력 트리거 tasks_activity_log_update의 감시 컬럼에서도 빠졌다 — 현행 감시 컬럼은 status · user_id · due_at · difficulty 넷이다. 라이브 task_activities에도 해당 행이 0건이다(2026-08-01 실측).
+
+**라벨 자체는 살아 있으므로 라벨 수 42에 포함한다.** PostgreSQL은 enum 값 삭제를 지원하지 않아 과거 이력 행의 타입 정합을 위해 값을 남긴다. 새 이력을 이 kind로 기록하는 코드는 두지 않는다.
+
+DIFFICULTY_CHANGED는 감시 컬럼에 difficulty가 남아 있어 **살아 있는 라벨**이며, 라이브 데이터에 아직 0건일 뿐이다 — 죽은 라벨과 구분한다.
 
 ### task_status의 도메인 표기 — DB는 TODO, 앱은 PLANNED
 
@@ -52,7 +70,7 @@ notifications.kind와 ai_usage_logs.kind는 **enum으로 두지 않는다**(db_m
 
 ### 1. 태스크 상태(task_status)
 
-칸반 4컬럼(대기·예정·진행·완료)에 대응한다. 드래그로 컬럼 간 자유 이동을 허용하며 어느 상태에서 어느 상태로든 전이할 수 있다. **DONE 진입 시 completed_at을 기록하고 이탈 시 NULL로 되돌린다**(sync_completed_at 트리거) — completed_at이 계획 이행률·납기 준수율·공수 정확도·공수 소화율 **네 성분**의 기간 판정 기준이다.
+칸반 4컬럼(대기·예정·진행·완료)에 대응한다. 드래그로 컬럼 간 자유 이동을 허용하며 어느 상태에서 어느 상태로든 전이할 수 있다. **DONE 진입 시 completed_at을 기록하고 이탈 시 NULL로 되돌린다**(sync_completed_at 트리거) — completed_at이 효율 v6 태스크 계열 **두 성분**(납기 준수율 · 이행 난이도 비중)의 기간 판정 기준이다.
 
 **BACKLOG·TODO 상태의 태스크에 기록 항목이 연결되면 auto_start_task 트리거가 IN_PROGRESS로 자동 전이한다** — 타임테이블에 기록했다는 것이 곧 착수의 증거이며, 앱 계층이 상태 갱신을 빠뜨려도 DB가 보장한다.
 
@@ -71,7 +89,7 @@ stateDiagram-v2
     DONE --> [*]
 ```
 
-전이 자체는 자유롭지만 **팀 태스크의 담당자·난이도·제한 시간·기간(start_date·due_date)** 변경은 컬럼 가드가 팀장·관리자 외 시도를 막는다(team.field_locked).
+전이 자체는 자유롭지만 **리더 전용 9컬럼**(담당자 · 팀 · 제목 · 설명 · 중요도 · 난이도 · 시작일 · 마감 시각 · 상위 태스크)의 변경은 컬럼 가드 tasks_column_guard가 팀장·관리자 외 시도를 막는다(team.field_locked). **팀원에게 남는 메타 편집 권한은 진행 상태(status) 하나뿐**이며, 정렬 키(sort_key)는 상태 변경과 같은 UPDATE에 실리므로 의도적으로 잠그지 않는다 — 잠그면 팀원의 상태 변경 자체가 막힌다(db_migration/0650).
 
 ### 2. 이슈 상태(issue_status)
 
@@ -93,7 +111,7 @@ stateDiagram-v2
 
 빠른 기록의 세 처리 경로다. enum이 아니라 슬롯 원장의 응답 흐름이며, 빠른 기록은 수동 FAB 진입 전용이다(30분 경계 자동 팝업·큐 순차 질의는 두지 않는다).
 
-- **저장** — 기록 항목을 남긴다(skipped = false). 한 슬롯에 항목을 여럿 둘 수 있다(상한 없음).
+- **저장** — 기록 항목을 남긴다(skipped = false). 한 슬롯에 항목을 여럿 둘 수 있다(상한 없음 — 근거 컬럼 app_settings.max_entries_per_slot은 db_migration/0640에서 삭제됐다).
 - **건너뛰기** — skipped = true로 영속해 **효율 분모에서 뺀다**. 건너뜀은 "기록하지 않기로 결정한 슬롯"이라는 셋째 상태다.
 - **닫기** — 저장도 건너뜀도 하지 않고 모달을 닫는 것. 아무것도 영속하지 않는다.
 
@@ -115,7 +133,8 @@ stateDiagram-v2
 등급은 저장되는 상태가 아니라 **score에서 파생하는 값**이다. 컷오프는 app_settings에 두어 정책 변경에 배포가 필요 없게 한다.
 
 ```
-score = 100 × Σ(가중 × 성분) ÷ Σ(가용 가중)
+score = 100 × (45 × 납기 준수율 + 30 × 기록 충실도 + 25 × 이행 난이도 비중)
+              ÷ (살아 있는 성분의 가중치 합)
 
 기간 내 기록 슬롯 < 4        → score NULL → 등급 NULL(점수 대신 안내 표시)
 score ≥ app_settings.grade_a_min (85)  → A
@@ -123,6 +142,12 @@ score ≥ app_settings.grade_b_min (70)  → B
 score ≥ app_settings.grade_c_min (55)  → C
 그 미만                                 → D
 ```
+
+**재정규화 분모로 가능한 값은 {100, 55, 30} 셋뿐이다**(private.calc_efficiency_core 본문 주석의 근거).
+
+- 기록 충실도(30)는 score가 산출되는 상황에서 NULL일 수 없다 — 분모 슬롯이 0이면 기록 슬롯도 0이라 표본 부족 게이트가 먼저 score를 끊는다. 따라서 분모는 항상 30을 포함한다.
+- 납기 준수율(45)이 살아 있으면 이행 난이도 비중(25)도 반드시 살아 있다 — 납기 대상이 1건이라도 있다는 것은 기간 내 완료가 1건 이상이라는 뜻이고, 그러면 이행 난이도 비중의 분자가 0보다 커서 분모도 0이 아니다. **25만 NULL인 조합은 없다.**
+- 그래서 가능한 조합은 30+45+25 = 100 · 30+25 = 55 · 30 셋이다.
 
 ```mermaid
 stateDiagram-v2

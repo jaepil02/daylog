@@ -1,6 +1,8 @@
 // AI 업무 요약 생성 — 실 LLM(ai SDK v7 generateObject) Route Handler.
-// 흐름(계약서 W-C): 인증 → 캐시 확인 → **claim_ai_usage로 1일 상한 원자 소모** → 기간 기록 조회(0건 422)
+// 흐름: 인증 → 캐시 확인 → 기간 기록 조회(0건 422) → **claim_ai_usage로 1일 상한 원자 소모**
 //   → LLM 구조화 생성(Zod: AiSummaryContent) → ai_summaries upsert → 반환.
+// 상한 소모가 기록 조회 **뒤**인 것이 정책이다 — 요약할 기록이 없으면 차감 없이 끝나고,
+// 모델을 실제로 부른 요청은 생성이 실패해도 1회를 쓴다(차감분을 되돌리지 않는다).
 // 시크릿(LLM_API_KEY 등)은 서버 전용. 클라이언트 번들에 노출하지 않는다.
 
 import { generateObject } from "ai";

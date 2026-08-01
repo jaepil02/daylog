@@ -1,12 +1,13 @@
 # 08_rls_policies — RLS 정책 정본
 
-> **대상**: DayLog — public 22테이블의 RLS 정책 62개 + storage.objects 정책 3개 전수
+> **대상**: DayLog — public 23테이블의 RLS 정책 66개 + storage.objects 정책 3개 전수
 > **작성일**: 2026-07-29
-> **원천**: 라이브 Supabase 실측(2026-07-29 — pg_policies · pg_class.relrowsecurity 전수 조회) · db_migration/0200_rls_helpers.sql · db_migration/0210_rls_policies.sql · db_migration/0210_tasks_insert_team_required_fix.sql · db_migration/0600_notifications.sql · db_migration/0610_remove_timesheets.sql · db_migration/1000_storage_buckets_and_realtime.sql · db_migration/0640_drop_unused_objects.sql
+> **개정일**: 2026-08-01 — task_links 정책 4종(0680) 추가로 62 → 66 · 역할별 가시 행수 실측 결과 반영 · 컬럼 가드 잠금 9컬럼(0650) 정정
+> **원천**: 라이브 Supabase 실측(2026-08-01 — pg_policies qual·with_check 전문 · pg_class.relrowsecurity/relforcerowsecurity · SET LOCAL ROLE authenticated + request.jwt.claims 주입으로 역할별 SELECT 가시 행수 측정) · db_migration/0200_rls_helpers.sql · db_migration/0210_rls_policies.sql · db_migration/0210_tasks_insert_team_required_fix.sql · db_migration/0600_notifications.sql · db_migration/0610_remove_timesheets.sql · db_migration/1000_storage_buckets_and_realtime.sql · db_migration/0640_drop_unused_objects.sql · db_migration/0680_task_links.sql
 
-접근 통제의 정본이다. **22테이블 전부 ROW LEVEL SECURITY가 ENABLE이고 FORCE는 0개**이며, public 정책은 **62개**(SELECT 22 · INSERT 16 · UPDATE 15 · DELETE 9), storage.objects 정책은 **3개**다.
+접근 통제의 정본이다. **23테이블 전부 ROW LEVEL SECURITY가 ENABLE이고 FORCE는 0개**이며, public 정책은 **66개**(SELECT 23 · INSERT 17 · UPDATE 16 · DELETE 10), storage.objects 정책은 **3개**다.
 
-**전 정책의 대상 롤이 authenticated 단일이다.** anon 정책이 하나도 없으므로 미인증 세션은 어떤 행도 보지 못한다.
+**전 정책의 대상 롤이 authenticated 단일이다.** anon·service_role용 정책이 하나도 없으므로 미인증 세션은 어떤 행도 보지 못한다.
 
 ---
 
@@ -15,7 +16,7 @@
 | 표기 | 뜻 |
 |------|-----|
 | **—** | 그 명령의 정책이 **없다**. RLS는 정책 없는 명령을 기본 거부하므로 대시는 "그 명령이 봉인돼 있다"는 뜻이다 |
-| uid | (select auth.uid()) — 서브쿼리로 감싸 initPlan 캐싱을 유도하는 관용구. **62정책 전부 이 형태를 쓴다** |
+| uid | (select auth.uid()) — 서브쿼리로 감싸 initPlan 캐싱을 유도하는 관용구. **66정책 전부 이 형태를 쓴다** |
 | is_admin() | (select private.is_admin()) |
 | is_my_member(x) | (select private.is_my_member(x)) — admin이면 전역 true |
 | shares_team(x) | (select private.shares_team(x)) |
@@ -32,13 +33,13 @@
 
 - **기본 소유자 격리 + 명시 확장 4종**: 소유자 컬럼의 축을 넓히는 SELECT 확장은 **tasks · leaves · notification_settings · daily_work_schedules** 4종뿐이며, 넷 다 같은 표현식 is_my_member(user_id)를 쓴다.
 - **work_logs·work_log_entries·notifications는 확장하지 않는다.** 앞 둘은 memo 원문을 담고 뒤엣것은 개인 수신함이다. 팀원 기록 열람은 memo를 반환하지 않는 definer 집계 함수만 통한다.
-- **가시성 상속 3종**: task_activities · task_comments · task_attachments의 SELECT는 소유자 컬럼이 아니라 EXISTS(SELECT 1 FROM tasks t WHERE t.id = task_id)로 표현돼 tasks의 정책을 그대로 물려받는다. 부속이 노출 폭을 스스로 정하지 않는다.
+- **가시성 상속 4종**: task_activities · task_comments · task_attachments · task_links의 SELECT는 소유자 컬럼이 아니라 EXISTS(SELECT 1 FROM tasks t WHERE t.id = …)로 표현돼 tasks의 정책을 그대로 물려받는다. 부속이 노출 폭을 스스로 정하지 않는다. task_links만 그 조건을 **source·target 양쪽**에 요구한다.
 - **헬퍼는 전부 private 스키마의 definer다**: is_admin · is_my_member · shares_team · my_team_ids · led_team_ids. 정책이 team_members를 직접 조회하면 team_members 자신의 정책이 다시 평가되어 **무한 재귀**가 된다.
 - **비소유 행은 0행으로 반환된다** — 거부가 아니라 부재로 보이므로 존재 자체가 노출되지 않는다. 앱은 이를 common.not_found(404)로 통일해 표면화한다.
 
 ---
 
-## 테이블별 정책 전수 62개
+## 테이블별 정책 전수 66개
 
 ### 개인 설정 (profiles · notification_settings · mail_settings) — 9
 
@@ -81,7 +82,7 @@
 
 **8정책 전부 소유 축 하나이고 확장 조건이 없다.** 이 부재가 팀 열람 설계의 근거다 — 넓히는 순간 memo 원문이 팀장에게 열린다.
 
-### 태스크·이슈·이력·협업 — 13
+### 태스크·이슈·이력·협업·링크 — 17
 
 | # | 테이블 | 정책명 | cmd | USING | WITH CHECK |
 |---|--------|--------|-----|-------|------------|
@@ -98,6 +99,10 @@
 | 31 | task_attachments | task_attachments_select | SELECT | EXISTS(SELECT 1 FROM tasks t WHERE t.id = task_id) | — |
 | 32 | task_attachments | task_attachments_insert | INSERT | — | uploader_id = uid AND EXISTS(tasks t WHERE t.id = task_id AND is_my_member(t.user_id)) |
 | 33 | task_attachments | task_attachments_delete | DELETE | uploader_id = uid OR EXISTS(tasks t WHERE t.id = task_id AND is_my_member(t.user_id)) | — |
+| 34 | task_links | task_links_select | SELECT | EXISTS(tasks t WHERE t.id = source_id) AND EXISTS(tasks t WHERE t.id = target_id) | — |
+| 35 | task_links | task_links_insert | INSERT | — | created_by = uid AND EXISTS(tasks t WHERE t.id = source_id AND (t.team_id ∈ led_team_ids() OR is_admin())) AND 같은 조건을 target_id에도 |
+| 36 | task_links | task_links_update | UPDATE | EXISTS(tasks t WHERE t.id = source_id AND (t.team_id ∈ led_team_ids() OR is_admin())) | source·target **양쪽**에 같은 조건 |
+| 37 | task_links | task_links_delete | DELETE | EXISTS(tasks t WHERE t.id = source_id AND (t.team_id ∈ led_team_ids() OR is_admin())) | — |
 
 - **tasks_insert가 가장 조건이 많다**: 생성자 위조 차단 + 담당자가 내 관할 + 팀이 내가 리딩하는 팀(또는 admin). 세 조건이 함께 걸려 팀원은 태스크를 만들 수 없고 리더도 남의 팀에 못 만든다.
 - **tasks_delete는 담당자 본인 축이 없다** — is_my_member(user_id)뿐이라 팀원은 자기 태스크도 지우지 못한다. 리더·admin만 삭제한다.
@@ -105,17 +110,18 @@
 - **task_comments는 SELECT·INSERT 2정책뿐이다** — 수정·삭제 경로가 없는 평면 구조다.
 - **task_attachments는 읽기와 쓰기의 축이 다르다**: 읽기는 태스크 가시성 상속, 쓰기는 is_my_member로 좁힌다. **UPDATE 정책이 없어** 교체는 삭제 후 재업로드다.
 - **task_activities는 SELECT 하나뿐이다** — INSERT 경로가 task_activity_log(definer)로 봉인돼 이력 위조가 불가능하다.
+- **task_links는 태스크 부속 중 유일하게 4정책을 다 갖는다**: 읽기는 가시성 상속인데 쓰기는 **led_team_ids() 축**이라 리더·admin 전용이다 — 링크가 일정 제약이므로 start_date·due_at을 잠근 축과 같아야 한다는 판단이다(0680 설계 ③). INSERT·UPDATE의 WITH CHECK가 source·target 양쪽을 요구해 **한쪽만 관할인 리더가 남의 팀 태스크로 화살표를 뻗지 못한다**. 교차 팀·순환은 그 위에 task_links_guard가 한 겹 더 막는다.
 
 ### AI·메일 — 6
 
 | # | 테이블 | 정책명 | cmd | USING | WITH CHECK |
 |---|--------|--------|-----|-------|------------|
-| 34 | ai_summaries | ai_summaries_select | SELECT | user_id = uid | — |
-| 35 | ai_summaries | ai_summaries_insert | INSERT | — | user_id = uid |
-| 36 | ai_summaries | ai_summaries_update | UPDATE | user_id = uid | user_id = uid |
-| 37 | ai_usage_logs | ai_usage_logs_select | SELECT | user_id = uid | — |
-| 38 | ai_usage_logs | ai_usage_logs_insert | INSERT | — | user_id = uid |
-| 39 | mail_logs | mail_logs_select | SELECT | user_id = uid | — |
+| 38 | ai_summaries | ai_summaries_select | SELECT | user_id = uid | — |
+| 39 | ai_summaries | ai_summaries_insert | INSERT | — | user_id = uid |
+| 40 | ai_summaries | ai_summaries_update | UPDATE | user_id = uid | user_id = uid |
+| 41 | ai_usage_logs | ai_usage_logs_select | SELECT | user_id = uid | — |
+| 42 | ai_usage_logs | ai_usage_logs_insert | INSERT | — | user_id = uid |
+| 43 | mail_logs | mail_logs_select | SELECT | user_id = uid | — |
 
 - ai_summaries는 **DELETE가 없다**(덮어쓰기만), ai_usage_logs는 **UPDATE·DELETE가 없다**(상한 원장 변조 차단), mail_logs는 **SELECT만 있다**(기록은 service role 전용).
 - 셋 다 팀 확장이 없다. AI 요약은 업무 기록 파생이라 확장하면 work_logs를 열지 않은 의미가 사라진다.
@@ -124,11 +130,11 @@
 
 | # | 테이블 | 정책명 | cmd | USING | WITH CHECK |
 |---|--------|--------|-----|-------|------------|
-| 40 | holidays | holidays_select | SELECT | **true** | — |
-| 41 | leaves | leaves_select | SELECT | user_id = uid **OR is_my_member(user_id)** | — |
-| 42 | leaves | leaves_insert | INSERT | — | user_id = uid |
-| 43 | leaves | leaves_update | UPDATE | user_id = uid | user_id = uid |
-| 44 | leaves | leaves_delete | DELETE | user_id = uid | — |
+| 44 | holidays | holidays_select | SELECT | **true** | — |
+| 45 | leaves | leaves_select | SELECT | user_id = uid **OR is_my_member(user_id)** | — |
+| 46 | leaves | leaves_insert | INSERT | — | user_id = uid |
+| 47 | leaves | leaves_update | UPDATE | user_id = uid | user_id = uid |
+| 48 | leaves | leaves_delete | DELETE | user_id = uid | — |
 
 holidays는 **쓰기 정책이 전무하다** — 전역 달력을 개인이 고칠 수 없다는 뜻이며 기록 경로는 크론(service role)뿐이다.
 
@@ -136,15 +142,15 @@ holidays는 **쓰기 정책이 전무하다** — 전역 달력을 개인이 고
 
 | # | 테이블 | 정책명 | cmd | USING | WITH CHECK |
 |---|--------|--------|-----|-------|------------|
-| 45 | teams | teams_select | SELECT | id ∈ my_team_ids() OR is_admin() | — |
-| 46 | teams | teams_insert | INSERT | — | is_admin() |
-| 47 | teams | teams_update | UPDATE | is_admin() | is_admin() |
-| 48 | teams | teams_delete | DELETE | is_admin() | — |
-| 49 | team_members | team_members_select | SELECT | team_id ∈ my_team_ids() OR is_admin() | — |
-| 50 | team_members | team_members_insert | INSERT | — | is_admin() |
-| 51 | team_members | team_members_update | UPDATE | is_admin() | is_admin() |
-| 52 | team_members | team_members_delete | DELETE | is_admin() | — |
-| 53 | team_access_logs | team_access_logs_select | SELECT | **target_user_id = uid** OR is_admin() | — |
+| 49 | teams | teams_select | SELECT | id ∈ my_team_ids() OR is_admin() | — |
+| 50 | teams | teams_insert | INSERT | — | is_admin() |
+| 51 | teams | teams_update | UPDATE | is_admin() | is_admin() |
+| 52 | teams | teams_delete | DELETE | is_admin() | — |
+| 53 | team_members | team_members_select | SELECT | team_id ∈ my_team_ids() OR is_admin() | — |
+| 54 | team_members | team_members_insert | INSERT | — | is_admin() |
+| 55 | team_members | team_members_update | UPDATE | is_admin() | is_admin() |
+| 56 | team_members | team_members_delete | DELETE | is_admin() | — |
+| 57 | team_access_logs | team_access_logs_select | SELECT | **target_user_id = uid** OR is_admin() | — |
 
 - 조직 편성(팀 생성·배정·역할 변경·제명)이 전부 admin 전용이다 — **팀장은 자기 팀 구성원을 바꾸지 못한다**.
 - team_access_logs의 소유 축이 **피열람자**인 것이 감사의 성질이다. 열람자 본인은 admin이 아닌 한 자기 열람 이력을 못 보고, **INSERT 정책이 없어** 감사 행을 위조할 수 없다.
@@ -153,9 +159,9 @@ holidays는 **쓰기 정책이 전무하다** — 전역 달력을 개인이 고
 
 | # | 테이블 | 정책명 | cmd | USING | WITH CHECK |
 |---|--------|--------|-----|-------|------------|
-| 54 | notifications | notifications_select | SELECT | user_id = uid | — |
-| 55 | notifications | notifications_update | UPDATE | user_id = uid | user_id = uid |
-| 56 | notifications | notifications_delete | DELETE | user_id = uid | — |
+| 58 | notifications | notifications_select | SELECT | user_id = uid | — |
+| 59 | notifications | notifications_update | UPDATE | user_id = uid | user_id = uid |
+| 60 | notifications | notifications_delete | DELETE | user_id = uid | — |
 
 **INSERT 정책이 없다** — 발화 경로는 private.push_notification(definer)과 service role뿐이다. UPDATE는 정책이 소유를, notifications_column_guard가 컬럼 범위(read_at·snooze_until)를 좁히는 2단 구조다([13_notifications.md](./13_notifications.md)).
 
@@ -163,12 +169,12 @@ holidays는 **쓰기 정책이 전무하다** — 전역 달력을 개인이 고
 
 | # | 테이블 | 정책명 | cmd | USING | WITH CHECK |
 |---|--------|--------|-----|-------|------------|
-| 57 | daily_work_schedules | daily_work_schedules_select | SELECT | user_id = uid **OR is_my_member(user_id)** | — |
-| 58 | daily_work_schedules | daily_work_schedules_insert | INSERT | — | user_id = uid |
-| 59 | daily_work_schedules | daily_work_schedules_update | UPDATE | user_id = uid | user_id = uid |
-| 60 | daily_work_schedules | daily_work_schedules_delete | DELETE | user_id = uid | — |
-| 61 | app_settings | app_settings_select | SELECT | **true** | — |
-| 62 | app_settings | app_settings_update | UPDATE | is_admin() | is_admin() |
+| 61 | daily_work_schedules | daily_work_schedules_select | SELECT | user_id = uid **OR is_my_member(user_id)** | — |
+| 62 | daily_work_schedules | daily_work_schedules_insert | INSERT | — | user_id = uid |
+| 63 | daily_work_schedules | daily_work_schedules_update | UPDATE | user_id = uid | user_id = uid |
+| 64 | daily_work_schedules | daily_work_schedules_delete | DELETE | user_id = uid | — |
+| 65 | app_settings | app_settings_select | SELECT | **true** | — |
+| 66 | app_settings | app_settings_update | UPDATE | is_admin() | is_admin() |
 
 app_settings는 **INSERT·DELETE가 없다** — CHECK id = 1과 함께 싱글턴을 이중 보장한다.
 
@@ -194,15 +200,44 @@ app_settings는 **INSERT·DELETE가 없다** — CHECK id = 1과 함께 싱글�
 | task_attachments | 1 | 1 | 0 | 1 | 3 |
 | task_comments | 1 | 1 | 0 | 0 | 2 |
 | task_issues | 1 | 1 | 1 | 0 | 3 |
+| task_links | 1 | 1 | 1 | 1 | 4 |
 | tasks | 1 | 1 | 1 | 1 | 4 |
 | team_access_logs | 1 | 0 | 0 | 0 | 1 |
 | team_members | 1 | 1 | 1 | 1 | 4 |
 | teams | 1 | 1 | 1 | 1 | 4 |
 | work_log_entries | 1 | 1 | 1 | 1 | 4 |
 | work_logs | 1 | 1 | 1 | 1 | 4 |
-| **합계** | **22** | **16** | **15** | **9** | **62** |
+| **합계** | **23** | **17** | **16** | **10** | **66** |
 
-**SELECT는 22테이블 전부에 정확히 1개씩 있다.** 읽기 축이 없는 테이블은 없고, 대신 조건이 테이블마다 다르다.
+**SELECT는 23테이블 전부에 정확히 1개씩 있다.** 읽기 축이 없는 테이블은 없고, 대신 조건이 테이블마다 다르다. 4정책을 다 갖는 테이블은 **8개**(daily_work_schedules · leaves · task_links · tasks · team_members · teams · work_log_entries · work_logs)다.
+
+---
+
+## 역할별 가시 행수 실측 (2026-08-01)
+
+SET LOCAL ROLE authenticated + request.jwt.claims 주입으로 계정별 SELECT 결과 행수를 측정했다. **정책 문구가 아니라 실제 동작으로 확인한 값이다.**
+
+| 테이블 | 전체 | MEMBER(두 팀 소속) | LEADER(1팀) | ADMIN |
+|---|---|---|---|---|
+| work_logs | 651 | **161**(본인만) | **172**(본인만) | **193**(본인만) |
+| work_log_entries | 636 | **154**(본인만) | **155**(본인만) | **209**(본인만) |
+| tasks | 22 | 13 | 15 | 22 |
+| task_links | 4 | 2 | 2 | 4 |
+| task_issues | 9 | 6 | 6 | 9 |
+| leaves | 23 | 2(본인) | 3(본인+관할 팀원) | 23 |
+| notifications | 56 | 27(본인) | 9(본인) | 9(본인) |
+| mail_settings | 7 | 1 | 1 | **1** |
+| teams / team_members | 2 / 8 | 2 / 8 | 1 / 3 | 2 / 8 |
+| categories · holidays · app_settings | 5 · 3 · 1 | 동일 | 동일 | 동일 |
+
+**여기서 확정되는 사실**
+
+1. **work_logs·work_log_entries에 팀 확장이 전혀 없다** — 리더도 admin도 남의 기록 원본을 직접 읽지 못한다. 팀 열람은 memo를 반환하지 않고 감사를 남기는 definer 집계 함수만 통한다.
+2. **mail_settings·notifications는 admin 예외조차 없다** — admin도 본인 것만 본다.
+3. **MEMBER가 tasks를 보는 축은 user_id = uid(본인 담당)뿐이다** — is_my_member가 MEMBER에게는 false라 같은 팀 다른 사람의 태스크는 보이지 않는다.
+4. **task_links는 양쪽 태스크가 다 보여야 보인다** — MEMBER·LEADER가 4행 중 2행만 보는 것이 그 결과다.
+5. **team_access_logs는 감시받는 쪽(target)이 자기 열람 기록을 본다** — 어떤 계정이 많은 행을 본다는 것은 그만큼 열람당했다는 뜻이다.
+6. teams·team_members는 my_team_ids() 축이라 리더가 아니어도 소속 팀 전체가 보이고, categories·holidays·app_settings는 USING true라 전원 동일하게 보인다.
 
 ---
 
@@ -267,7 +302,9 @@ RLS를 우회하는 service role 경로는 다음으로 한정한다. 클라이�
 | 타인 태스크를 자기 기록에 연결 | 복합 FK (user_id, task_id) | 위와 같음 | — |
 | A 태스크 댓글을 B 이슈에 붙이기 | 복합 FK (task_id, issue_id) | task_comments_insert(EXISTS tasks) | — |
 | 남의 팀에 태스크 만들기 | tasks.team_id NOT NULL | tasks_insert(team_id ∈ led_team_ids() OR is_admin()) | tasks_column_guard(담당자 팀 소속 검증) |
-| 자기 난이도·예상 공수 올리기 | — | tasks_update(가시성만 본다) | **tasks_column_guard 6컬럼 잠금** |
+| 자기 난이도 낮추기·마감 시각 미루기 | — | tasks_update(가시성만 본다) | **tasks_column_guard 9컬럼 잠금** |
+| 자기 우선순위·제목·설명·계층 바꾸기 | — | 위와 같음 | 위와 같음(0650이 4컬럼을 더했다) |
+| 남의 팀 태스크로 선후행 링크 뻗기 | task_links FK · UQ(source, target) | task_links_insert(source·target **양쪽** 리더/admin) | **task_links_guard**(같은 팀 강제 · 순환 판정) |
 | 자기 admin 승격 | — | profiles_update(본인 허용) | **profiles_admin_guard** |
 | 마지막 admin 강등 | — | — | **profiles_last_admin_guard** |
 | 팀원 기록 memo 열람 | — | **확장 정책 부재** | 집계 함수 반환 타입에 memo 없음 |

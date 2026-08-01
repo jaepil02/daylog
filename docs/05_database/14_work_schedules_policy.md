@@ -2,7 +2,8 @@
 
 > **대상**: DayLog — 일별 근무시간과 전사 정책 설정(daily_work_schedules · app_settings)
 > **작성일**: 2026-07-29
-> **원천**: db_migration/0090_work_schedules_policy.sql · db_migration/0210_rls_policies.sql · db_migration/0520_rpc_calendar_schedule.sql · db_migration/0900_seed_global.sql · db_migration/0432_efficiency_v5_weighted_allocation.sql · db_migration/0640_drop_unused_objects.sql · 라이브 Supabase 실측(2026-07-29)
+> **개정일**: 2026-08-01 — max_entries_per_slot 삭제 근거를 v5 배분 축이 아닌 현행 서술로 정정 · 효율 산식 v6 참조로 갱신 · daily_work_schedules 라이브 행수 갱신
+> **원천**: db_migration/0090_work_schedules_policy.sql · db_migration/0210_rls_policies.sql · db_migration/0520_rpc_calendar_schedule.sql · db_migration/0900_seed_global.sql · db_migration/0630_efficiency_v6_three_axes.sql · db_migration/0640_drop_unused_objects.sql · 라이브 Supabase 실측(2026-08-01 — 컬럼·attnum 결번 · app_settings 단일 행 실값 · daily_work_schedules 전수)
 
 효율 분모의 window를 정하는 두 축이다. daily_work_schedules는 **그날의 개인 근무 window**를 선언하고, app_settings는 **전사 정책 단일 행**으로 출근 창·기준 근무·휴게·등급 컷오프를 담는다.
 
@@ -53,11 +54,11 @@
 | grade_c_min | numeric | N | | 55 | C 컷오프 |
 | updated_at | timestamptz | N | | — | DEFAULT now() + app_settings_set_updated_at 트리거 |
 
-- 인덱스는 app_settings_pkey 하나, 트리거는 set_updated_at 하나다. CHECK는 **5종**으로 전 테이블 중 가장 많다.
+- **9컬럼이다**(attnum 9 = max_entries_per_slot 결번). 인덱스는 app_settings_pkey 하나, 트리거는 set_updated_at 하나다. CHECK는 **5종**으로 전 테이블 중 가장 많다.
 - **INSERT·DELETE 정책이 없다.** 정책은 SELECT(USING true — 전원 읽기)와 UPDATE(is_admin())뿐이다 — 행을 늘리거나 지울 수 없고 admin이 단일 행을 고칠 뿐이다. CHECK id = 1과 정책 부재가 겹쳐 싱글턴을 이중으로 보장한다.
 - **전원이 읽는 이유**: 등급 컷오프·기준 근무·휴게 시간은 화면 표시와 퇴근 시각 계산에 필요하다. 값이 조직 정책이지 개인 정보가 아니라 읽기를 좁힐 근거가 없다.
 - **휴게 시간은 효율 분모의 성분이 아니다.** break_minutes는 퇴근 시각 자동 계산에만 쓰인다 — 분모에서 시간을 빼는 것은 notification_settings.exclusions 하나뿐이다. 둘을 혼동하면 점심이 두 번 빠진다.
-- **max_entries_per_slot 컬럼은 0640에서 제거됐다**: 효율 v5의 배분 축이 슬롯 합을 30으로 고정해 공수 팽창을 막으면서 개수 제한의 근거가 사라졌고, work_log_entries_limit_guard도 더 이상 이 값을 읽지 않던 존치 컬럼이었다([03_work_logs.md](./03_work_logs.md)).
+- **max_entries_per_slot 컬럼은 0640에서 제거됐다**: 슬롯 항목 수 상한 강제는 그보다 앞서 0432가 폐지했고, work_log_entries_limit_guard가 이 값을 읽지 않게 된 뒤로도 컬럼만 남아 있었다. 상한을 두지 않는 규약 자체는 현행이며 되살릴 계획이 없다([03_work_logs.md](./03_work_logs.md)).
 - **등급 컷오프를 DB에 두는 이유**: 산식과 판정 기준이 같은 계층에 있어야 화면이 다른 컷오프로 다시 판정하는 일이 생기지 않는다. calc_efficiency_core가 이 행을 읽어 grade를 함께 반환하고, 행이 없으면 85/70/55로 폴백한다.
 
 ---
@@ -140,7 +141,7 @@ app_settings는 어떤 테이블과도 FK로 이어지지 않는다. 함수가 �
 ## 특이사항
 
 - **자율출근제의 표현이 이 두 테이블이다**: 고정 근무 시간을 강제하지 않고 그날 window를 선언하게 하되, 전사 정책은 출근 창·기준 근무로 가이드만 준다. 창 밖 출근을 막지 않는 것이 소프트 제약의 뜻이다.
-- **오버라이드 모델이라 행이 적다**: 라이브 실측 1행이다. 대부분의 날은 개인 기본값으로 충분해 행을 만들지 않는다 — 매일 행을 만드는 모델이었다면 사용자당 연 250행이 쌓인다.
+- **오버라이드 모델이라 행이 적다**: 라이브 실측 2행이다(계정 7명 · 기록 4개월 누적 기준). 대부분의 날은 개인 기본값으로 충분해 행을 만들지 않는다 — 매일 행을 만드는 모델이었다면 사용자당 연 250행이 쌓인다.
 - **퇴근 시각을 저장 시점에 굳히는 것이 정합의 근거다**: 조회 시점에 계산하면 회사 정책을 바꾼 순간 과거 일자의 window가 소급 변동하고 그에 따라 과거 효율 점수도 흔들린다.
 - **팀장 읽기 확장이 있는 4종 중 하나다**(나머지는 tasks · leaves · notification_settings). 넷 다 "분모를 읽으려면 필요한 값"이라는 공통 근거를 갖는다.
 - **base_work_minutes와 효율 분모를 혼동하지 않는다**: 450분은 퇴근 시각 계산의 기준일 뿐 분모가 아니다. 분모는 실제 선언된 window의 30분 슬롯 수에서 제외 축을 뺀 값이다.
@@ -151,6 +152,6 @@ app_settings는 어떤 테이블과도 FK로 이어지지 않는다. 함수가 �
 - 개인 기본 근무시간·제외 시간대 → [01_profiles_settings.md](./01_profiles_settings.md)
 - 공휴일·휴가(분모 제외 축) → [11_calendar.md](./11_calendar.md)
 - 업무 기록·슬롯 항목 상한 폐지 → [03_work_logs.md](./03_work_logs.md)
-- 효율 산식 v5·분모 window 전개 → [09_functions_triggers.md](./09_functions_triggers.md)
+- 효율 산식 v6 3축·분모 window 전개 → [09_functions_triggers.md](./09_functions_triggers.md)
 - RLS 정책 전수 → [08_rls_policies.md](./08_rls_policies.md)
 - 근무시간 API 계약 → [../06_api/13_work_schedules.md](../06_api/13_work_schedules.md)

@@ -1,10 +1,11 @@
 # 10_migrations_seed — 마이그레이션·시드
 
-> **대상**: DayLog — 마이그레이션 파일 47개 ↔ 적용 53버전 매핑 · 번호 규약 · 시드 · GUC 실효값
+> **대상**: DayLog — 마이그레이션 파일 51개 ↔ 적용 58버전 매핑 · 번호 규약 · 시드 · GUC 실효값
 > **작성일**: 2026-07-29
-> **원천**: db_migration/ 47파일 · 라이브 supabase_migrations.schema_migrations 전수 조회(2026-07-29) · pg_db_role_setting · 라이브 시드 행 실측
+> **개정일**: 2026-08-01 — 파일 47 → 51 · 적용 53 → 58로 대조표 전면 갱신(0650 · 0660 · 0670 · 0680 추가, 번호가 벗겨져 등록된 4건과 파일 없는 7건을 분리 표기)
+> **원천**: db_migration/ 51파일(ls 계수) · 라이브 supabase_migrations.schema_migrations 전수 조회(2026-08-01 · version 오름차순 58행) · pg_db_role_setting · get_advisors · 라이브 시드 행 실측
 
-스키마의 원천은 리포지토리의 db_migration/ 디렉터리이고, 실제 적용 이력은 supabase_migrations.schema_migrations에 남는다. **둘이 완전히 일치하지는 않는다** — 파일은 **47개**, 적용 버전은 **53개**이며, 그 차이가 어디서 나는지를 이 문서가 고정한다.
+스키마의 원천은 리포지토리의 db_migration/ 디렉터리이고, 실제 적용 이력은 supabase_migrations.schema_migrations에 남는다. **둘이 완전히 일치하지는 않는다** — 파일은 **51개**, 적용 버전은 **58개**이며, 그 차이가 어디서 나는지를 이 문서가 고정한다.
 
 **적용 순서는 파일명 번호 순서와 다르다.** 보정 파일이 같은 번호를 달고 뒤에 붙기 때문에 파일명 사전순 정렬로는 적용 순서를 재현할 수 없다.
 
@@ -14,12 +15,18 @@
 
 | 축 | 값 |
 |----|----|
-| 리포지토리 파일 | **47개** (db_migration/NNNN_{name}.sql) |
-| 라이브 적용 버전 | **53개** (schema_migrations.version 오름차순) |
-| 파일 없이 적용된 버전 | **6개** — 본문이 schema_migrations.statements에만 남아 있다 |
+| 리포지토리 파일 | **51개** (db_migration/NNNN_{name}.sql) |
+| 라이브 적용 버전 | **58개** (20260726071451 ~ 20260730220534 · schema_migrations.version 오름차순) |
+| 파일과 이름이 그대로 대응하는 적용 | **47개** |
+| **파일명 앞 번호가 벗겨진 채 등록된 적용** | **4개** — 파일은 있으나 등록된 name에 NNNN_ 접두가 없다 |
+| **파일 없이 적용된 버전** | **7개** — 본문이 schema_migrations.statements에만 남아 있다 |
 | 적용됐으나 산출물이 이후 제거된 파일 | **2개** — 0100_timesheets · 0550_timesheet_snapshot_ext |
 | 라이브 실측 복원 파일 | **1개** — 1000_storage_buckets_and_realtime |
 | 같은 번호를 공유하는 파일 쌍 | **5쌍** (원본 + _fix) |
+
+계수: 47(이름 일치) + 4(번호 벗겨짐) + 7(파일 없음) = **58** ✓ · 파일 기준으로는 47 + 4 = **51** ✓ — **미적용 파일은 0건이다.**
+
+> 적용 버전 수의 정본은 supabase_migrations.schema_migrations의 행수 **58**이다. 초기 조사에서 list_migrations 출력을 눈으로 세어 59로 적은 값이 돌았으나 두 세션의 독립 SQL 조회가 모두 58로 재현됐다.
 
 ---
 
@@ -27,13 +34,14 @@
 
 | 구간 | 용도 |
 |------|------|
-| 0001~0002 | 기반 — 확장 자리표시자 · enum 10종 |
+| 0001~0002 | 기반 — 확장 자리표시자 · enum(현재 11종) |
 | 0010~0100 | 테이블 DDL(의존 순) |
 | 0110 | 인덱스 |
 | 0200~0210 | RLS 헬퍼 · 정책 |
 | 0300~0310 | 트리거 함수 · 트리거 부착 |
-| 0400~0432 | 효율 산식 · 보조 집계 · 팀 집계 |
+| 0400~0432 | 효율 산식 v4·v5 · 보조 집계 · 팀 집계 |
 | 0500~0620 | 앱 RPC · 알림 · 정리 |
+| 0630~0680 | 효율 v6 전환 · 미사용 객체 정리 · 권한 강화 · 승격 계보 · 간트 링크 |
 | 0900~0920 | 시드(전역 · 조직 · 검증 계정) |
 | 1000 | Storage 버킷 · realtime 등재 |
 
@@ -42,14 +50,14 @@
 
 ---
 
-## 파일 47 ↔ 적용 53 매핑
+## 파일 51 ↔ 적용 58 매핑
 
-적용 순서대로다. "파일" 열의 ✔는 리포지토리에 대응 파일이 있음을, ✘는 없음을 뜻한다.
+적용 순서(schema_migrations.version 오름차순)대로다. "파일" 열의 ✔는 리포지토리에 대응 파일이 있음을, ✘는 없음을, **△**는 파일은 있으나 **등록된 name에 번호 접두가 벗겨져 있음**을 뜻한다.
 
-| 순 | name | 파일 | 한 줄 요약 |
+| 순 | name(등록된 값) | 파일 | 한 줄 요약 |
 |:--:|------|:----:|-----------|
 | 1 | 0001_extensions | ✔ | 확장 설치 자리표시자(본문이 비어 있다) |
-| 2 | 0002_enums | ✔ | enum 10종 생성(DO 블록 멱등) |
+| 2 | 0002_enums | ✔ | 당시 enum 10종 생성(DO 블록 멱등). 11번째 task_link_type은 0680이 더한다 |
 | 3 | 0010_profiles_settings | ✔ | profiles · notification_settings · mail_settings |
 | 4 | 0020_teams | ✔ | teams · team_members · team_access_logs + 역순 인덱스 |
 | 5 | 0030_categories | ✔ | categories(전사 공용, user_id 없음) |
@@ -63,12 +71,12 @@
 | 13 | 0100_timesheets | ✔ **죽은 파일** | timesheets 생성 — 0610이 전면 제거했다 |
 | 14 | 0110_indexes | ✔ | 조회·FK 인덱스 |
 | 15 | 0200_rls_helpers | ✔ | private 스키마 + 헬퍼 5종(definer) + grant/revoke |
-| 16 | 0210_rls_policies | ✔ | 22테이블 RLS ENABLE + 정책 생성 |
+| 16 | 0210_rls_policies | ✔ | 당시 22테이블 RLS ENABLE + 정책 생성 |
 | 17 | 0300_trigger_functions | ✔ | 트리거 함수 정의 |
 | 18 | 0310_triggers | ✔ | 트리거 부착 |
 | 19 | 0400_efficiency | ✔ | calc_efficiency_core(v4) + calc_efficiency 래퍼 |
-| 20 | 0410_stats_functions | ✔ | 보조 집계 5종 |
-| 21 | 0420_team_aggregates | ✔ | 팀 집계 definer 4종 + 감사 INSERT 계약 |
+| 20 | 0410_stats_functions | ✔ | 당시 보조 집계 5종(이후 0640이 미사용 3종 제거) |
+| 21 | 0420_team_aggregates | ✔ | 당시 팀 집계 definer 4종 + 감사 INSERT 계약(이후 0640이 my_access_history 제거) |
 | 22 | 0500_rpc_onboarding_worklog | ✔ | complete_onboarding · upsert_work_log · copy_previous_slot |
 | 23 | 0510_rpc_tasks | ✔ | move_task · set_task_dates · add_subtask · reassign_task · promote_issue_to_task |
 | 24 | 0520_rpc_calendar_schedule | ✔ | set_leave · delete_leave · set_daily_schedule |
@@ -98,21 +106,43 @@
 | 48 | 0602_complete_onboarding_public_revoke | ✔ | complete_onboarding의 **PUBLIC 기본 grant** 회수(0601의 anon 회수만으로는 남았다) |
 | 49 | 0610_remove_timesheets | ✔ | **타임시트 전면 제거** — 트리거 2 · 함수 3 · 정책 3 · 테이블 1 · TIMESHEET_CONFIRMED 알림 삭제 |
 | 50 | 0620_team_overview_period_args | ✔ | team_overview에 선택적 기간 인자 추가(시그니처 교체) |
-| 51 | 0630_efficiency_v6_three_axes | ✔ | **효율 v5 → v6**(3축·배점 45/30/25 — due_rate·log_rate·difficulty_rate) · 마감을 date(due_date) → timestamptz(due_at)로 전환 · 폐기 축의 입력이던 categories.productivity_weight · tasks.estimated_minutes 컬럼도 DROP |
-| 52 | 0631_due_at_legacy_realign | ✔ | 0630 백필 due_at을 익일 00:00 → 당일 18:00으로 재정렬(표시 밀림 수정, 일회성 데이터 보정) |
+| 51 | efficiency_v6_three_axes | **△** 0630_efficiency_v6_three_axes.sql | **효율 v5 → v6**(3축·배점 45/30/25 — due_rate 45 · log_rate 30 · difficulty_rate 25) · 마감을 date(due_date) → timestamptz(due_at)로 전환 · 폐기 축의 입력이던 categories.productivity_weight · tasks.estimated_minutes 컬럼도 DROP · 함수 10종 교체 · 이력 트리거 재부착 · PostgREST 스키마 리로드 |
+| 52 | due_at_legacy_realign | **△** 0631_due_at_legacy_realign.sql | 0630 백필 due_at을 익일 00:00 → 당일 18:00으로 재정렬(표시 밀림 수정, 일회성 데이터 보정) |
 | 53 | 0640_drop_unused_objects | ✔ | 미사용 RPC 6종 · 컬럼 5종(snooze_minutes · max_entries_per_slot · teams.description · ai_summaries.generated_at · profiles.avatar_url) 삭제 · team_overview 재생성(avatar_url 반환 제거) · avatars·task-attachments 버킷 삭제 |
-
-**0630·0631(효율 v6·due_at 전환)은 이 문서의 마이그레이션 매핑에만 반영했다** — v5 → v6에 따른 productivity_weight·estimated_minutes·6축 산식 등 도메인 문서 전반의 서술 갱신은 별도 작업 스트림 소관이라 이 문서 밖에서는 손대지 않았다.
+| 54 | member_status_only_guard | **△** 0650_member_status_only_guard.sql | tasks_column_guard의 리더 전용 컬럼을 **5 → 9**로 확장(priority · title · description · parent_id 추가). MEMBER에게 남는 편집 권한은 status 하나 |
+| 55 | task_promotion_chain | **△** 0660_task_promotion_chain.sql | 승격 계보 조회 함수 신설(security **invoker** · 재귀 상한 32단) |
+| 56 | task_promotion_chain_rename_spawned_issue | **✘** | task_promotion_chain 반환 컬럼명을 spawned_issue_* 로 변경 |
+| 57 | 0670_member_summary_daily_score | ✔ | member_summary.by_day에 score · grade · due_rate · difficulty_rate 4키 추가(계산 로직 불변 · 이미 코어가 낸 값의 노출) |
+| 58 | 0680_task_links | ✔ | **task_links 신설** — enum task_link_type · 테이블 6컬럼 · UQ(source,target) · CHECK no_self · 인덱스 2 · RLS 정책 4 · 가드 트리거 task_links_guard(definer) · realtime 등재 |
 
 ---
 
-## 어긋남 4종 (재생 시 주의)
+## 어긋남 5종 (재생 시 주의)
 
-### 1. 파일 없이 적용된 6건
+### 1. 파일명 번호가 벗겨진 채 등록된 4건
 
-0400_efficiency_wrapper_definer_fix · 0300_task_activity_log_promotion_fix · 0530_mail_limits_reference_values · 0530_ai_daily_limit_20 · 0910_seed_org_gotrue_token_columns_fix · 0920_seed_test_accounts.
+| 적용 version | 등록된 name | 대응 파일 |
+|---|---|---|
+| 20260729122315 | efficiency_v6_three_axes | 0630_efficiency_v6_three_axes.sql |
+| 20260729124404 | due_at_legacy_realign | 0631_due_at_legacy_realign.sql |
+| 20260730125215 | member_status_only_guard | 0650_member_status_only_guard.sql |
+| 20260730132527 | task_promotion_chain | 0660_task_promotion_chain.sql |
 
-**리포지토리를 처음부터 재생하면 이 6건의 효과가 재현되지 않는다.** 본문은 schema_migrations.statements에만 남아 있다. 실질 영향은 다음과 같다.
+파일을 만든 뒤 CLI로 별도 등록한 흔적이다. **본문은 리포지토리에 온전히 있으므로 재생에는 영향이 없고**, 이름만으로 파일을 찾을 때 헷갈릴 뿐이다. 대조는 version이 아니라 본문으로 한다.
+
+### 2. 파일 없이 적용된 7건
+
+| version | name | 성격 |
+|---|---|---|
+| 20260726074652 | 0400_efficiency_wrapper_definer_fix | 핫픽스 |
+| 20260726074724 | 0300_task_activity_log_promotion_fix | 핫픽스 |
+| 20260726074739 | 0530_mail_limits_reference_values | 값 조정 |
+| 20260726082043 | 0530_ai_daily_limit_20 | 값 조정 |
+| 20260726083458 | 0910_seed_org_gotrue_token_columns_fix | 시드 핫픽스(GoTrue 토큰 컬럼) |
+| 20260726094423 | 0920_seed_test_accounts | 테스트 계정 시드 |
+| 20260730132650 | task_promotion_chain_rename_spawned_issue | 반환 컬럼명 변경 |
+
+**리포지토리를 처음부터 재생하면 이 7건의 효과가 재현되지 않는다.** 본문은 schema_migrations.statements에만 남아 있으며, 이번 조사에서 그 컬럼을 조회하지는 않았다 — 재구축이 필요하면 그 컬럼을 먼저 확인한다. 실질 영향은 다음과 같다.
 
 | 누락되는 효과 | 결과 |
 |--------------|------|
@@ -122,18 +152,19 @@
 | AI 상한 20 | 파일 폴백이 10이라 재생 시 상한이 10이 된다 |
 | GoTrue 토큰 컬럼 보정 | 시드 계정 로그인이 500 Database error querying schema로 실패한다 |
 | 검증 계정 2종 | 검증 계정이 생기지 않는다 |
+| task_promotion_chain 반환 컬럼명 | 반환 컬럼이 0660 원본 이름으로 남아 앱의 spawned_issue_* 참조가 깨진다 |
 
-### 2. 함수 본문 드리프트 1건
+### 3. 함수 본문 드리프트 1건
 
-0640 이전 53개 함수 전부에 대해 본문 md5를 대조한 결과 **claim_ai_usage 1건만 라이브와 파일이 다르다** — 파일(0530_rpc_ops.sql)은 폴백 10, 라이브는 20이다. 나머지 52개는 md5까지 일치하므로 **효율 코어 v5를 포함한 함수 계층의 as-built는 리포지토리 파일과 같다**. 0640이 그중 미사용 6종을 제거해 현재는 **47개**다.
+**claim_ai_usage 1건만 라이브와 파일이 다르다** — 파일(0530_rpc_ops.sql)은 GUC app.ai_daily_limit을 읽고 없으면 **10**으로 폴백하는데, 파일 없이 적용된 0530_ai_daily_limit_20이 라이브를 20으로 덮었고 그 결과가 파일에 반영되지 않았다.
 
-### 3. 죽은 파일 2건
+### 4. 죽은 파일 2건
 
 0100_timesheets.sql · 0550_timesheet_snapshot_ext.sql은 적용됐으나 그 산출물을 0610이 전부 되돌렸다. 라이브에 timesheets 테이블 · create_timesheet · notify_timesheet · timesheets_supersede_guard가 **하나도 없다**. 두 파일은 이력 보존용으로만 남아 있으며, 리포지토리를 재생하면 timesheets가 생겼다가 다시 사라진다.
 
 **타임시트 확정 기능은 현행이 아니다.** /timesheet 화면은 관리자 전용 온디맨드 조회 화면으로만 존치한다.
 
-### 4. 복원본 1건
+### 5. 복원본 1건
 
 1000_storage_buckets_and_realtime.sql은 원본 파일이 리포지토리에 남지 않아 **2026-07-28에 라이브를 조회해 재구성한 파일**이다(파일 헤더가 이를 명시한다). 원본 주석·서술은 복원 대상이 아니다.
 
@@ -141,24 +172,26 @@
 
 같은 4자리 번호를 갖는 파일 쌍이 5쌍이다 — 0040 · 0210 · 0300 · 0310 · 0500. 여기에 파일이 없는 0910_seed_org_gotrue_token_columns_fix까지 더하면 6쌍이 같은 번호를 공유한다.
 
-**파일명 사전순으로는 적용 순서를 재현할 수 없다.** 예를 들어 0040_tasks_team_required_fix.sql은 사전순으로 0040_tasks.sql보다 앞서지만 실제 적용은 6번째 → 31번째로 25단계 뒤다. 적용 순서의 정본은 schema_migrations.version이다.
+**파일명 사전순으로는 적용 순서를 재현할 수 없다.** 예를 들어 0040_tasks_team_required_fix.sql은 사전순으로 0040_tasks.sql보다 앞서지만 실제 적용은 6번째 → 31번째로 25단계 뒤다. **적용 순서의 정본은 schema_migrations.version이다.**
 
-**0640도 같은 함정을 갖는다**: 0900_seed_global.sql이 app_settings.max_entries_per_slot을 INSERT 컬럼에 포함하므로, 사전순으로 재생하면 0640(53번째 적용)이 0900(34번째 적용)보다 먼저 실행돼 시드가 깨진다 — categories.productivity_weight를 DROP한 0630과 같은 전례다.
+**0640도 같은 함정을 갖는다**: 0900_seed_global.sql이 app_settings.max_entries_per_slot을 INSERT 컬럼에 포함하므로, 사전순으로 재생하면 0640(53번째 적용)이 0900(34번째 적용)보다 먼저 실행돼 시드가 깨진다 — categories.productivity_weight를 DROP한 0630과 같은 전례다. 0640 헤더가 이 사실을 명시한다.
 
 ### 파일 헤더 주석의 수치는 현행이 아니다
 
 여러 파일의 헤더가 작성 당시 수치를 적어 두었고 그 값이 지금과 다르다. **문서로 옮길 때 헤더 주석을 근거로 삼지 않는다.**
 
-| 파일 헤더 주장 | 현행 실측 |
+| 파일 헤더 주장 | 현행 실측(2026-08-01) |
 |---------------|-----------|
-| 0210 — 정책 62(S22 · I17 · U15 · D8) | 62(S22 · I16 · U15 · **D9**) — timesheets 제거·notifications 추가로 재구성됐다 |
-| 0300 — 트리거 함수 12종 | **20종** |
-| 0310 — 트리거 26개 · set_updated_at 12개 | **38개** · **13개** |
-| 0400_..._fix — definer 16 → 17종 | 현재 **28종**(0640이 my_access_history 삭제로 29 → 28) |
-| 0400 — 효율 산식 v4 | 현재 **v5** |
-| 1000 — storage 정책 6개 · realtime 1건 | 현재 **3개**(0640이 avatars 4종 삭제로 7 → 3) · **2건**(tasks · notifications) |
-| 0110 — 인덱스 16개 | 독립 인덱스 **21개** |
+| 0210 — 정책 62(S22 · I17 · U15 · D8) | **66**(S23 · I17 · U16 · D10) — timesheets 제거·notifications·task_links 추가로 재구성됐다 |
+| 0300 — 트리거 함수 12종 | **21종** |
+| 0310 — 트리거 26개 · set_updated_at 12개 | **39개** · **13개** |
+| 0400_..._fix — definer 16 → 17종 | 현재 **29종**(0640이 my_access_history 삭제로 29 → 28, 0680이 task_links_guard 추가로 28 → 29) |
+| 0400 — 효율 산식 v4 | 현재 **v6 3축** |
+| 0432 — 효율 v5 배분 축 | **폐기**(0630) — productivity_weight·estimated_minutes와 함께 사라졌다 |
+| 1000 — storage 정책 6개 · realtime 1건 | 현재 **3개**(0640이 avatars 4종 삭제로 7 → 3) · **3건**(tasks · notifications · task_links) |
+| 0110 — 인덱스 16개 | 독립 인덱스 **23개**(총 55) |
 | 0530 — app.ai_daily_limit 기본 10 | 라이브 폴백 **20** |
+| 0650 — 리더 전용 컬럼 5 → 9 | **9**로 일치(이 헤더는 현행이다) |
 
 ---
 
@@ -169,12 +202,14 @@
 | 대상 | 내용 |
 |------|------|
 | app_settings | 단일 행 1개 — 출근 창 08:30~10:30 · 기준 근무 450분 · 휴게 60분 · 등급 컷오프 85/70/55 |
-| categories | **5종** — 일반 업무(#4F8EF7) · 회의(#F2994A) · 학습(#27AE60) · 기념일(#9B51E0) · 기타(#9B9B9B). 전부 productivity_weight 1.00 · created_by NULL |
+| categories | **5종** — 일반 업무(#4F8EF7) · 회의(#F2994A) · 학습(#27AE60) · 기념일(#9B51E0) · 기타(#9B9B9B). created_by 전부 NULL |
 | holidays | 창립기념일 2행(당해·익년 04-10, source COMPANY) |
 
 **카테고리 시드가 전역 1회인 것이 전사 공용 전환의 결과다** — 사용자별 기본 세트 생성이 없고 온보딩이 카테고리를 만들지 않는다.
 
-**5행 전부 가중치가 1.00이라 현재 라이브에서 v5 배분은 균등 분할과 같게 동작한다.** 가중치 차등은 설정 화면의 admin 편집으로 넣는다.
+**0900의 INSERT 컬럼 목록이 이후 DROP된 컬럼을 포함한다** — app_settings.max_entries_per_slot(0640 DROP) · categories.productivity_weight(0630 DROP)다. 사전순 재생이 깨지는 원인이며, 적용 순서 정본이 schema_migrations인 이유이기도 하다.
+
+**라이브 categories는 활성 4 · 보관 1이다**(회의가 2026-07-30 보관). holidays는 시드 2행에 수동 등록 1행(2026-08-15 광복절 · MANUAL)이 더해져 3행이며 **source가 API인 행은 0건**이다 — 공휴일 수집 크론이 아직 돌지 않았다.
 
 ### 조직 시드 (0910_seed_org)
 
@@ -218,22 +253,28 @@ auth.users에 검증 계정 2종을 직접 삽입하고 identities를 함께 만
 
 | 축 | 현행 기준 | 확인 |
 |----|:---------:|------|
-| public 테이블 | 22 | pg_class relkind = 'r' |
-| 컬럼 총수 | 174 | information_schema.columns |
+| public 테이블 | **23** | pg_class relkind = 'r' |
+| 컬럼 총수 | **178** | information_schema.columns |
 | RLS 미적용 테이블 | 0 | pg_class.relrowsecurity |
-| public 정책 | 62 | pg_policies |
+| public 정책 | **66** | pg_policies |
 | storage.objects 정책 | 3 | pg_policies |
-| 함수 | 47(public 38 + private 9) | pg_proc |
-| security definer | 28 | pg_proc.prosecdef |
-| 트리거 | 38 | pg_trigger WHERE NOT tgisinternal |
-| enum | 10(라벨 38) | pg_type typtype = 'e' |
-| 인덱스 | 51 | pg_indexes |
-| CHECK | 28 | pg_constraint contype = 'c' |
-| FK | 36 | pg_constraint contype = 'f' |
+| 함수 | **49**(public 40 + private 9) | pg_proc |
+| security definer | **29** | pg_proc.prosecdef |
+| 트리거 | **39** | pg_trigger WHERE NOT tgisinternal |
+| enum | **11**(라벨 42) | pg_type typtype = 'e' |
+| 인덱스 | **55** | pg_class relkind = 'i' |
+| CHECK | **27** | pg_constraint contype = 'c' |
+| FK | **39** | pg_constraint contype = 'f' |
+| PK / UNIQUE | **23 / 9** | pg_constraint contype = 'p' / 'u' |
 | Storage 버킷 | 정본 1 | storage.buckets |
-| realtime 등재 | 2 | pg_publication_tables |
+| realtime 등재 | **3** | pg_publication_tables |
+| 마이그레이션 파일 / 적용 | **51 / 58** | ls db_migration · schema_migrations |
 
-**search_path 규약**: 새 함수는 예외 없이 SET search_path = '' 를 갖고 모든 객체를 스키마 한정으로 참조한다. 새 definer 함수를 만들 때는 EXECUTE 권한을 명시적으로 회수·부여한다 — 0620이 그것을 빠뜨려 team_overview에 anon 접근이 열린 선례가 있다(0640이 함수를 DROP 후 재생성하며 정리했다).
+**search_path 규약**: 새 함수는 SET search_path = '' 를 갖고 모든 객체를 스키마 한정으로 참조한다. **현재 49종 중 48종이 이 규약을 따르며 예외는 task_links_guard(0680) 하나**로 search_path = public, pg_temp다 — 라이브가 파일 원문과 일치하므로 드리프트는 아니지만 관행에서 벗어난 지점이다.
+
+**새 definer 함수를 만들 때는 EXECUTE 권한을 명시적으로 회수·부여한다** — 0620이 그것을 빠뜨려 team_overview에 anon 접근이 열린 선례가 있다(0640이 함수를 DROP 후 재생성하며 정리했다). 반대로 **0300·0310 시대에 만든 트리거 전용 definer 5종에는 REVOKE가 없어 PUBLIC EXECUTE가 남아 있다**(profiles_admin_guard · profiles_last_admin_guard · task_activity_log · tasks_hierarchy_guard · team_members_delete_guard) — Supabase 어드바이저가 WARN으로 잡는 지점이며 0601·0680의 관행은 이미 REVOKE다([09_functions_triggers.md](./09_functions_triggers.md)).
+
+**0631이 남긴 데이터 사실**: 0631은 0630의 백필값(담당자 시간대 자정 = 원래 마감일 +1일 00:00)을 **당일 18:00**으로 옮겼다. 근거로 "라이브에서 due_at을 가진 14행이 전부 0630 백필분이고 그중 준수 판정(completed_at ≤ due_at) 완료 태스크가 0건이라 소급 반전이 정확히 0건"임을 실측해 두었다. 이 파일은 **tasks_set_updated_at · tasks_sync_completed_at · tasks_activity_log_update 트리거 3종을 disable한 뒤 실행한다** — 부착된 채 실행하면 행마다 DUE_DATE_CHANGED 이력이 쌓이고 notify_task_activity가 전 사용자에게 마감 변경 알림을 대량 발송한다.
 
 ---
 

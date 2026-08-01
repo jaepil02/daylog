@@ -2,7 +2,8 @@
 
 > **대상**: DayLog — 구현 근거가 되는 프레임워크·SDK·라이브러리 공식 문서 링크
 > **작성일**: 2026-07-29
-> **원천**: daylog/package.json(의존성 실측) · daylog/next.config.ts · daylog/vercel.json · [../08_tech_stack/README.md](../08_tech_stack/README.md)
+> **개정일**: 2026-08-01 — 간트 라이브러리(@dhx/trial-gantt 10) 공식 문서를 등재하고 LLM 프로바이더가 Anthropic으로 전환된 상태를 재확인
+> **원천**: daylog/package.json(의존성 실측 2026-08-01) · daylog/next.config.ts · daylog/vercel.json · [../08_tech_stack/README.md](../08_tech_stack/README.md)
 
 본 파일은 docs/ 전체에서 **외부 URL이 허용되는 유일한 문서**다. SDK·프레임워크·라이브러리 사용법은 기억이 아니라 아래 공식 문서로 확인한다. 각 링크가 근거하는 REQ를 함께 표기해 요구사항과 공식 근거를 연결한다. 링크는 레이블 붙인 형식으로만 적고 맨 URL을 쓰지 않는다. 버전 표기는 실제 설치 버전을 따른다.
 
@@ -78,6 +79,8 @@
 | 대상 | 공식 문서 | 근거 REQ |
 |------|-----------|----------|
 | TanStack Query 5(조회 캐시) | [React Query 문서](https://tanstack.com/query/latest/docs/framework/react/overview) | REQ-CMN-17 |
+| DHTMLX Gantt(@dhx/trial-gantt 10 · 간트 뷰) | [DHTMLX Gantt 문서](https://docs.dhtmlx.com/gantt/) | REQ-BOARD-* 간트·선후행 링크 |
+| DHTMLX Gantt 링크 API(선후행 의존) | [Gantt Link API](https://docs.dhtmlx.com/gantt/api__refs__gantt_link.html) | REQ-GLB-23 |
 | 이전 데이터 유지(쪽 이동) | [placeholderData 가이드](https://tanstack.com/query/latest/docs/framework/react/guides/paginated-queries) | REQ-NTF-05 |
 | Tailwind CSS v4 | [Tailwind CSS 문서](https://tailwindcss.com/docs) | REQ-CMN-15 |
 | dnd-kit(칸반 드래그) | [dnd-kit 문서](https://docs.dndkit.com/) | REQ-BOARD-12 |

@@ -2,7 +2,8 @@
 
 > **대상**: DayLog(데이로그) — 패키지 관리 · 코드 품질 · Vercel 배포 · 크론 3종 · 마이그레이션 수동 적용
 > **작성일**: 2026-07-29
-> **원천**: daylog/package.json · daylog/package-lock.json · vercel.json · db_migration/ · .omc/handoffs/asbuilt/{app_facts,db_facts}.md
+> **개정일**: 2026-08-01 — 마이그레이션 파일·적용 수치를 51/58로 정합, @dhx 사설 레지스트리(.npmrc) 반영
+> **원천**: daylog/package.json · daylog/package-lock.json · daylog/.npmrc · vercel.json · db_migration/ · .omc/handoffs/asbuilt/{app_facts,db_facts}.md
 
 개발·검증·배포 도구 구성과 정기 작업 등록 방식을 정한다. 검증 방법의 정본은 [../README.md](../README.md)와 [../03_requirements/14_acceptance_criteria.md](../03_requirements/14_acceptance_criteria.md)다.
 
@@ -12,6 +13,7 @@
 |------|------|
 | 패키지 매니저 | **npm**(package-lock.json 기준) |
 | 버전 고정 | next(16.2.10)·eslint-config-next(16.2.10)는 정확한 버전, react·react-dom(19.2.4)도 정확한 버전으로 고정한다. 그 외 dependencies는 캐럿(^) 범위다 |
+| 사설 레지스트리(.npmrc) | **@dhx 스코프만** DHTMLX 사설 레지스트리(npm.dhtmlx.com)로 보낸다. 나머지 패키지는 기본 npmjs다. **@dhx/trial-gantt는 DHTMLX 평가판(trial) 패키지**이며 인증 없이 받을 수 있어 CI·Vercel 빌드가 그대로 통과한다. 상용 전환 시 @dhx/gantt로 교체하고 스코프 인증(npm login --registry=... --scope=@dhx)이 필요하다(daylog/.npmrc 주석 명시) |
 
 ## 코드 품질
 
@@ -39,7 +41,7 @@ Prettier는 devDependencies에 없다 — 별도 포맷터를 채택하지 않�
 | 항목 | 내용 |
 |------|------|
 | 배포 플랫폼 | **Vercel** — Git 연동 자동 배포 |
-| DB 마이그레이션 | db_migration/의 NNNN_{name}.sql 형상 관리. **적용은 수동 절차**다 — 파일 44개가 적용 버전 50건을 구성하며 파일 없는 적용 6건·죽은 파일 2건이 있다(상세 [../05_database/10_migrations_seed.md](../05_database/10_migrations_seed.md)) |
+| DB 마이그레이션 | db_migration/의 NNNN_{name}.sql 형상 관리. **적용은 수동 절차**다 — **파일 51개가 적용 버전 58건**을 구성하며 파일 없는 적용 7건·죽은 파일 2건이 있다. 적용 순서 정본은 파일명 사전순이 아니라 supabase_migrations.schema_migrations 이력이다(상세 [../05_database/10_migrations_seed.md](../05_database/10_migrations_seed.md)) |
 | 환경변수 | 배포 플랫폼 대시보드에서 관리한다. NEXT_PUBLIC_ 접두 3종(SUPABASE_URL·SUPABASE_ANON_KEY·SITE_URL)만 공개고 나머지 10종(SUPABASE_SERVICE_ROLE_KEY·LLM_MODEL·LLM_API_KEY·NAVER_SMTP_*·MAIL_FROM·CRON_SECRET·HOLIDAY_API_KEY)은 서버 전용이며 **클라이언트 번들에 포함하지 않는다** |
 | 환경변수 총수 | **13종** |
 

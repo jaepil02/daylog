@@ -2,6 +2,7 @@
 
 > **대상**: DayLog 20개 화면 명세의 공통 표준 — 접근권한 규약·명세 템플릿·공통 패턴·네비게이션 구조·UI/UX 품질 기준
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-01 — 화면 코드 없는 화면 내 요소를 13종에서 **24종**으로 재산정(세는 단위 정정)
 > **원천**: daylog/src 전수 실측(.omc/handoffs/asbuilt/screen_facts.md · app_facts.md) · [../02_features/README.md](../02_features/README.md)(152기능) · [README.md](./README.md)(화면 인벤토리 20본)
 
 본 문서는 07_screen 폴더 전체가 인용하는 화면 표준이다. 도메인 파일(03~14)의 화면 명세는 여기서 정한 템플릿·용어·패턴을 그대로 따르며, 개별 화면이 표준과 다른 처리를 두면 그 화면 명세의 비고에 사유를 남긴다. 화면 코드 20본과 라우트·역할별 허용의 정본은 [README.md](./README.md)이고 본 문서는 그것을 화면 설계 규격으로 옮긴다.
@@ -55,29 +56,44 @@ Supabase Auth 쿠키 세션(@supabase/ssr)으로 인증을 판정한다. 미인�
 - **⚠ 실측 결함**: TASK-DETAIL의 "타인이 열면 메모 없이 일시·슬롯·카테고리·투입 분만 보인다"는 설계는 **반쪽만 구현돼 있다**. 타인 조회용 definer 함수(useMemberTaskEntries, 메모를 반환 타입에 담지 않음)가 코드에 존재하지만 TaskDetailView는 이를 import하지 않고 본인 전용 RLS 훅(useTaskLogs)만 쓴다 — 결과적으로 담당자 본인이 아니면 "연결 업무 기록" 탭이 항상 빈 상태다(정보 유출은 없으나 팀장·관리자에게 기능이 통째로 안 보이는 결손). 08_board_tasks.md TASK-DETAIL 절에 상세를 둔다.
 - 휴가 메모(leaves)는 사용자가 팀에 알리려고 쓴 값이므로 팀장·관리자 열람 대상이다. 기록 메모와 성격이 다르니 같은 제약으로 묶지 않는다.
 
-### 1-5. 화면 코드 없는 화면 내 요소 (13종)
+### 1-5. 화면 코드 없는 화면 내 요소 (24종)
 
-아래는 특정 화면에 속한 UI 요소이거나 전역 요소이며 독립 화면 코드를 두지 않는다.
+아래는 특정 화면에 속한 UI 요소이거나 전역 요소이며 독립 화면 코드를 두지 않는다. 오버레이(다이얼로그·드로어) 20종과 섹션·전역 요소 4종을 합쳐 **24종**이다.
 
-| 요소 | 소속·노출 위치 | 상세 |
-|------|---------------|------|
-| SlotEditDialog(기록 작성·수정) | LOG-DAY 슬롯 클릭(타임라인·히트맵 공용) | [05_worklog.md](./05_worklog.md) |
-| WorkScheduleDialog(근무시간 설정) | LOG-DAY 날짜 헤더 액션 | [05_worklog.md](./05_worklog.md) |
-| LeaveDialog(휴가 등록) | LOG-DAY 날짜 헤더 액션 | [05_worklog.md](./05_worklog.md) |
-| TaskCreateDialog(태스크 생성) | BOARD-KANBAN·BOARD-GANTT·BOARD-WBS 공유 허브 셸 "태스크 추가" 버튼(유일한 모달 진입점) | [08_board_tasks.md](./08_board_tasks.md) |
-| 이슈 스레드 섹션(TaskIssueSection) | TASK-DETAIL "이슈" 탭 | [08_board_tasks.md](./08_board_tasks.md) |
-| 댓글 섹션(CommentSection) | TASK-DETAIL "댓글" 탭 | [08_board_tasks.md](./08_board_tasks.md) |
-| 첨부 섹션(AttachmentSection) | TASK-DETAIL "첨부" 탭 | [08_board_tasks.md](./08_board_tasks.md) |
-| 태스크 이력 섹션 | TASK-DETAIL "정보" 탭(생성·완료 시각 캡션) | [08_board_tasks.md](./08_board_tasks.md) — 확인 못 함 있음(비고 참조) |
-| 좌측 2depth 네비게이션 바(Sidebar) | 전 인증 화면 좌측 고정 영역(≥768px) | 본 문서 §4 |
-| 모바일 드로어(NavDrawer) | 768px 미만 전 인증 화면 | 본 문서 §4 |
-| MetricDialog | TEAM-MAIN 팀원 표 지표 셀 클릭 | [12_team.md](./12_team.md) |
-| TimesheetDayDialog | TEAM-TIMESHEET 달력 셀 클릭 | [13_admin.md](./13_admin.md) |
-| AdminUserDialogs | ADMIN-USERS 헤더 버튼·행별 메뉴(5종: 초대·재발송/취소·비활성화·재활성화·인수인계) | [13_admin.md](./13_admin.md) |
+| # | 요소 | 소속·노출 위치 | 상세 |
+|:--:|------|---------------|------|
+| 1 | SlotEditDialog(기록 작성·수정) | LOG-DAY 슬롯 클릭(타임라인·히트맵 공용) | [05_worklog.md](./05_worklog.md) |
+| 2 | WorkScheduleDialog(근무시간 설정) | LOG-DAY 날짜 헤더 액션 | [05_worklog.md](./05_worklog.md) |
+| 3 | LeaveDialog(휴가 등록·변경) | LOG-DAY 날짜 헤더 액션 | [05_worklog.md](./05_worklog.md) |
+| 4 | TaskCreateDialog(태스크 생성) | BOARD-KANBAN·BOARD-GANTT·BOARD-WBS 공유 허브 셸 "태스크 추가" 버튼(유일한 모달 진입점) | [08_board_tasks.md](./08_board_tasks.md) |
+| 5 | 태스크 삭제 확인 다이얼로그 | BOARD-KANBAN 카드 메뉴 "삭제" | [08_board_tasks.md](./08_board_tasks.md) |
+| 6 | 요약 재생성 확인 다이얼로그 | AI-SUMMARY "재생성" 버튼 | [09_ai_summary.md](./09_ai_summary.md) |
+| 7 | 카테고리 보관 확인 다이얼로그 | SET-MAIN 카테고리 행 "보관"(관리자) | [11_settings.md](./11_settings.md) |
+| 8 | MetricDialog(지표 드릴다운) | TEAM-MAIN 팀원 표 지표 셀 클릭 | [12_team.md](./12_team.md) |
+| 9 | 팀 만들기 다이얼로그 | TEAM-MAIN 헤더 액션(관리자) | [12_team.md](./12_team.md) |
+| 10 | 팀원 배정 다이얼로그 | TEAM-MAIN 헤더 액션(관리자) | [12_team.md](./12_team.md) |
+| 11 | 팀원 제명 다이얼로그 | TEAM-MAIN 관리 열(관리자) | [12_team.md](./12_team.md) |
+| 12 | 팀원 프로필 수정 다이얼로그 | TEAM-MAIN 관리 열(관리자) | [12_team.md](./12_team.md) |
+| 13 | 초대 발급 다이얼로그 | ADMIN-USERS "직원 추가" | [13_admin.md](./13_admin.md) |
+| 14 | 재발송·초대 취소 다이얼로그 | ADMIN-USERS 행 메뉴(초대중 상태) | [13_admin.md](./13_admin.md) |
+| 15 | 계정 비활성화 다이얼로그 | ADMIN-USERS 행 메뉴(활성 상태) | [13_admin.md](./13_admin.md) |
+| 16 | 계정 재활성화 다이얼로그 | ADMIN-USERS 행 메뉴(비활성 상태) | [13_admin.md](./13_admin.md) |
+| 17 | 업무 인수인계 다이얼로그 | ADMIN-USERS 행 메뉴 | [13_admin.md](./13_admin.md) |
+| 18 | TimesheetDayDialog(일자 상세) | TEAM-TIMESHEET 달력 셀 클릭 | [13_admin.md](./13_admin.md) |
+| 19 | 알림 상세 다이얼로그 | NOTIF-LIST 알림 행 클릭 | [14_notifications.md](./14_notifications.md) |
+| 20 | 모바일 드로어(NavDrawer) | 768px 미만 전 인증 화면 | 본 문서 §4 |
+| 21 | 이슈 스레드 섹션(TaskIssueSection) | TASK-DETAIL "이슈" 탭 | [08_board_tasks.md](./08_board_tasks.md) |
+| 22 | 댓글 섹션(CommentSection) | TASK-DETAIL "댓글" 탭 | [08_board_tasks.md](./08_board_tasks.md) |
+| 23 | 첨부 섹션(AttachmentSection) | TASK-DETAIL "첨부" 탭 | [08_board_tasks.md](./08_board_tasks.md) |
+| 24 | 좌측 2depth 네비게이션 바(Sidebar) | 전 인증 화면 좌측 고정 영역(≥768px) | 본 문서 §4 |
 
-- 위 표는 **13종**이다. QUICK-MODAL·TASK-DETAIL·TEAM-MEMBER는 표면이 전역 오버레이·제자리 패널이라도 독립 기능군을 담아 **화면 코드를 유지**하므로 이 목록에 들지 않는다(README 참조).
+- 위 표는 **24종**이다(1~20 오버레이 · 21~24 섹션·전역 요소).
+- QUICK-MODAL·TASK-DETAIL·TEAM-MEMBER는 표면이 전역 오버레이·제자리 패널이라도 독립 기능군을 담아 **화면 코드를 유지**하므로 이 목록에 들지 않는다(README 참조).
+- **오버레이 축으로 세면 23종**이다 — 공용 Dialog 컴포넌트 기반 21종과 포털 드로어 2종(MemberDrilldown · NavDrawer)이다. 이 축은 위 24종과 **집합이 다르다**: 화면 코드를 가진 3종(TASK-DETAIL · QUICK-MODAL · TEAM-MEMBER)을 포함하는 대신 섹션·전역 요소 4종(21~24 중 NavDrawer 제외)을 빼기 때문이다. 두 수치를 섞어 쓰지 않는다.
+- **13종에서 24종으로 늘어난 이유**는 요소가 새로 생겨서가 아니라 세는 단위를 바로잡았기 때문이다. AdminUserDialogs 1종을 실제 다이얼로그 5종으로 분해했고(+4), 코드에는 있으나 목록에 없던 확인·관리 다이얼로그 8종(태스크 삭제 · 요약 재생성 · 카테고리 보관 · 팀 관리 4종 · 알림 상세)을 등재했으며(+8), 대응 컴포넌트가 없는 "태스크 이력 섹션"을 뺐다(−1). 13 + 4 + 8 − 1 = 24다.
+- **태스크 이력 섹션은 존재하지 않는다.** TASK-DETAIL 정보 탭의 생성·완료 시각은 별도 섹션이 아니라 캡션 한 줄이고, task_activities를 보여주는 UI는 없다.
 - **⚠ 실측 정정**: 구 설계는 "SET-MAIN 내 타임시트 섹션"이 TimesheetDayDialog를 읽기 전용으로 공유한다고 규정했으나, 그 섹션 자체가 코드에서 완전히 제거됐다(2026-07-28, 커밋 b5377a8 — 타임시트 확정 폐지). TimesheetDayDialog는 **TEAM-TIMESHEET 단독 소비**다.
-- 메일 리포트는 SET-MAIN 내 섹션이며 위 13종과 별도로 화면 코드를 두지 않는다(화면 요소가 아니라 설정 화면의 구성 섹션이므로 이 목록에 넣지 않는다 — 개념 축이 다르다).
+- 메일 리포트는 SET-MAIN 내 섹션이며 위 24종과 별도로 화면 코드를 두지 않는다(화면 요소가 아니라 설정 화면의 구성 섹션이므로 이 목록에 넣지 않는다 — 개념 축이 다르다).
 - 화면 코드 20본 밖의 코드를 새로 만들지 않는다. 위 요소는 소속 화면의 명세 안에서 UI 요소·액션으로 기술한다.
 
 ---
@@ -217,7 +233,7 @@ Supabase Auth 쿠키 세션(@supabase/ssr)으로 인증을 판정한다. 미인�
 |---|---|---|
 | ADMIN-USERS 직원 목록 | 20건 서버 페이지네이션 | **미구현** — /api/admin/users 전체를 한 번에 받아 클라이언트 useMemo 필터만 적용. 패널 내부 스크롤로 대체 |
 | BOARD-KANBAN 완료 컬럼 | "더 보기" 페이지네이션 | **미구현** — useTasks() 전량 SELECT + 컬럼 CSS 내부 스크롤만. "더 보기" 버튼·range 쿼리 코드 자체가 없다 |
-| EFF-STATS 3표(AdherenceTable·TaskMinutesTable·TeamEfficiencyOverview) | SectionPager 적용 | **미구현** — 전 행을 한 번에 렌더하고 overflow-x:auto 가로 스크롤로만 대응 |
+| EFF-STATS 2표(TaskMinutesTable·TeamEfficiencyOverview) | SectionPager 적용 | **미구현** — 전 행을 한 번에 렌더하고 overflow-x:auto 가로 스크롤로만 대응. 구 AdherenceTable(공수 정확도 드릴다운)은 효율 v6에서 표면째 폐지됐다 |
 | 알림센터 | SectionPager | **더 정교한 별도 구현** — SectionPager 대신 서버측 .range() + PGRST103(범위 초과) 방어 재조회를 자체적으로 갖춘다 |
 
 칸반 완료 컬럼은 드래그 대상 컬럼이라 페이지 컨트롤을 넣으면 드롭 영역이 깨지므로, 설계 의도 자체가 "더 보기" 방식이었으나 위처럼 그마저 구현되지 않았다.
