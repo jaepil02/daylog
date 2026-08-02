@@ -3,8 +3,9 @@
 // 태스크 생성 모달 — 팀·제목(필수)·설명·상태·우선순위·마감(날짜+시)·난이도 (F-BOARD-02)
 //
 // 신 스키마 이식(2026-07-26):
-//  - **유형(type)·프로젝트(project_id) 입력이 사라졌다** — 두 컬럼이 신 tasks에 없다
-//    (PROJ 도메인은 범위 밖, 유형 축은 폐지). 그리드는 남은 필드로 재배치했다.
+//  - **유형(type) 입력이 사라졌다** — 컬럼이 신 tasks에 없다(유형 축 폐지). 그리드는 남은
+//    필드로 재배치했다. 프로젝트(project_id) 입력은 한 번 사라졌다가 D-30(2026-08-02)에
+//    실행 축으로 되살아났다 — 아래 프로젝트 셀렉트가 그것이다.
 //  - **팀 선택이 생겼다**: tasks.team_id가 NOT NULL이고 이를 채우는 트리거가 없어
 //    호출부가 팀 uuid를 넘겨야 한다(useTaskCreateTeams 주석 참조). 고를 팀이 하나면
 //    셀렉트를 내지 않고 자동 선택한다.
@@ -20,7 +21,7 @@
 // 담당자 셀렉트는 리더가 팀원을 지정하면 tasks INSERT의 user_id가 그 팀원이 되고,
 // created_by는 컬럼 DEFAULT auth.uid()가 채운다(F-TEAM-03 / TM-08).
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Select } from "@/components/ui/Select";
@@ -29,7 +30,7 @@ import { useToast } from "@/components/ui/Toast";
 import { useTeamMemberOptions } from "@/components/team/useTeamMemberOptions";
 import { useTaskCreateTeams } from "@/components/board/useTaskCreateTeams";
 import { createTask } from "@/lib/data/mutations/tasks";
-import { useProfile } from "@/lib/data/queries";
+import { useMilestones, useProfile, useProjects } from "@/lib/data/queries";
 import { DEFAULT_DUE_HOUR, localDueToUtc } from "@/lib/time";
 import {
   TASK_PRIORITY_LABEL,
@@ -39,6 +40,7 @@ import {
   type TaskPriority,
   type TaskStatus,
 } from "@/lib/types";
+import { MILESTONE_PHASE_LABEL } from "@/components/projects/milestones/milestone-format";
 import { DifficultyStars } from "./DifficultyStars";
 import { DueAtField } from "./DueAtField";
 
@@ -56,6 +58,20 @@ export function TaskCreateDialog({ onClose }: TaskCreateDialogProps) {
   const profile = useProfile();
   const { teams, defaultTeamId } = useTaskCreateTeams();
   const { members: teamMembers, teamId: memberTeamId } = useTeamMemberOptions();
+  const { data: allProjects } = useProjects();
+  /**
+   * 배정 후보 = ACTIVE·PLANNED뿐이다(D-30) — ON_HOLD·CLOSED 프로젝트에 **새로** 태스크를
+   * 붙이는 것은 막는다(0720 tasks_column_guard와 별개로, 여기서는 UX 선에서 후보 자체를
+   * 좁힌다). 이미 그 프로젝트에 붙은 기존 태스크의 재배정 후보는 다른 축이다
+   * (TaskDetailView는 상태 무관 전체를 보여준다 — 과거 기록을 다시 찾아 볼 수 있어야 해서다).
+   */
+  const projectCandidates = useMemo(
+    () =>
+      (allProjects ?? []).filter(
+        (p) => p.status === "ACTIVE" || p.status === "PLANNED",
+      ),
+    [allProjects],
+  );
 
   /** 대상 팀 — null이면 아직 고르지 않음이라 기본값(첫 팀)을 따른다 */
   const [teamPick, setTeamPick] = useState<string | null>(null);
@@ -67,6 +83,15 @@ export function TaskCreateDialog({ onClose }: TaskCreateDialogProps) {
    */
   const [assigneePick, setAssigneePick] = useState<string | null>(null);
   const assignee = assigneePick ?? profile?.id ?? "";
+  /** 프로젝트 — "" = 선택 안 함(미배정)이 기본이다. 배정은 명시적으로 고를 때만 일어난다. */
+  const [projectId, setProjectId] = useState("");
+  /**
+   * 마일스톤(D-31 · F-MS-06) — "" = 선택 안 함. 프로젝트가 선택된 경우에만 후보를 낸다.
+   * useMilestones는 projectId가 빈 문자열이어도(아직 프로젝트 미선택) 훅 규칙상 항상
+   * 호출해야 하지만, 아래 셀렉트 자체를 projectId truthy일 때만 렌더해 그 결과를 쓰지 않는다.
+   */
+  const [milestoneId, setMilestoneId] = useState("");
+  const { data: milestoneCandidates } = useMilestones(projectId);
   const [difficulty, setDifficulty] = useState<TaskDifficulty>(3);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -106,6 +131,8 @@ export function TaskCreateDialog({ onClose }: TaskCreateDialogProps) {
         priority,
         dueAt: dueDate ? localDueToUtc(dueDate, dueHour) : null,
         difficulty,
+        projectId: projectId || null,
+        milestoneId: milestoneId || null,
         // 본인이면 생략해 컬럼 기본 경로(담당자 = 세션 사용자)를 그대로 탄다
         userId:
           canAssign && assignee && assignee !== profile?.id
@@ -215,6 +242,46 @@ export function TaskCreateDialog({ onClose }: TaskCreateDialogProps) {
             onDateChange={setDueDate}
             onHourChange={setDueHour}
           />
+          {/* 프로젝트(D-30) — 후보가 없으면(전사에 ACTIVE·PLANNED 프로젝트가 없음) 셀렉트
+              자체를 내지 않는다. 팀 셀렉트와 달리 생성 후에도 상세에서 바꿀 수 있다. */}
+          {projectCandidates.length > 0 && (
+            <Select
+              label="프로젝트"
+              value={projectId}
+              supportingText="선택하지 않으면 미배정 태스크로 생성됩니다."
+              onChange={(e) => {
+                setProjectId(e.target.value);
+                // 교차 프로젝트 잔존 마일스톤은 서버 project.milestone_mismatch를 유발한다 —
+                // 프로젝트를 바꾸면(또는 비우면) 마일스톤 선택을 항상 함께 초기화한다.
+                setMilestoneId("");
+              }}
+            >
+              <option value="">선택 안 함(미배정)</option>
+              {projectCandidates.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.code} · {p.name}
+                </option>
+              ))}
+            </Select>
+          )}
+          {/* 마일스톤(D-31 · F-MS-06) — 프로젝트가 선택된 경우에만 렌더한다. 후보는
+              useMilestones(projectId) 결과이며, 프로젝트 셀렉트 onChange가 이 값을 이미
+              초기화하므로 여기서는 후보 목록만 그린다. */}
+          {projectId !== "" && (
+            <Select
+              label="마일스톤"
+              value={milestoneId}
+              supportingText="선택하지 않으면 마일스톤 없이 생성됩니다."
+              onChange={(e) => setMilestoneId(e.target.value)}
+            >
+              <option value="">선택 안 함</option>
+              {(milestoneCandidates ?? []).map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name} · {MILESTONE_PHASE_LABEL[m.phase]}
+                </option>
+              ))}
+            </Select>
+          )}
           {canAssign && (
             <Select
               label="담당자"

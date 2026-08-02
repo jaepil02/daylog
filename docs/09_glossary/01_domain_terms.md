@@ -127,7 +127,7 @@ DayLog 설계 문서 전반에서 쓰는 도메인 용어를 단일하게 정의
 | 용어 | 정의 |
 |------|------|
 | 알림 | notifications의 한 행. 인앱 단일 채널이며 메일 병행이 없다. 기록 경로는 private.push_notification(definer)과 service role(계정 재활성화 통지 1건) 둘뿐이고 INSERT RLS 정책 자체가 없다 |
-| kind | 알림 종류. **17종**이며 4그룹(task 5 · issue_comment 4 · team_account 6 · leave 2)으로 나뉜다. enum이 아니라 text + CHECK(대문자 강제)다 |
+| kind | 알림 종류. **19종**이며 4그룹(task 5 · issue_comment 4 · team_account **8** · leave 2)으로 나뉜다 — 2026-08-02에 PROJECT_ASSIGNED·PROJECT_REMOVED가 팀·계정 그룹에 더해졌다. enum이 아니라 text + CHECK(대문자 강제)다 |
 | 발화 트리거 | notifications를 채우는 원천 — DB 트리거 8함수(부착 트리거 11개) + RPC 내부 직접 발화 2종(handover_user · complete_onboarding) + Route Handler 직접 INSERT 1종(계정 재활성화) |
 | 코얼레싱 | 같은 (user_id, dedupe_key) 조합의 미읽음 알림이 재발화하면 새 행을 만들지 않고 기존 행을 갱신하며 item_count를 누적하는 처리. UNIQUE 부분 인덱스(user_id, dedupe_key) WHERE read_at IS NULL AND dedupe_key IS NOT NULL 위의 ON CONFLICT UPSERT로 구현한다. 댓글·첨부(태스크당)·휴가 등록·취소(statement당) 알림에 적용한다 |
 | dedupe_key | 코얼레싱의 대상을 가르는 키. 값이 없으면 매번 새 행이 생긴다 |
@@ -151,7 +151,7 @@ DayLog 설계 문서 전반에서 쓰는 도메인 용어를 단일하게 정의
 ## 관련 문서
 
 - [02_error_codes.md](./02_error_codes.md) — 에러 코드 전수
-- [03_enums_state_machines.md](./03_enums_state_machines.md) — enum 11종·상태전이
+- [03_enums_state_machines.md](./03_enums_state_machines.md) — enum 13종·상태전이
 - [04_id_conventions.md](./04_id_conventions.md) — ID·표기 규약
 - [05_units_and_time.md](./05_units_and_time.md) — 단위·30분 슬롯·입력 단위·점유 분·투입 분·근무시간·시간대
 - [../02_features/README.md](../02_features/README.md) — 기능 명세·기능 ID 채번 정본

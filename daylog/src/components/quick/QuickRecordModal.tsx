@@ -5,13 +5,14 @@
 // 최근 메모 칩(F-QUICK-10), 직전 기록 이어가기(F-QUICK-11).
 
 import { useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import type { Category, WorkLog } from "@/lib/types";
+import type { Category, Project, WorkLog } from "@/lib/types";
 import { formatDateKo, parseSlotIso, slotEndHm } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
 import { Dialog } from "@/components/ui/Dialog";
 import { ProgressBar } from "@/components/ui/ProgressBar";
+import { Select } from "@/components/ui/Select";
 import { TextField } from "@/components/ui/TextField";
 import "./QuickRecordModal.css";
 
@@ -24,13 +25,15 @@ interface QuickRecordModalProps {
   queuePosition: { current: number; total: number } | null;
   categories: Category[];
   recentMemoChips: string[];
+  /** 내 활성 투입 프로젝트(D6) — 대표 항목의 프로젝트 직접 지정 후보. 0건이면 셀렉트 미노출 */
+  projects: Project[];
   /** 직전 기록(이어가기 소스) — 없으면 버튼 숨김 */
   prevLog: WorkLog | null;
   prevCategoryName: string | null;
   /** 수동 트리거로 연 기존 기록 프리필 */
   initialLog: WorkLog | null;
   busy: boolean;
-  onSave: (categoryId: string, memo: string) => void;
+  onSave: (categoryId: string, memo: string, projectId: string | null) => void;
   onContinuePrev: () => void;
   /** 슬롯을 건너뜀 상태로 저장 (F-QUICK-05) */
   onSkip: () => void;
@@ -49,6 +52,7 @@ export function QuickRecordModal({
   queuePosition,
   categories,
   recentMemoChips,
+  projects,
   prevLog,
   prevCategoryName,
   initialLog,
@@ -71,6 +75,12 @@ export function QuickRecordModal({
   );
   const [memo, setMemo] = useState(() => initialPrimary?.memo ?? "");
   const [warn, setWarn] = useState<string | null>(null);
+  // D6 — 대표 항목이 이미 태스크에 연결돼 있으면(빠른 기록에서는 태스크 재선택 UI가 없어
+  // 편집 중 바뀌지 않는다) 서버가 프로젝트를 태스크에서 강제 상속하므로 셀렉트를 아예 내지 않는다.
+  const hasTask = Boolean(initialPrimary?.taskId);
+  const [projectId, setProjectId] = useState(
+    () => initialPrimary?.projectId ?? "",
+  );
 
   const { date, hm } = parseSlotIso(iso);
 
@@ -79,7 +89,7 @@ export function QuickRecordModal({
       setWarn("카테고리를 선택해 주세요.");
       return;
     }
-    onSave(categoryId, memo.trim());
+    onSave(categoryId, memo.trim(), projectId || null);
   }
 
   // 숫자키 즉시 선택 — 메모 입력 중(내용 있음/카테고리 선택 완료)에는 타이핑 우선
@@ -171,6 +181,24 @@ export function QuickRecordModal({
           ))}
         </div>
         {warn && <p className="qr-warn">{warn}</p>}
+
+        {/* D6 — 태스크 연결 항목은 프로젝트를 서버가 자동 상속하므로 셀렉트 미노출.
+            후보(내 활성 투입)가 0건이어도 무의미한 컨트롤이라 미노출. */}
+        {!hasTask && projects.length > 0 && (
+          <Select
+            label="프로젝트"
+            value={projectId}
+            supportingText="선택하지 않으면 간접 업무로 기록됩니다."
+            onChange={(e) => setProjectId(e.target.value)}
+          >
+            <option value="">선택 안 함(간접 업무)</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.code} · {p.name}
+              </option>
+            ))}
+          </Select>
+        )}
 
         <TextField
           autoFocus

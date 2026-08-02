@@ -5,7 +5,8 @@
 //  - **efficiency는 4원소 고정**이다. 본인 조회도 userId 자리를 채운다(null 금지 — useEfficiency가
 //    내부에서 본인 uid를 확정해 넣는다). 3원소·4원소를 섞으면 접두 일치 무효화가 서로를 덮어
 //    팀원 캐시가 본인 데이터로 갱신되는 사고가 난다.
-//  - 범위 밖 도메인(채팅·공지·알림함·프로젝트·보고·멘션)의 키는 제거했다 — 대응 테이블이 없다.
+//  - 범위 밖 도메인(채팅·공지·보고·멘션)의 키는 두지 않는다 — 대응 테이블이 없다.
+//    프로젝트는 2026-08-02 D-30으로 범위 안에 들어왔다(projects·project-members 키 참조).
 
 import type { NotificationGroup, NotificationTab } from "@/lib/types";
 
@@ -60,6 +61,29 @@ export const qk = {
   attachments: (taskId: string) => ["attachments", taskId] as const,
   /** 태스크 댓글(task_comments) — 대상은 태스크뿐이다(게시글 도메인 없음) */
   comments: (taskId: string) => ["comments", taskId] as const,
+
+  // ── 프로젝트 (D-30 실행 축) ──────────────────────────────────────────────
+  /** 프로젝트 목록 — RLS 가시 범위 전건(참여자·admin·팀장 열람) */
+  projects: ["projects"] as const,
+  project: (id: string) => ["project", id] as const,
+  /** 투입 인력 — 철수자 포함 전건. 철수/재투입 구분은 leftAt이 담당한다 */
+  projectMembers: (projectId: string) =>
+    ["project-members", projectId] as const,
+  /** 산출물 목록(D-31) — 정본 버전 임베드 포함 */
+  projectDocuments: (projectId: string) =>
+    ["project-documents", projectId] as const,
+  /** 버전 타임라인 — 최신순 전건(append-only라 페이지 경계가 안정적) */
+  documentVersions: (documentId: string) =>
+    ["document-versions", documentId] as const,
+  /** 마일스톤 — 연결 태스크 진척 집계 포함 */
+  milestones: (projectId: string) => ["milestones", projectId] as const,
+  /** 내 활성 투입 프로젝트(D6 · 0780) — 공수 직접 지정 셀렉트의 후보 축 */
+  myProjects: (userId: string) => ["my-projects", userId] as const,
+  /** 프로젝트 공수 집계(가동률 축) — project_workload RPC */
+  projectWorkload: (projectId: string) =>
+    ["project-workload", projectId] as const,
+  /** 산출물 체크리스트(0790) — 연결 문서 임베드 포함 */
+  checklist: (projectId: string) => ["checklist", projectId] as const,
 
   // ── 효율 ─────────────────────────────────────────────────────────────────
   /** 4원소 고정 — 본인 경로(calc_efficiency) 전용. userId는 useEfficiency가 확정한 실 uid */

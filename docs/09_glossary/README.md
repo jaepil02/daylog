@@ -2,6 +2,8 @@
 
 > **대상**: DayLog 전 문서의 단일 참조점
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-02(2차) — 산출물 축(D-31 Phase 2) 반영: 에러 코드 **70종 14네임스페이스**(document 8 신설 · project 6 · link_cross_project 정제 등재) · enum **16종/라벨 69**(document_type · document_version_status · milestone_phase) · 테이블 29개 · 알림 kind 22종
+> **개정일**: 2026-08-02 — 프로젝트 축(D-30 Phase 1) 반영: 에러 코드 **61종 13네임스페이스**(project 5 신설 · board.link_cross_project 신설 · board.link_cross_team 폐지) · enum **13종/라벨 50**(project_status · project_role) · 테이블 25개 · 문서 도메인 14 · 기능 접두사 17종 · 알림 kind 19종
 > **개정일**: 2026-08-01 — 에러 코드 56종·enum 11종/라벨 42·테이블 23개로 실측 갱신. 시간 축 축소와 입력 단위 분화 반영
 > **원천**: [../README.md](../README.md)(고정 기준) · [../02_features](../02_features/README.md)(기능·에러 코드 원천) · [../05_database](../05_database/README.md)(스키마·enum) · .omc/handoffs/asbuilt/db_facts.md(라이브 실측 2026-08-01)
 
@@ -12,27 +14,27 @@ DayLog 설계 문서 전반에서 반복 인용되는 **도메인 용어 · 에�
 | 파일 | 내용 |
 |------|------|
 | [01_domain_terms.md](./01_domain_terms.md) | 도메인 용어 정의 — 슬롯·기록 항목·동시 진행·점유 분·투입 분·동시 진행 밀도·근무 window·효율 분모·**v6 3축 성분**·등급·마감 시각·**선후행 의존**·**승격 체인**·리딩 팀·읽기 확장·집계 함수·감사 로그·타임시트·**알림(코얼레싱·스누즈·재부상)** 등 8그룹 |
-| [02_error_codes.md](./02_error_codes.md) | {namespace}.{snake_case} 에러 코드 **전수 정본 — 56종 · 12네임스페이스** + toApiError 판정 순서·호출부 정제 + HTTP 상태 규약 |
-| [03_enums_state_machines.md](./03_enums_state_machines.md) | **enum 11종 전값(라벨 42)** + 주요 상태전이도. notifications.kind는 enum이 아니라 text임을 명시 |
-| [04_id_conventions.md](./04_id_conventions.md) | F-* / REQ-* / 화면 코드 / 에러 코드 / ADR / D / AC / 테이블 / 마이그레이션 ID 형식 · 접두사 15종 → 13 도메인 매핑 |
+| [02_error_codes.md](./02_error_codes.md) | {namespace}.{snake_case} 에러 코드 **전수 정본 — 71종 · 14네임스페이스** + toApiError 판정 순서·호출부 정제 + HTTP 상태 규약 |
+| [03_enums_state_machines.md](./03_enums_state_machines.md) | **enum 16종 전값(라벨 69)** + 주요 상태전이도(문서 버전 상태머신 포함). notifications.kind는 enum이 아니라 text임을 명시 |
+| [04_id_conventions.md](./04_id_conventions.md) | F-* / REQ-* / 화면 코드 / 에러 코드 / ADR / D / AC / 테이블 / 마이그레이션 ID 형식 · 접두사 19종 → 15 도메인 매핑 |
 | [05_units_and_time.md](./05_units_and_time.md) | 단위(분·timestamptz) · **입력 단위 3축(기록 30분·설정 10분·마감 정시)** · 시간 축 규약(점유 분·투입 분) · 자율출근제 근무시간 · UTC 저장/사용자 시간대 표시 · 날짜 경계 · 크론 UTC 제약 |
 
 ## 고정 기준(전 문서 공통)
 
 | 항목 | 기준 |
 |------|------|
-| 문서 도메인 | 13개 |
-| 기능 접두사 | 15종 — AUTH · ONB · DASH · LOG · QUICK · WEEK · BOARD · TASK · AI · EFF · SET · MAIL · CMN · TEAM · NTF. 화면 코드 전용 접두사로 ADMIN을 추가로 쓴다 |
+| 문서 도메인 | 15개 |
+| 기능 접두사 | 19종 — AUTH · ONB · DASH · LOG · QUICK · WEEK · BOARD · TASK · AI · EFF · SET · MAIL · CMN · TEAM · NTF · PRJ · PMB · **DOC · MS**. 화면 코드 전용 접두사로 ADMIN·PROJ를 추가로 쓴다 |
 | 기능 | 총수·접두사별 개수는 [../02_features](../02_features/README.md)가 확정한다 |
-| 화면 | 20본 — 라우트 17 + 비라우트 3(QUICK-MODAL · TASK-DETAIL · TEAM-MEMBER) |
-| 테이블 | **23개** + Supabase 관리 auth.users (task_links 신설) |
-| enum | **11종 · 라벨 42** (정본 [03_enums_state_machines.md](./03_enums_state_machines.md)) |
-| 에러 코드 | **56종 · 12네임스페이스** (정본 [02_error_codes.md](./02_error_codes.md)) |
-| 알림 kind | 17종(그룹 4) · 발화 트리거 11 · 스누즈 가능 4종 |
-| Storage 버킷 | **라이브 1종** — task-files(비공개·10MB·60초 서명 URL). avatars는 db_migration/0640에서 삭제됐다 |
-| 역할 | 3단계 — 관리자(ADMIN) ⊃ 팀장(LEADER) ⊃ 팀원(MEMBER) |
+| 화면 | 25본 — 라우트 22 + 비라우트 3(QUICK-MODAL · TASK-DETAIL · TEAM-MEMBER) |
+| 테이블 | **29개** + Supabase 관리 auth.users (documents · document_versions · document_access_logs · project_milestones 신설) |
+| enum | **16종 · 라벨 69** (정본 [03_enums_state_machines.md](./03_enums_state_machines.md)) |
+| 에러 코드 | **71종 · 14네임스페이스** (정본 [02_error_codes.md](./02_error_codes.md)) |
+| 알림 kind | **22종**(그룹 4 — PROJECT_* 2종은 팀·계정 그룹, **DOC_* 3종은 이슈·댓글 그룹**) · 발화는 트리거 11 + RPC 본문 5(프로젝트 2 · 문서 3) · 스누즈 가능 4종 |
+| Storage 버킷 | **라이브 2종** — task-files(10MB·15종) · project-docs(50MB·18종). 둘 다 비공개·60초 서명 URL |
+| 역할 | 3단계 — 관리자(ADMIN) ⊃ 팀장(LEADER) ⊃ 팀원(MEMBER). 프로젝트 역할(PM·PL·MEMBER·VIEWER)은 독립 축 |
 
-위 표는 09_glossary가 확정하는 값과 타 폴더 정본을 인용하는 값이 섞여 있다. enum·에러 코드는 본 폴더가 정본이고, 기능·화면·테이블은 각 정본 문서를 가리킨다. **테이블 23개·Storage 1종·에러 56종·enum 11종은 2026-08-01 라이브 실측값이며 [../README.md](../README.md)·[../CLAUDE.md](../CLAUDE.md)의 고정 기준(테이블 22 · enum 10 · 에러 51 · 버킷 2)과 아직 어긋난다** — 전 문서 동기화는 해당 문서 소유자가 수행한다.
+위 표는 09_glossary가 확정하는 값과 타 폴더 정본을 인용하는 값이 섞여 있다. enum·에러 코드는 본 폴더가 정본이고, 기능·화면·테이블은 각 정본 문서를 가리킨다. **테이블 30개·Storage 2종·에러 71종·enum 16종은 2026-08-02 Phase 3-W2 라이브 실측값이며 [../README.md](../README.md)·[../CLAUDE.md](../CLAUDE.md)의 고정 기준과 같은 값으로 맞췄다.**
 
 ## 이 사전의 원칙
 

@@ -2,10 +2,13 @@
 
 > **대상**: DayLog — 전 도메인 REQ ↔ 기능ID ↔ 화면 코드 ↔ 핵심 테이블 추적성
 > **작성일**: 2026-07-25
+> **개정일**: 2026-08-02(2차) — Phase 3-W2 등재: 기능 196 → **201**(F-CHK 3 · F-PMB-08 · F-NTF-13) · REQ 367 → **374**(REQ-CHK 4 · REQ-PRJ-24 · REQ-NTF-21·22) · 화면 25 → **26본**(PROJ-CHECKLIST) · 테이블 29 → **30개** · 에러 70 → **71종**
+> **개정일**: 2026-08-02 — 산출물·마일스톤 도메인(D-31 Phase 2) 등재: 기능 177 → **194**(F-DOC 11 · F-MS 6) · REQ 343 → **365**(REQ-DOC 15 · REQ-MS 7 신설) · 화면 23 → **25본**(PROJ-DOCS · PROJ-MILESTONE) · 테이블 25 → **29개**
+> **개정일**: 2026-08-02 — 프로젝트 도메인(D-30 Phase 1) 등재: 기능 161 → **177**(F-PRJ 10 · F-PMB 6) · REQ **343**(REQ-PRJ 22 신설 + 종전 표기 316의 실측 정정) · 화면 20 → **23본**(PROJ 3) · 테이블 23 → **25개**
 > **개정일**: 2026-08-01 — 기능 재채번(152 → 161)·REQ 316개·화면 20본·테이블 23개로 **전면 재작성**. 폐지된 화면코드와 폐지된 기능을 걷어내고, 대응 기능이 사라진 REQ와 아직 REQ가 없는 신설 기능을 §5에 분리 등재
-> **원천**: [../02_features/README.md](../02_features/README.md)(161기능 채번 정본) · 본 폴더 요구사항 전체(REQ 정본) · [../07_screen/02_traceability.md](../07_screen/02_traceability.md)(기능 → 화면 정본) · [../07_screen/README.md](../07_screen/README.md)(화면 20본) · [../05_database/README.md](../05_database/README.md)(테이블 23) · .omc/handoffs/asbuilt/feature_renumber_20260801.md
+> **원천**: [../02_features/README.md](../02_features/README.md)(201기능 채번 정본) · 본 폴더 요구사항 전체(REQ 정본) · [../07_screen/02_traceability.md](../07_screen/02_traceability.md)(기능 → 화면 정본) · [../07_screen/README.md](../07_screen/README.md)(화면 26본) · [../05_database/README.md](../05_database/README.md)(테이블 30) · .omc/handoffs/asbuilt/feature_renumber_20260801.md
 
-전 요구사항 영역(13 도메인 + GLB·NFR·TEC·AC)의 기능ID·화면 코드·핵심 테이블을 단일 매트릭스로 관리한다. §2에서 기능 161개를 전수 매핑하며 미매핑이 0임을 보장한다. 미매핑이 생기면 이 문서에서 먼저 식별하고 §5에 사유와 함께 남긴다.
+전 요구사항 영역(15 도메인 + GLB·NFR·TEC·AC)의 기능ID·화면 코드·핵심 테이블을 단일 매트릭스로 관리한다. §2에서 기능 201개를 전수 매핑하며 미매핑이 0임을 보장한다. 미매핑이 생기면 이 문서에서 먼저 식별하고 §5에 사유와 함께 남긴다.
 
 **본 문서의 범위**: REQ ↔ 기능 매핑은 각 요구사항 파일의 기능 단위 절 구성에서 파생한다. 화면 코드는 [../07_screen/02_traceability.md](../07_screen/02_traceability.md)가 정본이며 §2·§4가 그 값을 인용한다. 세 축이 어긋나면 02_features(기능) → 07_screen(화면) → 본 문서 순으로 우선한다.
 
@@ -15,19 +18,19 @@
 
 | 항목 | 값 |
 |------|----|
-| 기능 | **161개** — P0 98 · P1 59 · P2 4 (정본 [../02_features/README.md](../02_features/README.md)) |
-| REQ | **316개** — 도메인 REQ 277 + REQ-GLB 24 + REQ-NFR 7 + REQ-TEC 8 |
-| 문서 도메인 | 13개 — AUTH·ONB / DASH / LOG / QUICK / WEEK / BOARD·TASK / AI / EFF / SET / MAIL / CMN / TEAM / NTF |
-| 기능 접두사 | 15종(화면 코드 전용 ADMIN 별도) |
-| 화면 | **20본** — 라우트 17 + 비라우트 3. 메일 리포트는 SET-MAIN 내 섹션 |
-| 테이블 | **23개** + Supabase 관리 auth.users |
+| 기능 | **201개** — P0 119 · P1 74 · P2 8 (정본 [../02_features/README.md](../02_features/README.md)) |
+| REQ | **374개** — 도메인 REQ 335 + REQ-GLB 24 + REQ-NFR 7 + REQ-TEC 8 (2026-08-02 각 파일 ID 열 직접 계수) |
+| 문서 도메인 | 15개 — AUTH·ONB / DASH / LOG / QUICK / WEEK / BOARD·TASK / AI / EFF / SET / MAIL / CMN / TEAM / NTF / PRJ·PMB / **DOC·MS·CHK** |
+| 기능 접두사 | 20종(화면 코드 전용 ADMIN·PROJ 별도) |
+| 화면 | **26본** — 라우트 23 + 비라우트 3. 메일 리포트는 SET-MAIN 내 섹션 |
+| 테이블 | **30개** + Supabase 관리 auth.users |
 | 인수 기준 | AC-01~12 |
-| 에러 코드 | 56종 · 12 네임스페이스 |
+| 에러 코드 | 71종 · 14 네임스페이스 |
 
-접두사별 REQ 수: AUTH 22 · ONB 10 · DASH 10 · LOG 38 · QUICK 11 · WEEK 11 · BOARD 30 · TASK 16 · AI 16 · EFF 18 · SET 15 · MAIL 10 · CMN 18 · TEAM 32 · NTF 20 · GLB 24 · NFR 7 · TEC 8.
-22+10+10+38+11+11+30+16+16+18+15+10+18+32+20 = **277**(도메인) · 277+24+7+8 = **316**(전체).
+접두사별 REQ 수: AUTH 23 · ONB 10 · DASH 10 · LOG 39 · QUICK 11 · WEEK 13 · BOARD 30 · TASK 16 · AI 17 · EFF 18 · SET 15 · MAIL 11 · CMN 18 · TEAM 32 · NTF 22 · PRJ 24 · **DOC 15 · MS 7 · CHK 4** · GLB 24 · NFR 7 · TEC 8.
+23+10+10+39+11+13+30+16+17+18+15+11+18+32+22+24+15+7+4 = **335**(도메인) · 335+24+7+8 = **374**(전체).
 
-결번 ID는 없다 — 접두사별 01부터 연속 채번했고 폐기된 ID가 존재하지 않는다. **REQ ID는 이번 웨이브에서 재채번하지 않았다** — 기능 ID만 재채번했으므로 아래 표의 REQ 열은 현행 값 그대로다. reference 문서군의 LAND·CHAT·POST·NOTI·PROJ·REPORT 접두사는 애초에 채번하지 않았다(결번이 아니라 미사용).
+결번 ID는 없다 — 접두사별 01부터 연속 채번했고 폐기된 ID가 존재하지 않는다. **REQ ID는 재채번하지 않는다** — 2026-08-02에는 REQ-PRJ 24개 · REQ-DOC 15 · REQ-MS 7 · REQ-CHK 4개를 신설하고 REQ-LOG·REQ-NTF에 번호를 이어 붙였을 뿐 기존 ID는 그대로다. reference 문서군의 LAND·CHAT·POST·NOTI·REPORT 접두사는 애초에 채번하지 않았다(결번이 아니라 미사용). **PROJ는 2026-08-02부터 화면 코드 접두사로 쓴다**(기능·요구사항 접두사는 PRJ·PMB·DOC·MS·CHK와 REQ-PRJ·REQ-DOC·REQ-MS·REQ-CHK다).
 
 ---
 
@@ -52,15 +55,17 @@
 | 공통 | REQ-CMN-01~18 | F-CMN-01~09 | (전 인증 화면 공통 — 20본) | profiles · team_members · app_settings · (전 테이블) |
 | 팀·권한 | REQ-TEAM-01~32 | F-TEAM-01~18 | TEAM-MAIN · TEAM-MEMBER · TEAM-TIMESHEET · ADMIN-USERS · TASK-DETAIL | teams · team_members · team_access_logs · tasks · task_issues · profiles · leaves · daily_work_schedules · holidays · work_logs·work_log_entries(집계 함수 내부 원천 — 직접 열람 대상 아님) |
 | 알림 | REQ-NTF-01~20 | F-NTF-01~12 | NOTIF-LIST | notifications · tasks · task_issues · task_comments · task_attachments · team_members · leaves · profiles |
-| 횡단 GLB | REQ-GLB-01~24 | (전 도메인 불변식) | (전 화면 공통) | (전 23테이블) |
-| 횡단 NFR | REQ-NFR-01~07 | (성능·상태 3종·모바일·진행 표시·접근성·안정성·Realtime) | (전 화면 공통) | (전 23테이블 + 인덱스) |
-| 횡단 TEC | REQ-TEC-01~08 | (마이그레이션·배포·env·크론 3종·시크릿·시드) | — | (전 23테이블 + Storage task-files) |
+| **프로젝트** | REQ-PRJ-01~22 | F-PRJ-01~10 · F-PMB-01~06 | PROJ-LIST · PROJ-DETAIL · PROJ-MEMBERS · BOARD-KANBAN·GANTT·WBS · TASK-DETAIL · NOTIF-LIST · ADMIN-USERS | **projects** · **project_members** · tasks(project_id) · task_links · profiles · notifications |
+| **산출물·마일스톤** | REQ-DOC-01~15 · REQ-MS-01~07 | F-DOC-01~11 · F-MS-01~06 | PROJ-DOCS · PROJ-MILESTONE · NOTIF-LIST | **documents** · **document_versions** · **document_access_logs** · **project_milestones** · tasks(milestone_id) · projects · project_members · profiles · notifications + Storage project-docs |
+| 횡단 GLB | REQ-GLB-01~24 | (전 도메인 불변식) | (전 화면 공통) | (전 30테이블) |
+| 횡단 NFR | REQ-NFR-01~07 | (성능·상태 3종·모바일·진행 표시·접근성·안정성·Realtime) | (전 화면 공통) | (전 30테이블 + 인덱스) |
+| 횡단 TEC | REQ-TEC-01~08 | (마이그레이션·배포·env·크론 4종·시크릿·시드) | — | (전 30테이블 + Storage task-files · project-docs) |
 
 **폐지된 저장소 축**: 구 매트릭스가 인용하던 timesheets 테이블과 Storage avatars 버킷은 존재하지 않는다 — 타임시트 확정 기능이 폐지됐고 아바타 버킷은 0640에서 삭제됐다.
 
 ---
 
-## 2. 기능 161개 전수 매핑 (미매핑 0)
+## 2. 기능 201개 전수 매핑 (미매핑 0)
 
 화면 코드 열은 [../07_screen/02_traceability.md](../07_screen/02_traceability.md)와 전 행 일치한다. REQ 열이 "—"인 행은 **아직 REQ가 채번되지 않은 신설 기능**이며 §5-2에 사유를 남긴다.
 
@@ -296,6 +301,63 @@ REQ-SET-12는 요구사항 본문 자체가 "이 표면은 존재하지 않는�
 
 ---
 
+### PRJ (10) · PMB (6)
+
+| 기능ID | REQ | 화면 코드 |
+|--------|-----|-----------|
+| F-PRJ-01 | REQ-PRJ-01·02 | PROJ-LIST |
+| F-PRJ-02 | REQ-PRJ-03·04 | PROJ-LIST |
+| F-PRJ-03 | REQ-PRJ-05·06 | PROJ-DETAIL |
+| F-PRJ-04 | REQ-PRJ-07 | PROJ-DETAIL |
+| F-PRJ-05 | REQ-PRJ-08 | PROJ-DETAIL |
+| F-PRJ-06 | REQ-PRJ-09 | PROJ-DETAIL |
+| F-PRJ-07 | REQ-PRJ-10·11 | PROJ-LIST · PROJ-DETAIL · (서버) |
+| F-PRJ-08 | REQ-PRJ-12·13 | TASK-DETAIL · BOARD-KANBAN · BOARD-GANTT · BOARD-WBS |
+| F-PRJ-09 | REQ-PRJ-14 | BOARD-KANBAN · BOARD-GANTT · BOARD-WBS |
+| F-PRJ-10 | REQ-PRJ-15·16 | BOARD-GANTT · (서버) |
+| F-PMB-01 | REQ-PRJ-17 | PROJ-MEMBERS |
+| F-PMB-02 | REQ-PRJ-18 | PROJ-MEMBERS |
+| F-PMB-03 | REQ-PRJ-19 | PROJ-MEMBERS |
+| F-PMB-04 | REQ-PRJ-20 | PROJ-MEMBERS |
+| F-PMB-05 | REQ-PRJ-21 | NOTIF-LIST · (서버) |
+| F-PMB-06 | REQ-PRJ-22 | ADMIN-USERS · (서버) |
+| F-PMB-07 | REQ-PRJ-23 | PROJ-MEMBERS · PROJ-DETAIL · (서버) |
+| F-PMB-08 | REQ-PRJ-24 | PROJ-MEMBERS |
+| F-LOG-20 | REQ-LOG-39 | LOG-DAY · QUICK-MODAL · (서버) |
+
+PRJ·PMB 18기능은 전부 화면 표면을 가진다 — (서버) 병기는 있으나 (서버)·(전역) 단독 행은 없다. **DOC·MS·CHK도 2026-08-02 Phase 3-W1 이후 같다**(F-MS-06이 화면 표면을 얻었다).
+
+---
+
+### DOC (11) · MS (6) · CHK (3)
+
+| 기능ID | REQ | 화면 코드 |
+|--------|-----|-----------|
+| F-DOC-01 | REQ-DOC-01·02 | PROJ-DOCS |
+| F-DOC-02 | REQ-DOC-03·04 | PROJ-DOCS |
+| F-DOC-03 | REQ-DOC-05 | PROJ-DOCS |
+| F-DOC-04 | REQ-DOC-06·07 | PROJ-DOCS |
+| F-DOC-05 | REQ-DOC-08 | PROJ-DOCS · (서버) |
+| F-DOC-06 | REQ-DOC-09 | PROJ-DOCS · (서버) |
+| F-DOC-07 | REQ-DOC-10·11 | PROJ-DOCS · (서버) |
+| F-DOC-08 | REQ-DOC-12 | PROJ-DOCS · (서버) |
+| F-DOC-09 | REQ-DOC-13 | PROJ-DOCS |
+| F-DOC-10 | REQ-DOC-14 | PROJ-DOCS |
+| F-DOC-11 | REQ-DOC-15 | NOTIF-LIST · (서버) |
+| F-MS-01 | REQ-MS-01·02 | PROJ-MILESTONE |
+| F-MS-02 | REQ-MS-03 | PROJ-MILESTONE |
+| F-MS-03 | REQ-MS-04 | PROJ-MILESTONE |
+| F-MS-04 | REQ-MS-05 | PROJ-MILESTONE |
+| F-MS-05 | REQ-MS-06 | PROJ-MILESTONE |
+| F-MS-06 | REQ-MS-07 | TASK-DETAIL · BOARD-KANBAN · BOARD-GANTT · BOARD-WBS · (서버) |
+| F-CHK-01 | REQ-CHK-01·02 | PROJ-CHECKLIST |
+| F-CHK-02 | REQ-CHK-03 | PROJ-CHECKLIST |
+| F-CHK-03 | REQ-CHK-04 | PROJ-CHECKLIST · (서버) |
+
+**F-MS-06만 화면 표면이 없다.** tasks.milestone_id의 프로젝트 일치 가드와 잠금 11번째 컬럼은 구현되어 있으나 milestone_id를 지정하는 앱 경로가 없어 화면에 매핑할 대상이 없다 — 미매핑이 아니라 (서버) 단독 매핑이며 사유는 §5-4에 남긴다.
+
+---
+
 ## 3. 인수 기준 ↔ REQ ↔ 기능
 
 AC는 12항목이며 정본은 [14_acceptance_criteria.md](./14_acceptance_criteria.md)다. 아래 기능 열은 재채번 결과를 반영한 값이다.
@@ -319,7 +381,7 @@ AC-07의 근거 REQ에 남아 있는 REQ-EFF-12는 폐지된 드릴다운을 서
 
 ---
 
-## 4. 화면 20본 ↔ 요구사항
+## 4. 화면 26본 ↔ 요구사항
 
 | 화면 코드 | 주 요구사항 영역 | 보조 요구사항 |
 |-----------|-----------------|--------------|
@@ -342,15 +404,20 @@ AC-07의 근거 REQ에 남아 있는 REQ-EFF-12는 폐지된 드릴다운을 서
 | TEAM-TIMESHEET | REQ-TEAM-27~32 | REQ-CMN-12·15 |
 | NOTIF-LIST | REQ-NTF-01~20 | REQ-CMN-10·17·18 |
 | SET-MAIN | REQ-SET-01~15 · REQ-MAIL-01~07 | REQ-ONB-07·08 · REQ-TEAM-13 |
-| ADMIN-USERS | REQ-TEAM-16~26 | REQ-AUTH-11 · REQ-CMN-12 |
+| ADMIN-USERS | REQ-TEAM-16~26 | REQ-AUTH-11 · REQ-CMN-12 · **REQ-PRJ-22** |
+| **PROJ-LIST** | REQ-PRJ-01·02·03·04·10·11 | REQ-CMN-12 |
+| **PROJ-DETAIL** | REQ-PRJ-05·06·07·08·09·10·11 | REQ-CMN-12 |
+| **PROJ-MEMBERS** | REQ-PRJ-17·18·19·20 | REQ-PRJ-10·11 · REQ-CMN-12 |
+| **PROJ-DOCS** | REQ-DOC-01~14 | REQ-PRJ-10·11 · REQ-CMN-12 |
+| **PROJ-MILESTONE** | REQ-MS-01~06 | REQ-PRJ-10·11 · REQ-CMN-12 |
 
-메일 리포트는 SET-MAIN 내 섹션이며 별도 화면 코드를 두지 않는다. 일일 리포트 본문 구성(REQ-MAIL-08~10)·미기록 리마인더·공휴일 동기화는 화면 없는 크론 경로다.
+메일 리포트는 SET-MAIN 내 섹션이며 별도 화면 코드를 두지 않는다. 일일 리포트 본문 구성(REQ-MAIL-08~10)·미기록 리마인더·공휴일 동기화는 화면 없는 크론 경로다. **REQ-DOC-15(산출물 알림)와 REQ-MS-07(태스크 연결 축)은 위 두 화면의 주·보조 어디에도 없다** — 전자의 표면은 NOTIF-LIST이고 후자는 화면 표면이 없다.
 
 ---
 
 ## 5. 재판정이 필요한 축
 
-재채번 과정에서 REQ와 기능이 1:1로 이어지지 않는 지점이 세 갈래로 남았다. 어느 쪽도 임의로 지우지 않고 그대로 등재해 후속 웨이브가 판단하게 한다.
+재채번 과정에서 REQ와 기능이 1:1로 이어지지 않는 지점이 세 갈래로 남았고, Phase 2에서 화면 축이 이어지지 않는 지점 한 갈래가 더해져 **네 갈래**다. 어느 쪽도 임의로 지우지 않고 그대로 등재해 후속 웨이브가 판단하게 한다.
 
 ### 5-1. 대응 기능이 사라진 REQ 3건
 
@@ -360,7 +427,7 @@ AC-07의 근거 REQ에 남아 있는 REQ-EFF-12는 폐지된 드릴다운을 서
 | REQ-EFF-13 | 같은 드릴다운의 표시·강조·보드 이동 | 〃 | 〃 |
 | REQ-SET-12 | 카테고리 생산성 가중치 편집 | **이미 폐지형으로 재작성됐다**("이 표면은 존재하지 않는다") | 매핑 없음이 정상이다. 추가 조치 불필요 |
 
-세 건을 뺀 도메인 REQ **274건**이 기능에 매핑된다(277 − 3).
+세 건을 뺀 도메인 REQ **323건**이 기능에 매핑된다(326 − 3). 종전 표기 274(277 − 3)는 Phase 1·2 신설분을 더하기 전 값이었다.
 
 ### 5-2. 아직 REQ가 없는 신설 기능 9건
 
@@ -386,8 +453,16 @@ AC-07의 근거 REQ에 남아 있는 REQ-EFF-12는 폐지된 드릴다운을 서
 
 | REQ | 본문 서술 | 현행 구현 |
 |-----|-----------|-----------|
-| REQ-TASK-04 | 제목·상태·우선순위·설명을 **담당자 본인 또는** 관할 팀장·관리자가 편집한다 | 0650 이후 담당자에게 열린 것은 **상태 하나**다. 제목·설명·우선순위는 잠금 9컬럼에 포함돼 리더·관리자 전용이다(F-TASK-02·F-TASK-03 분할의 근거) |
+| REQ-TASK-04 | 제목·상태·우선순위·설명을 **담당자 본인 또는** 관할 팀장·관리자가 편집한다 | 0650 이후 담당자에게 열린 것은 **상태 하나**다. 제목·설명·우선순위는 잠금 컬럼(0650 기준 9 · 0720·0770을 거쳐 현재 **11**)에 포함돼 리더·관리자 전용이다(F-TASK-02·F-TASK-03 분할의 근거) |
 | REQ-NTF-06 | 행 본문 선택 시 읽음 처리를 기다리지 않고 **먼저 딥링크로 이동**한다 | 행 선택은 읽음 처리 + **상세 팝업**이며 화면 전환은 팝업의 바로가기 버튼을 눌러야 일어난다(F-NTF-04·F-NTF-05 분할의 근거) |
+
+### 5-4. 검증하지 못한 축 1건
+
+| 기능ID | REQ | 구현된 축 | 검증하지 못한 축 |
+|--------|-----|-----------|------------------|
+| F-NTF-13 | REQ-NTF-21·22 | 크론 라우트·작업 모듈·스케줄 등재 · 대상 선정 질의 4종 · 미읽음 유니크 중복 억제 | **로컬 실발화** — 서버 전용 자격 증명이 배포 환경에만 있어 실제 기록·스케줄 트리거를 확인하지 못했다. 대상 선정 질의를 SQL로 재현해 대조하는 데까지만 확인했다 |
+
+이는 **구현 부재가 아니라 검증 부재**다(docs/CLAUDE.md의 구분 규약). **F-MS-06의 종전 미매핑은 해소됐다** — 2026-08-02 Phase 3-W1이 태스크 생성·상세의 마일스톤 셀렉트를 붙여 화면 표면을 얻었고, 그에 따라 PROJ-MILESTONE의 진척 열도 실연결 데이터를 표시하며 project.milestone_mismatch도 앱 경로로 발화할 수 있다. 잔여 등재의 정본은 [../01_overview/05_priorities_roadmap.md](../01_overview/05_priorities_roadmap.md)다.
 
 ---
 
@@ -395,14 +470,14 @@ AC-07의 근거 REQ에 남아 있는 REQ-EFF-12는 폐지된 드릴다운을 서
 
 본 문서는 REQ 채번 정본의 관점에서 작성됐다. 화면 코드 ↔ 기능은 [../07_screen/02_traceability.md](../07_screen/02_traceability.md)를 정본으로 삼아 §2·§4를 전 행 정합했다.
 
-| 축 | 정본 문서 | 일치 기준 | 실측값(2026-08-01) |
+| 축 | 정본 문서 | 일치 기준 | 실측값(2026-08-02) |
 |------|---------------|-----------|--------|
-| 기능 채번 | [../02_features/README.md](../02_features/README.md) | §2의 기능ID가 정본 161개와 집합으로 일치한다 | 161행 · 미매핑 0 · 유령 0 |
-| 화면 코드 ↔ 기능 | [../07_screen/02_traceability.md](../07_screen/02_traceability.md) | §2·§4의 화면 열이 161행 전체에서 07_screen과 일치한다 | 161행 · 불일치 0 |
-| REQ 채번 | 본 폴더 01~13·17·18 | 정의된 REQ가 접두사별 01부터 연속이며 결번이 없다 | 316개 · 결번 0 |
+| 기능 채번 | [../02_features/README.md](../02_features/README.md) | §2의 기능ID가 정본 201개와 집합으로 일치한다 | 201행 · 미매핑 0 · 유령 0 |
+| 화면 코드 ↔ 기능 | [../07_screen/02_traceability.md](../07_screen/02_traceability.md) | §2·§4의 화면 열이 201행 전체에서 07_screen과 일치한다 | 201행 · 불일치 0 |
+| REQ 채번 | 본 폴더 01~13·17~20 | 정의된 REQ가 접두사별 01부터 연속이며 결번이 없다 | 374개 · 결번 0(2026-08-02 ID 열 전수 재계수) |
 | AC ↔ REQ | [14_acceptance_criteria.md](./14_acceptance_criteria.md) | §3의 AC-01~12가 근거 REQ와 연결된다 | AC 12종 전부 등장 |
-| 에러 코드 | [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md) | 각 도메인 파일의 에러 코드 절이 전수 정본과 일치한다 | 56종 · 12 네임스페이스 |
-| 테이블·컬럼 | [../05_database/README.md](../05_database/README.md) | §1의 핵심 테이블 열이 정본 테이블을 빠짐없이 인용한다 | 23/23 테이블 등장 · 누락 0 |
+| 에러 코드 | [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md) | 각 도메인 파일의 에러 코드 절이 전수 정본과 일치한다 | 71종 · 14 네임스페이스 |
+| 테이블·컬럼 | [../05_database/README.md](../05_database/README.md) | §1의 핵심 테이블 열이 정본 테이블을 빠짐없이 인용한다 | 30/30 테이블 등장 · 누락 0 |
 
 기능·REQ·화면·테이블·에러코드를 추가·변경하면 같은 변경 단위에서 본 문서와 [../07_screen/02_traceability.md](../07_screen/02_traceability.md) · [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md)를 함께 갱신한다 — 추적성 동시 갱신 규약의 정본은 [../CLAUDE.md](../CLAUDE.md)다. 자동화 테스트 문서군(구 11_testing)은 폐지됐으므로 테스트 앵커 축은 두지 않는다.
 
@@ -411,7 +486,7 @@ AC-07의 근거 REQ에 남아 있는 REQ-EFF-12는 폐지된 드릴다운을 서
 ## 관련 문서
 
 - [README.md](./README.md) — 요구사항 폴더 목차·고정 기준
-- [../02_features/README.md](../02_features/README.md) — 기능 161개 채번 정본
+- [../02_features/README.md](../02_features/README.md) — 기능 201개 채번 정본
 - [14_acceptance_criteria.md](./14_acceptance_criteria.md) — AC-01~12 수용 조건
 - [../07_screen/02_traceability.md](../07_screen/02_traceability.md) — 기능 → 화면 코드 정합
-- [../05_database/README.md](../05_database/README.md) — 테이블 23 정본
+- [../05_database/README.md](../05_database/README.md) — 테이블 30 정본

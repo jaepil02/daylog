@@ -13,11 +13,16 @@ import type { NextRequest } from "next/server";
 import { requireAdmin } from "../_lib/guard";
 import { errorResponse, okResponse } from "../_lib/respond";
 
-/** handover_user(0540)가 반환하는 jsonb. 이관 건수 요약이다. */
+/**
+ * handover_user(0540)가 반환하는 jsonb. 이관 건수 요약이다.
+ * project_count는 D-30(2026-08-02) 0730에서 함수가 확장되며 추가된다 — main 세션 구현 예정.
+ * RPC가 아직 이 필드를 돌려주지 않는 배포 창에서도 죽지 않도록 응답 조립부에서 옵셔널로 받는다.
+ */
 interface HandoverRpcResult {
   task_count: number;
   issue_count: number;
   entry_unlinked: number;
+  project_count?: number;
 }
 
 export async function POST(request: NextRequest) {
@@ -79,10 +84,14 @@ export async function POST(request: NextRequest) {
     return errorResponse("common.unknown", 500, "인수인계에 실패했습니다.");
   }
 
-  // 응답은 **태스크 단일 축**이다 — 클라이언트 계약(lib/data/admin.ts HandoverResult)과 같은 키다.
-  // projects·boards 축은 두 도메인 모두 이번 범위 밖이라 테이블 자체가 없다.
+  // 응답은 **태스크 + 프로젝트 투입** 두 축이다 — 클라이언트 계약(lib/data/admin.ts
+  // HandoverResult)과 같은 키다. project_count는 D-30(0730)에서 RPC에 추가된다(위 인터페이스
+  // 주석 참조). boards 축은 범위 밖이라 여전히 테이블 자체가 없다.
   // RPC는 issue_count·entry_unlinked도 돌려주지만(이관의 원자 기록) 소비처가 없어 응답에 싣지 않는다 —
   // "기록은 옮기지 않고 연결만 끊었다"(REQ-AUTH-16)를 화면이 설명해야 하면 그때 계약과 함께 넓힌다.
   const rpc = data as HandoverRpcResult | null;
-  return okResponse({ taskCount: rpc?.task_count ?? 0 });
+  return okResponse({
+    taskCount: rpc?.task_count ?? 0,
+    projectCount: rpc?.project_count ?? 0,
+  });
 }

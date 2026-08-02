@@ -1,11 +1,12 @@
 # 02 RLS 소유자 격리 (RLS Owner Isolation)
 
-> **대상**: DayLog — 23테이블 RLS 정책 66개(+storage 3) 요약 · 업무 기록 비확장 · 쓰기 봉인 테이블 · 감사 3함수 · 교차 계정/교차 팀 차단 검증 · 알려진 한계
+> **대상**: DayLog — 30테이블 RLS 정책 88개(+storage 6) 요약 · 업무 기록 비확장 · 쓰기 봉인 테이블 · 감사 함수·감사 원장 · 교차 계정/교차 팀 차단 검증 · 알려진 한계
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-02 — 산출물 축(D-31 Phase 2) 반영: 문서 도메인 4테이블 정책 10 · project-docs 버킷 정책 3 · 봉인 테이블 2종(document_versions · document_access_logs) · 반출 감사 원장(document_access_logs) 추가. 정책 74 → **84**(+storage 3 → **6**) · 가드 11 → **13종**
 > **개정일**: 2026-08-01 — 2026-08-01 라이브 실측(db_facts)으로 정책 수·task_links·팀원 상태 전용 가드 반영
 > **원천**: db_migration/0200_rls_helpers.sql · 0210_rls_policies.sql · 0420_team_aggregates.sql · 0600_notifications.sql · 0650_member_status_only_guard.sql · 0680_task_links.sql · .omc/handoffs/asbuilt/{db_facts,db_verify_20260801}.md(라이브 pg_policies·pg_class.relrowsecurity 전수 실측 2026-08-01)
 
-전 **23테이블**에 RLS가 활성돼 있고(FORCE는 0) 정책은 **66개**다 — SELECT 23 · INSERT 17 · UPDATE 16 · DELETE 10(+storage.objects **3**정책, 전부 task-files). 기본은 소유자 본인(auth.uid())이며 확장은 명시 정책으로만 연다. **정책이 없는 명령은 기본 거부**이므로 이 설계에서 "만들지 않은 정책"은 누락이 아니라 **방어의 형태**다.
+전 **25테이블**에 RLS가 활성돼 있고(FORCE는 0) 정책은 **74개**다 — SELECT 25 · INSERT 19 · UPDATE 18 · DELETE 12(+storage.objects **3**정책, 전부 task-files). 기본은 소유자 본인(auth.uid())이며 확장은 명시 정책으로만 연다. **정책이 없는 명령은 기본 거부**이므로 이 설계에서 "만들지 않은 정책"은 누락이 아니라 **방어의 형태**다.
 
 본 문서는 보안 관점의 요약과 검증 절차다 — 정책 표현식의 전수 정본은 [../05_database/08_rls_policies.md](../05_database/08_rls_policies.md)이며 둘이 어긋나면 그쪽이 우선한다.
 
@@ -19,7 +20,7 @@
 
 **3. 원장은 세션이 쓰지 못한다.** 감사·이력·상한 원장은 SELECT만 두고 쓰기 정책을 만들지 않는다. 세션이 쓸 수 있으면 원장을 부풀리거나 지워 통제 자체가 무의미해진다.
 
-**4. 정책이 표현하지 못하는 것은 트리거가 강제한다.** 컬럼 권한·상태 전이·계층 상한은 BEFORE 트리거 가드 9종이 진다.
+**4. 정책이 표현하지 못하는 것은 트리거가 강제한다.** 컬럼 권한·상태 전이·계층 상한·프로젝트 경계·정본 포인터는 BEFORE 트리거 가드 **13종**이 진다(2026-08-02 projects_column_guard · tasks_project_link_guard · **documents_column_guard · tasks_milestone_guard** 신설).
 
 ---
 
@@ -28,13 +29,15 @@
 | 부류 | 테이블 | 규칙 |
 |------|--------|------|
 | 소유자 전용 | work_logs · work_log_entries · ai_summaries · ai_usage_logs · mail_settings · notifications | 본인 행만. 확장 없음 |
-| 소유자 + 읽기 확장 | tasks · leaves · notification_settings · daily_work_schedules | user_id = uid OR is_my_member(user_id). tasks 쓰기(UPDATE)는 소유자·관할 팀원 전원이 가능하나 **9컬럼**(difficulty·user_id·team_id·start_date·due_at·priority·title·description·parent_id)은 BEFORE 트리거(tasks_column_guard, 0650)가 관할 리더·admin으로 추가로 좁힌다 — **MEMBER에게 남는 실질 편집은 status(+sort_key) 하나뿐**이다 |
+| 소유자 + 읽기 확장 | tasks · leaves · notification_settings · daily_work_schedules | user_id = uid OR is_my_member(user_id)(tasks는 프로젝트 축 OR 추가). tasks 쓰기(UPDATE)는 소유자·관할 팀원 전원이 가능하나 **11컬럼**(difficulty·user_id·team_id·start_date·due_at·priority·title·description·parent_id·project_id·milestone_id)은 BEFORE 트리거(tasks_column_guard, 0650·0720·0770)가 관할 리더·admin·관련 PM/PL로 추가로 좁힌다 — **MEMBER에게 남는 실질 편집은 status(+sort_key) 하나뿐**이다 |
 | 태스크 상속 | task_activities · task_attachments · task_comments · task_issues | 상위 tasks의 가시성을 상속하고 쓰기 주체를 각자 좁힌다 |
 | **선후행 링크**(신설, 0680) | **task_links** — 정책 4개(S·I·U·D) | SELECT는 양쪽 태스크가 모두 보일 때만. 쓰기는 양쪽 태스크의 관할 **리더·admin만**(tasks의 기간 컬럼과 같은 축). 팀 경계 이탈·순환은 RLS가 아니라 트리거 task_links_guard(definer)가 막는다 |
 | 전역 자원 | categories · holidays · app_settings | 읽기 전원 · 쓰기 admin(holidays는 쓰기 정책 없음) |
 | 조직 | teams · team_members | 읽기는 내 팀 또는 admin · 쓰기는 전부 admin |
+| **실행 축**(신설, 0700~0731) | **projects · project_members** | 소유자 컬럼이 없다 — 읽기는 내 활성 투입 OR admin OR 내 리딩 팀원이 참여한 프로젝트 3축, 쓰기는 admin·해당 PM(can_write_project). 상세는 [../05_database/15_projects.md](../05_database/15_projects.md) |
+| **산출물 축**(신설, 0740~0770) | **documents · project_milestones** | 열람은 프로젝트 가시성 축 그대로. 문서 등록·버전 업로드는 VIEWER 제외 참여자(can_author_project) · 속성 수정·폐기는 PM·admin · 마일스톤 관리는 PM·PL·admin. **document_versions·document_access_logs는 SELECT만 있고 쓰기는 definer RPC 전용**([../05_database/16_documents.md](../05_database/16_documents.md)) |
 | 프로필 | profiles | 읽기는 본인·같은 팀·admin · 쓰기는 본인 또는 admin(컬럼 가드 별도) |
-| 원장 | mail_logs · team_access_logs · task_activities | SELECT만. 감사 원장은 **대상 본인과 admin**만 읽는다 |
+| 원장 | mail_logs · team_access_logs · task_activities · **document_access_logs** | SELECT만. 감사 원장은 **대상 본인과 admin**(반출 감사는 admin과 그 프로젝트 PM)만 읽는다 |
 
 ---
 
@@ -67,7 +70,10 @@ work_logs · work_log_entries는 각각 소유자 4정책(S·I·U·D)만 갖는�
 | task_issues | DELETE | 보고 사실 자체를 지울 수 없다 |
 | categories · app_settings | DELETE | 참조 무결성 보호 — 정리는 보관으로 한다 |
 | ai_summaries | DELETE | 캐시 정본을 임의로 지우지 않는다(재생성으로 대체) |
+| **document_versions** | INSERT · UPDATE · DELETE | 버전은 append-only. 채번·상태 전이의 유일한 경로는 definer RPC 4종(0760) — 세션이 직접 쓰면 버전 번호·정본 포인터·구본 OBSOLETE의 원자성이 깨진다 |
+| **document_access_logs** | INSERT · UPDATE · DELETE | 반출 감사를 세션이 심거나 지울 수 없어야 한다. 기록은 log_document_access(definer)만 |
 | storage task-files | UPDATE | 교체는 삭제 후 재업로드 |
+| storage project-docs | UPDATE (+삭제는 admin 전용) | 버전 append-only — 교체 개념 자체가 없고, 잘못 올린 파일은 새 버전으로 덮는다 |
 
 ---
 

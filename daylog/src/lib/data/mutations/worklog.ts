@@ -28,6 +28,11 @@ export interface WorkLogEntryInput {
   categoryId: string;
   memo?: string | null;
   taskId?: string | null;
+  /**
+   * 프로젝트 귀속(D6 · 0780). taskId가 있으면 서버가 태스크에서 강제 상속하므로 무시되고,
+   * taskId가 없을 때만 유효하다(본인 활성 투입 프로젝트만 — 위반은 project.not_member).
+   */
+  projectId?: string | null;
 }
 
 /** work_log_entries_memo_len_chk (<=500)과 동일 상한 — 선검증용 */
@@ -91,6 +96,8 @@ function optimisticEntries(entries: WorkLogEntryInput[]): WorkLogEntry[] {
     memo: e.memo?.trim() || null,
     taskId: e.taskId ?? null,
     sortOrder: i,
+    // 태스크 연결 항목의 확정 귀속은 서버 상속이라 재조회가 교체한다 — 낙관값은 입력 그대로
+    projectId: e.taskId ? null : (e.projectId ?? null),
   }));
 }
 
@@ -119,6 +126,11 @@ const LOG_ERROR_TEXT: Record<string, { status: number; message: string }> = {
   "log.entry_on_skipped_slot": {
     status: 409,
     message: "건너뛴 슬롯에는 기록을 추가할 수 없습니다.",
+  },
+  // 0780 — task 없는 항목의 직접 프로젝트 지정이 본인 활성 투입 밖일 때(D6)
+  "project.not_member": {
+    status: 422,
+    message: "투입 중인 프로젝트에만 공수를 기록할 수 있습니다.",
   },
   "common.validation_failed": {
     status: 400,
@@ -256,6 +268,7 @@ async function callUpsertWorkLog(input: {
         category_id: e.categoryId,
         task_id: e.taskId ?? null,
         memo: e.memo?.trim() || null,
+        project_id: e.taskId ? null : (e.projectId ?? null),
       }));
   const { data, error } = await getSupabaseBrowserClient().rpc(
     "upsert_work_log",

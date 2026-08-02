@@ -2,6 +2,7 @@
 
 > **대상**: BOARD·TASK 도메인 — 칸반·간트·WBS 3뷰의 태스크 조회·변이, 간트 의존관계(task_links), 태스크 상세의 연결 기록·이슈·승격 계보·댓글·첨부
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-02 — 프로젝트 축(D-30 Phase 1) 반영: createTask·updateTask에 project_id 축 추가 · 링크 경계를 팀 → **프로젝트**로 교체(board.link_cross_team 폐지 · board.link_cross_project 신설) · 링크 쓰기 권한에 프로젝트 PM/PL 추가 · project 에러 2종 등재. 프로젝트 도메인 표면의 정본은 [17_projects.md](./17_projects.md)다
 > **개정일**: 2026-08-01 — **task_links 의존관계 표면 4종**(조회 1 · 변이 3)과 **task_promotion_chain RPC**를 신설한다. 폐지된 useGanttTasks 창 조회와 제한 시간(estimated_minutes)·배분 투입 분 축을 걷어내고, set_task_dates의 마감 인자를 timestamptz로, 리더 전용 컬럼을 5개로 정정한다
 > **원천**: daylog/src/lib/data/queries.ts · plan.ts · taskLinks.ts · task-logs.ts · comments.ts · attachments.ts · daylog/src/lib/data/mutations/tasks.ts · plan.ts · taskLinks.ts · comments.ts · attachments.ts · team.ts · daylog/src/lib/data/keys.ts · session.ts · mappers.ts · daylog/src/lib/realtime/teamTasks.ts · daylog/src/lib/supabase/types.ts(생성 타입 — RPC 시그니처 실측) · db_migration/0630_efficiency_v6_three_axes.sql · 0660_task_promotion_chain.sql · 0680_task_links.sql
 
@@ -208,8 +209,8 @@
 | 0행 확인 | (INSERT라 해당 없음) | **없다** | **없다** |
 | 오류 정제 | refineLinkError | refineLinkError | refineLinkError |
 
-- **RPC를 두지 않은 이유**: tasks 변이가 RPC를 타는 건 sort_key 재배치·정시 절사처럼 서버에서만 할 수 있는 계산이 있어서다. 링크는 세 필드를 그대로 넣고 빼는 게 전부라 서버 계산이 없다. 무결성(팀 경계·순환·자기참조·중복 쌍)은 **트리거·제약이 최종 강제**하고 권한은 RLS가 끊는다 — task_comments·task_issues와 같은 계층이다.
-- **서버가 막고 화면이 롤백한다.** 간트에서 화살표를 그으면 낙관적으로 그려지지만 트리거가 거부하면 변이가 실패하고 화면이 dhtmlx 모델을 서버 상태로 되돌린다. 네 가드가 각각 다른 코드를 낸다 — 순환은 board.link_cycle, 팀 경계 위반은 board.link_cross_team, 자기 연결은 board.link_self, 중복 쌍은 board.link_duplicate다.
+- **RPC를 두지 않은 이유**: tasks 변이가 RPC를 타는 건 sort_key 재배치·정시 절사처럼 서버에서만 할 수 있는 계산이 있어서다. 링크는 세 필드를 그대로 넣고 빼는 게 전부라 서버 계산이 없다. 무결성(**프로젝트 경계**·순환·자기참조·중복 쌍)은 **트리거·제약이 최종 강제**하고 권한은 RLS가 끊는다 — task_comments·task_issues와 같은 계층이다.
+- **서버가 막고 화면이 롤백한다.** 간트에서 화살표를 그으면 낙관적으로 그려지지만 트리거가 거부하면 변이가 실패하고 화면이 dhtmlx 모델을 서버 상태로 되돌린다. 네 가드가 각각 다른 코드를 낸다 — 순환은 board.link_cycle, **프로젝트 경계 위반은 board.link_cross_project**(2026-08-02 · 종전 팀 경계의 board.link_cross_team을 대체), 자기 연결은 board.link_self, 중복 쌍은 board.link_duplicate다. **link_cross_project만 정제 계층이 없어 422가 아니라 400에 코드 원문으로 나간다.**
 - **id를 호출부가 지정할 수 있다.** 실행 취소로 되살아난 링크는 dhtmlx 모델 안에서 원래 서버 id를 그대로 들고 있어 그 id로 되살려야 화면과 DB가 어긋나지 않는다. 생략하면 컬럼 기본값이 채운다.
 - **종류만 교체한다.** 양 끝을 바꾸는 것은 삭제 후 재생성이다 — 트리거의 순환 판정 축이 달라지기 때문이다.
 - created_by는 보내지 않는다 — 컬럼 기본값 auth.uid()가 채우고 RLS가 일치를 함께 강제한다. 그럼에도 세션 확인은 먼저 한다.
@@ -253,7 +254,7 @@
 | 오류 | auth.unauthenticated · common.not_found · team.not_leader · team.not_member · refineTeamError |
 
 - **기록 소유권은 이관하지 않는다** — 항목의 user_id는 원 기록자에게 남기고 태스크 연결만 끊는다(효율 무결성). 연결이 있는 태스크의 담당자 직접 UPDATE가 거부되므로 이 RPC가 유일한 정상 경로다.
-- definer 표현에 주의한다 — 앱 호출 RPC 19종 중 definer는 7종(calc_efficiency · team_overview · member_summary · member_task_entries · reassign_task · complete_onboarding · handover_user)이며, "앱 RPC 중 유일한 definer"는 태스크 변이 계열 안에서만 성립하는 서술이다.
+- definer 표현에 주의한다 — 앱 호출 RPC 29종 중 definer는 15종(calc_efficiency · team_overview · member_summary · member_task_entries · reassign_task · complete_onboarding · handover_user · assign_project_member · remove_project_member · user_allocation_totals · add_document_version · request_document_review · review_document_version · log_document_access · project_workload)이며, "앱 RPC 중 유일한 definer"는 태스크 변이 계열 안에서만 성립하는 서술이다.
 
 ## 에러 코드
 
@@ -264,7 +265,9 @@
 | board.invalid_hierarchy | 422 | 3단계 상한 초과 · 자기 자신이나 후손을 상위로 지정 | #17 · #28 |
 | board.invalid_date_range | 422 | 마감이 시작일보다 앞섬(앱 선검증 + RPC RAISE) | #27 |
 | board.link_cycle | 422 | 선후 관계 순환 — 이미 반대 방향으로 이어져 있음 | #23 |
-| board.link_cross_team | 422 | 서로 다른 팀의 태스크 연결 시도 | #23 |
+| board.link_cross_project | 422 | 프로젝트 경계를 넘는 태스크 연결 시도 — 양쪽 미배정이면 허용된다. **2026-08-02에 board.link_cross_team을 대체했고**, 같은 날 taskLinks.ts의 LINK_ERROR_TEXT에 등재돼 한국어 문안 422로 정제된다(종전 "400 노출" 결함 해소) | #23 |
+| project.field_locked | 403 | 권한 없는 tasks.project_id 지정·변경(관리자도 관련 프로젝트 PM/PL도 아님). **보드 경로에 정제가 없어 현행은 400 코드 원문** | #2 · #3 |
+| project.not_member | 422 | 담당자가 지정한 프로젝트에 투입되어 있지 않음. 위와 같은 사유로 현행 400 | #2 · #3 |
 | board.link_self | 422 | 자기 자신과 연결 시도(앱 선검증 + 제약 task_links_no_self) | #23 |
 | board.link_duplicate | 409 | 이미 연결된 두 태스크(제약 task_links_pair_uniq) | #23 |
 | board.link_forbidden | 403 | 의존관계 편집 권한 없음(42501 오버라이드) | #23 · #24 · #25 |
@@ -297,7 +300,7 @@
 | 테이블 | 접근 | RLS 요지 |
 |--------|------|----------|
 | tasks | #1~#3 · #14~#17 · #26~#30 | SELECT·UPDATE는 담당자 본인 OR is_my_member(담당자), INSERT는 created_by 본인 AND is_my_member(담당자) AND (리딩 팀 OR admin), DELETE는 is_my_member(담당자). 컬럼 가드가 잠금 5컬럼을 지킨다 |
-| task_links | #4 · #23 · #24 · #25 | SELECT는 **양 끝 태스크가 모두 보일 때**, INSERT·UPDATE·DELETE는 리더·admin 축이며 created_by 일치를 함께 요구한다. 팀 경계·순환·자기참조 가드와 쌍 UNIQUE 제약이 무결성을 강제한다. **team_id 컬럼이 없다** |
+| task_links | #4 · #23 · #24 · #25 | SELECT는 **양 끝 태스크가 모두 보일 때**, INSERT·UPDATE·DELETE는 팀 리더·**프로젝트 PM/PL**·admin 축이며 created_by 일치를 함께 요구한다. **프로젝트 경계**·순환·자기참조 가드와 쌍 UNIQUE 제약이 무결성을 강제한다. **team_id·project_id 컬럼이 없다**(경계 판정은 양 끝 태스크의 값을 읽는다) |
 | task_issues | #5 · #18 · #19 · #29 | SELECT는 담당자 OR 보고자 OR is_my_member(담당자), INSERT는 reporter_id 본인 AND (담당자 본인 OR is_my_member), UPDATE는 보고자 본인 OR is_my_member. **DELETE 정책 없음** |
 | task_comments | #6 · #20 | SELECT·INSERT만 있고 **UPDATE·DELETE 정책이 없다** — 등록 후 수정·삭제 불가가 정책 부재로 강제된다. 복합 FK (task_id, issue_id)가 교차 태스크 참조를 막는다 |
 | task_attachments | #7 · #8 · #21 · #22 | SELECT는 태스크 가시성 상속, INSERT는 uploader_id 본인 AND is_my_member(담당자), DELETE는 업로더 본인 OR is_my_member(담당자). **UPDATE 정책 없음**(교체 = 삭제 후 재업로드). storage_path UNIQUE |

@@ -1,6 +1,6 @@
 # 07_constraints_integrity — 제약·무결성
 
-> **대상**: DayLog — enum 11종 · CHECK 27 · PK/UNIQUE 32 · 인덱스 55 · FK 39 · 복합 FK · 트리거 강제 참조표
+> **대상**: DayLog — enum **16종·라벨 69** · CHECK **45** · PK/UNIQUE **43**(PK 30 + UQ 13) · 인덱스 **77** · FK **57**(CASCADE 32 · SET NULL 21 · RESTRICT 3 · NO ACTION 1) · 복합 FK · 트리거 강제 참조표(2026-08-02 Phase 3-W2 적용 직후 실측). **2026-08-02 프로젝트 축(0700·0720) 증분** — projects CHECK 5 · UNIQUE 1 · FK 2 · 인덱스 4, project_members CHECK 2 · FK 2 · 인덱스 2, tasks.project_id FK 1 · 인덱스 1. **2026-08-02 산출물 축(0740·0770) 증분** — enum 3종(document_type 8 · document_version_status 5 · milestone_phase 6), documents CHECK 3 · UQ 1 · FK 3 · 인덱스 3, document_versions CHECK 5 · UQ 2 · FK 3 · 인덱스 4, document_access_logs CHECK 1 · FK 2 · 인덱스 2, project_milestones CHECK 1 · FK 1 · 인덱스 2, tasks.milestone_id FK 1 · 인덱스 1. **2026-08-02 공수 스냅샷(0780) 증분** — work_log_entries.project_id FK 1(SET NULL) · 부분 인덱스 1. **2026-08-02 체크리스트(0790) 증분** — project_checklist_items CHECK 1 · FK 2(CASCADE·SET NULL) · 인덱스 2. 각 제약의 개별 서술은 [15_projects.md](./15_projects.md) · [16_documents.md](./16_documents.md) · [04_tasks.md](./04_tasks.md) · [03_work_logs.md](./03_work_logs.md)가 담고 본 문서의 개별 표는 아직 갱신되지 않았다(문서 잔여)
 > **작성일**: 2026-07-29
 > **개정일**: 2026-08-01 — task_links 신설(0680)로 enum·UNIQUE·CHECK·FK·인덱스 각 축 증가 · productivity_weight·estimated_minutes 삭제(0630)에 딸린 CHECK 2종 소멸 · 태스크 컬럼 가드 6 → 9컬럼(0650) 반영
 > **원천**: 라이브 Supabase 실측(2026-08-01 — pg_type · pg_constraint contype 집계 · pg_class relkind='i' · pg_get_constraintdef 전문 조회 · 제약 위반 INSERT/UPDATE 거부 실행 시험) · db_migration/0002_enums.sql · db_migration/0010~0090 테이블 DDL · db_migration/0110_indexes.sql · db_migration/0040_tasks_team_required_fix.sql · db_migration/0600_notifications.sql · db_migration/0630_efficiency_v6_three_axes.sql · db_migration/0640_drop_unused_objects.sql · db_migration/0650_member_status_only_guard.sql · db_migration/0680_task_links.sql
@@ -254,7 +254,7 @@
 |------|-----------|------------|
 | 보관 카테고리로 **신규** 참조 차단 | upsert_work_log RPC(log.category_archived) | **RPC를 거치지 않는 직접 INSERT는 통과한다** — 부분 인덱스를 대상 키로 삼는 FK를 PostgreSQL이 지원하지 않는다 |
 | WBS 3단계 상한·순환 방지 | tasks_hierarchy_guard(definer, board.invalid_hierarchy) | 트리거를 비활성화하지 않는 한 없음 |
-| 선후행 링크의 교차 팀 금지·순환 금지 | task_links_guard(definer, board.link_cross_team · board.link_cycle) | 위와 같음. 다만 재귀 상한 64를 넘는 사슬은 순환이 아니어도 거절된다 |
+| 선후행 링크의 교차 **프로젝트** 금지·순환 금지 | task_links_guard(definer, **board.link_cross_project** · board.link_cycle) + tasks_project_link_guard(태스크 쪽 이동 차단) | 위와 같음. 다만 재귀 상한 64를 넘는 사슬은 순환이 아니어도 거절된다. **2026-08-02(0720) 경계가 팀 동일성에서 프로젝트 동일성으로 교체됐고 양쪽 미배정이면 허용된다** |
 | 태스크 **9컬럼 잠금** | tasks_column_guard(team.field_locked) | auth.uid()가 NULL인 경로(시드·service role)는 우회한다 |
 | 이슈 content 불변·resolution 1회·재오픈 금지 | task_issues_guard | 위와 같음 |
 | 마지막 admin 강등 금지 | profiles_last_admin_guard(definer) | 위와 같음 |
@@ -293,7 +293,7 @@
 
 - 컬럼별 상세 명세 → [01_profiles_settings.md](./01_profiles_settings.md) · [02_categories.md](./02_categories.md) · [03_work_logs.md](./03_work_logs.md) · [04_tasks.md](./04_tasks.md) · [05_ai.md](./05_ai.md) · [06_mail.md](./06_mail.md) · [11_calendar.md](./11_calendar.md) · [12_teams.md](./12_teams.md) · [13_notifications.md](./13_notifications.md) · [14_work_schedules_policy.md](./14_work_schedules_policy.md)
 - RLS 정책 전수 → [08_rls_policies.md](./08_rls_policies.md)
-- 트리거 함수 본문·트리거 39개 전수 → [09_functions_triggers.md](./09_functions_triggers.md)
+- 트리거 함수 본문·트리거 42개 전수 → [09_functions_triggers.md](./09_functions_triggers.md)
 - 제약을 만든 마이그레이션 → [10_migrations_seed.md](./10_migrations_seed.md)
 - enum 값의 도메인 의미·상태 머신 → [../09_glossary/03_enums_state_machines.md](../09_glossary/03_enums_state_machines.md)
 - 에러 코드 전수 → [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md)

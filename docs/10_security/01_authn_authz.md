@@ -100,7 +100,7 @@ requireAdmin()의 판정 순서는 **① 세션 getUser()(실패 401) → ② �
 | team.field_locked | 403 | 잠긴 컬럼 변경 시도 |
 | cron.unauthorized | 503 / 401 | 시크릿 미설정 / 불일치 |
 
-전수 정본은 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md)다(56종 · 12네임스페이스).
+전수 정본은 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md)다(61종 · 13네임스페이스).
 
 ---
 

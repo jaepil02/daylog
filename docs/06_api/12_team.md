@@ -248,7 +248,7 @@ DB 트리거·RPC는 도메인 코드를 문자열로 RAISE한다. toApiError가
 | common.not_found | 404 | 팀·대상자·태스크 부재 또는 권한 밖(0행) | ✔ |
 
 - 18종이다 — team 9 · task 2 · common 3 · auth 2 · settings 1 · efficiency 1. refineTeamError 정제 표에 오르는 것은 그중 **15종**이다(settings.invalid_work_hours · common.conflict · efficiency.invalid_period 제외). task 접두 2종은 이슈 표면([06_board_tasks.md](./06_board_tasks.md) 소유)이 같은 정제 함수를 지나기 때문에 여기에 있다.
-- **efficiency.invalid_period는 전수 56종에 포함된다.** 앱 소스에 문자열이 없어도 드릴다운·효율 화면의 기간 피커가 상한을 검사하지 않아 **발화 경로가 실재**한다 — 화면은 시작일 ≤ 종료일만 보고 조회를 보낸다. 정제 계층을 거치지 않아 상태 400·코드 문자열이 그대로 토스트에 뜬다.
+- **efficiency.invalid_period는 전수 61종에 포함된다.** 앱 소스에 문자열이 없어도 드릴다운·효율 화면의 기간 피커가 상한을 검사하지 않아 **발화 경로가 실재**한다 — 화면은 시작일 ≤ 종료일만 보고 조회를 보낸다. 정제 계층을 거치지 않아 상태 400·코드 문자열이 그대로 토스트에 뜬다.
 - 직원 관리 경로의 team.handover_target_not_member · team.handover_invalid_target 2종은 [15_admin.md](./15_admin.md) 소유이며 이 둘을 더하면 team 접두는 11종이 된다.
 - 화면 계층 보정이 하나 더 있다 — 관리 컨트롤이 관리자에게만 렌더되므로 team.not_admin은 실제로는 대부분 마지막 관리자 보호이고, common.conflict는 "역할 변경을 쓰라"로 다시 쓴다. 전수 정본은 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md), 06_api 미러는 [02_errors.md](./02_errors.md)다.
 

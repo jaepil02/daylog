@@ -124,6 +124,12 @@ export interface BuildOptions {
   /** null이면 전체. 지정 시 그 담당자의 태스크와 **그 조상**만 남긴다(트리가 끊기지 않게) */
   assigneeFilter: string | null;
   /**
+   * 프로젝트 필터(D-30) — null=전체, "none"=미배정(project_id NULL)만, uuid=그 프로젝트.
+   * assigneeFilter와 **AND**로 결합한다. 담당자 필터와 같은 이유로 매칭된 태스크의
+   * 조상도 함께 남긴다(트리가 끊기지 않게).
+   */
+  projectFilter: string | null;
+  /**
    * 마감 초과 판정 기준 시각(ISO). 인자로 받는 이유: Date.now()를 함수 안에서 부르면
    * 순수 함수가 아니게 되어 같은 입력이 렌더마다 다른 결과를 내고, useMemo가 무의미해진다.
    */
@@ -152,7 +158,8 @@ export interface BuildResult {
  * 일반 task 타입 + 합집합 기간 + readonly 조합이 종전 자체 구현과 같은 의미를 유지한다.
  */
 export function buildGanttData(opts: BuildOptions): BuildResult {
-  const { tasks, links, memberNames, assigneeFilter, nowIso } = opts;
+  const { tasks, links, memberNames, assigneeFilter, projectFilter, nowIso } =
+    opts;
 
   const byId = new Map(tasks.map((t) => [t.id, t]));
   const childrenOf = new Map<string, Task[]>();
@@ -189,14 +196,27 @@ export function buildGanttData(opts: BuildOptions): BuildResult {
 
   const datedAll = tasks.filter((t) => rollupSpan(t, new Set()) !== null);
 
-  // ── 담당자 필터 — 대상 본인 + 조상(트리 연결 유지) ─────────────────────────
+  // ── 담당자·프로젝트 필터 — 대상 본인 + 조상(트리 연결 유지) ─────────────────
+  // 두 필터는 AND로 결합한다. "none"은 project_id가 NULL인(사내·간접 업무) 태스크만 남긴다.
+  const matchesFilter = (t: Task): boolean => {
+    if (assigneeFilter !== null && t.userId !== assigneeFilter) return false;
+    if (projectFilter !== null) {
+      if (projectFilter === "none") {
+        if (t.projectId !== null) return false;
+      } else if (t.projectId !== projectFilter) {
+        return false;
+      }
+    }
+    return true;
+  };
+
   let visible: Task[];
-  if (assigneeFilter === null) {
+  if (assigneeFilter === null && projectFilter === null) {
     visible = datedAll;
   } else {
     const keep = new Set<string>();
     for (const t of datedAll) {
-      if (t.userId !== assigneeFilter) continue;
+      if (!matchesFilter(t)) continue;
       keep.add(t.id);
       // 조상을 함께 살린다 — 부모가 빠지면 dhtmlx가 자식을 루트로 올려 계층이 무너진다
       let p = t.parentId;

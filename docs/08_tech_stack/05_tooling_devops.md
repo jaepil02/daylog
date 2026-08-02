@@ -1,6 +1,6 @@
 # 05 툴링·DevOps
 
-> **대상**: DayLog(데이로그) — 패키지 관리 · 코드 품질 · Vercel 배포 · 크론 3종 · 마이그레이션 수동 적용
+> **대상**: DayLog(데이로그) — 패키지 관리 · 코드 품질 · Vercel 배포 · 크론 4종 · 마이그레이션 수동 적용
 > **작성일**: 2026-07-29
 > **개정일**: 2026-08-01 — 마이그레이션 파일·적용 수치를 51/58로 정합, @dhx 사설 레지스트리(.npmrc) 반영
 > **원천**: daylog/package.json · daylog/package-lock.json · daylog/.npmrc · vercel.json · db_migration/ · .omc/handoffs/asbuilt/{app_facts,db_facts}.md

@@ -2,6 +2,7 @@
 
 > **대상**: DayLog(데이로그) — 30분 단위 업무 기록·AI 요약·효율 지표에 팀 협업과 인앱 알림을 더한 사내 업무관리 웹 서비스
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-02 — 프로젝트 축(D-30 Phase 1) 실측 반영(테이블 25 · RLS 74+3 · 함수 61 · RPC 23 · 에러 코드 61 · enum 13/50 · 기능 177 · 화면 23본)
 > **개정일**: 2026-08-01 — 2026-08-01 라이브 실측(테이블23·RLS66+3·함수49·RPC19·에러코드55 등)과 @dhx/trial-gantt 신규 의존성으로 전 절 정합
 > **원천**: daylog/package.json · daylog/next.config.ts · daylog/vercel.json · [../01_overview/06_design_decisions.md](../01_overview/06_design_decisions.md) · .omc/handoffs/asbuilt/{app_facts,db_facts,component_facts}.md
 
@@ -12,10 +13,10 @@ DayLog가 채택하는 기술 스택을 계층별로 정리한다. 선정 이유
 | 파일 | 내용 |
 |------|------|
 | [01_frontend.md](./01_frontend.md) | Next.js 16.2.10 · React 19.2.4 · reactCompiler · Tailwind v4 · fontsource 셀프호스팅 · material-symbols · TanStack Query 5 · dnd-kit(칸반 전용) · **@dhx/trial-gantt(DHTMLX, 간트)** · Recharts · date-fns · WBS 자체 구현 |
-| [02_backend_data.md](./02_backend_data.md) | Supabase(PostgreSQL 17.6 · Auth · RLS · Realtime · Storage) · @supabase/ssr·supabase-js · 클라이언트 3종 · 데이터 접근 패턴 · RPC 19종 · Route Handler 15본 |
+| [02_backend_data.md](./02_backend_data.md) | Supabase(PostgreSQL 17.6 · Auth · RLS · Realtime · Storage) · @supabase/ssr·supabase-js · 클라이언트 3종 · 데이터 접근 패턴 · RPC 29종 · Route Handler 16본 |
 | [03_llm.md](./03_llm.md) | ai SDK 7 · @ai-sdk/anthropic(Claude) · generateObject · Zod 4 · env 모델명 정본 · GA 폴백 |
 | [04_mail.md](./04_mail.md) | nodemailer 9 · 네이버 SMTP 465 · Node.js 런타임 고정 · 발송 상한 · env 4종 |
-| [05_tooling_devops.md](./05_tooling_devops.md) | npm · @dhx 사설 레지스트리(.npmrc) · TypeScript 5 · ESLint 9 · Vercel 배포 · 크론 3종 · db_migration 수동 적용 체계(파일 51 · 적용 58) · 테스트 러너 없음(실브라우저+DB 대조 검증) |
+| [05_tooling_devops.md](./05_tooling_devops.md) | npm · @dhx 사설 레지스트리(.npmrc) · TypeScript 5 · ESLint 9 · Vercel 배포 · 크론 4종 · db_migration 수동 적용 체계(파일 71 · 적용 70) · 테스트 러너 없음(실브라우저+DB 대조 검증) |
 | [06_decisions_rationale.md](./06_decisions_rationale.md) | 카테고리별 기술 선정 근거(간트 DHTMLX 전환 포함) |
 
 ## 핵심 스택 한눈에
@@ -50,7 +51,7 @@ UI 컴포넌트 라이브러리를 별도로 두지 않는다 — Tailwind 유�
 |------|------|------|
 | 조회 | 전 화면의 읽기 | TanStack Query + Supabase 브라우저 클라이언트 select. 집계는 DB 함수 호출 |
 | 변이 | 사용자 데이터 쓰기 | 브라우저 클라이언트 write(RLS + CHECK로 무결성 강제) + 원자·복합 연산 RPC(앱 호출 19종) |
-| 서버 전용 | LLM · 메일 · 크론 · 관리자 관리 행위 | Route Handler(Node.js 런타임, 15본). 서버 시크릿·service role은 이 경로에만 존재한다 |
+| 서버 전용 | LLM · 메일 · 크론 · 관리자 관리 행위 | Route Handler(Node.js 런타임, 16본). 서버 시크릿·service role은 이 경로에만 존재한다 |
 
 **Server Actions는 채택하지 않는다.**
 
@@ -63,7 +64,7 @@ flowchart TB
     end
 
     subgraph 서버["서버 (Next.js 16.2)"]
-        RH["Route Handlers 15본<br/>Node.js 런타임<br/>LLM · 메일 · 크론 · 관리자"]
+        RH["Route Handlers 16본<br/>Node.js 런타임<br/>LLM · 메일 · 크론 · 관리자"]
     end
 
     subgraph 외부["외부 서비스"]
@@ -76,7 +77,7 @@ flowchart TB
         Vercel["Vercel<br/>자동 배포 · Cron 3종"]
     end
 
-    Browser -->|"조회 select · 변이 write/RPC 19종 (RLS + CHECK)"| Supabase
+    Browser -->|"조회 select · 변이 write/RPC 29종 (RLS + CHECK)"| Supabase
     Browser -->|"구독(RLS 적용)"| Realtime
     Browser -->|"업로드 · 조회"| Storage
     Browser -->|"AI·메일 요청"| RH
@@ -85,22 +86,22 @@ flowchart TB
     RH --> SMTP
     RH -->|"주 1회 동기화"| Holiday
     Realtime --> Supabase
-    Vercel -->|"UTC 크론 3종"| RH
+    Vercel -->|"UTC 크론 4종"| RH
 ```
 
 ## 고정 기준(전 문서 공통)
 
 | 항목 | 기준 |
 |------|------|
-| 문서 도메인 | 13개 |
-| 기능 접두사 | 15종 + 화면 코드 전용 ADMIN |
-| 기능 | 152개 |
-| 화면 | 20본 |
-| 테이블 | 23개 + Supabase 관리 auth.users |
-| enum | 11종 · 라벨 42 |
-| Storage 버킷 | 정본 1종 — task-files(비공개 · 10MB · 60초 서명 URL). avatars는 0640에서 카탈로그 삭제 |
-| 에러 코드 | 56종 · 12네임스페이스 |
-| 알림 kind | 17종(그룹 4) · 발화 트리거 11 |
+| 문서 도메인 | 14개 |
+| 기능 접두사 | 17종 + 화면 코드 전용 ADMIN·PROJ |
+| 기능 | 201개 |
+| 화면 | 23본 |
+| 테이블 | 25개 + Supabase 관리 auth.users |
+| enum | 13종 · 라벨 50 |
+| Storage 버킷 | 정본 2종 — task-files(10MB) · project-docs(50MB · HWP 포함). 둘 다 비공개 · 60초 서명 URL |
+| 에러 코드 | 61종 · 13네임스페이스 |
+| 알림 kind | 19종(그룹 4) · 발화 트리거 11 |
 | 역할 | 3단계 — 관리자 ⊃ 팀장 ⊃ 팀원 |
 | 스택 표기 | **Next.js 16.2** 로 통일한다 |
 

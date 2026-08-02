@@ -17,6 +17,9 @@
 //
 // 신 스키마 이식(2026-07-26): 유형(type)·프로젝트(project_id) 편집 필드와 프로젝트 링크를
 // 걷어냈다 — 두 컬럼이 신 tasks에 없다(PROJ 도메인 범위 밖·유형 축 폐지).
+// D-30(2026-08-02): 프로젝트가 실행 축으로 되살아나 project_id가 tasks에 돌아왔다. 정보 탭에
+// 프로젝트 필드를 다시 들인다 — 표시(코드+이름)는 전원, 편집은 canManage(그 팀 리더·admin)
+// 축을 그대로 따른다(우선순위·마감일·담당자와 같은 잠금 컬럼 취급, 0720 tasks_column_guard).
 //
 // 권한: 담당자 재지정·난이도·마감일·삭제는 **그 팀의 리더 또는 admin**이다
 // (tasks_team_guard·tasks_delete·reassign_task RPC의 판정을 UX로 앞당긴 선검증이며,
@@ -50,7 +53,9 @@ import { reassignTask } from "@/lib/data/mutations/team";
 import { deleteTask, updateTask } from "@/lib/data/mutations/tasks";
 import {
   useMemberCategories,
+  useMilestones,
   useProfile,
+  useProjects,
   useTask,
   useTaskMinutes,
   useTaskPromotionChain,
@@ -70,12 +75,15 @@ import {
   TASK_STATUSES,
   TASK_STATUS_LABEL,
   type Category,
+  type Milestone,
+  type Project,
   type Task,
   type TaskDifficulty,
   type TaskPriority,
   type TaskPromotionStep,
   type TaskStatus,
 } from "@/lib/types";
+import { MILESTONE_PHASE_LABEL } from "@/components/projects/milestones/milestone-format";
 import { formatTimestampKo } from "./task-format";
 import { AttachmentSection } from "@/components/attachments/AttachmentSection";
 import { CommentSection } from "@/components/comments/CommentSection";
@@ -262,6 +270,60 @@ function TaskDetailBody({
    * admin은 is_admin() 분기로 통과한다(0200_rls_helpers §4).
    */
   const canManage = isAdmin || ledTeams.some((t) => t.id === task.teamId);
+
+  // ── 프로젝트(D-30) ───────────────────────────────────────────────────────
+  // 상태 무관 전체를 후보로 낸다(TaskCreateDialog의 ACTIVE·PLANNED 제한과는 다른 축) —
+  // 여기는 "이미 배정된 태스크를 다시 살펴보는" 화면이라 CLOSED·ON_HOLD로 넘어간 프로젝트도
+  // 찾아볼 수 있어야 한다.
+  const { data: allProjects } = useProjects();
+  const projects = allProjects ?? [];
+  const projectById = useMemo(() => {
+    const map = new Map<string, Project>();
+    for (const p of projects) map.set(p.id, p);
+    return map;
+  }, [projects]);
+  const currentProject = task.projectId
+    ? (projectById.get(task.projectId) ?? null)
+    : null;
+
+  // ── 마일스톤(D-31 · F-MS-06) ─────────────────────────────────────────────
+  // 후보는 태스크가 속한 프로젝트의 마일스톤뿐이다(tasks_milestone_guard가 서버에서
+  // 같은 프로젝트인지 강제한다) — useMilestones는 필수 string 인자라 프로젝트 미배정
+  // 태스크에서도 훅 규칙상 항상 호출하되("" 전달), 그 결과는 projectId가 있을 때만 쓴다.
+  const milestonesQuery = useMilestones(task.projectId ?? "");
+  const milestoneCandidates = task.projectId ? (milestonesQuery.data ?? []) : [];
+  const milestoneById = useMemo(() => {
+    const map = new Map<string, Milestone>();
+    for (const m of milestoneCandidates) map.set(m.id, m);
+    return map;
+  }, [milestoneCandidates]);
+  const currentMilestone = task.milestoneId
+    ? (milestoneById.get(task.milestoneId) ?? null)
+    : null;
+
+  const commitProject = async (nextProjectId: string) => {
+    const next = nextProjectId || null;
+    if (next === task.projectId) return;
+    try {
+      // 프로젝트를 바꾸면(또는 비우면) 마일스톤은 이전 프로젝트에 속한 값이라 함께
+      // 비운다 — 남겨 두면 다음 커밋에서 project.milestone_mismatch로 거부된다.
+      await updateTask(id, { projectId: next, milestoneId: null });
+      toast.success("프로젝트를 변경했습니다.");
+    } catch (err) {
+      toast.apiError(err);
+    }
+  };
+
+  const commitMilestone = async (nextMilestoneId: string) => {
+    const next = nextMilestoneId || null;
+    if (next === task.milestoneId) return;
+    try {
+      await updateTask(id, { milestoneId: next });
+      toast.success("마일스톤을 변경했습니다.");
+    } catch (err) {
+      toast.apiError(err);
+    }
+  };
 
   const nameByUserId = useMemo(() => {
     const map = new Map<string, string>();
@@ -656,6 +718,68 @@ function TaskDetailBody({
                     <p className="task-detail__locked-label">담당자</p>
                     <p className="text-body-md text-on-surface">
                       {assigneeName ?? "—"}
+                    </p>
+                  </div>
+                )}
+                {/* 프로젝트(D-30) — 우선순위·마감일·담당자와 같은 잠금 컬럼 축(canManage) */}
+                {canManage ? (
+                  <Select
+                    label="프로젝트"
+                    value={task.projectId ?? ""}
+                    onChange={(e) => void commitProject(e.target.value)}
+                  >
+                    <option value="">선택 안 함(미배정)</option>
+                    {/* 현재 프로젝트가 후보에 없을 수 있다(CLOSED 전환 등) — 값 유실 방지 */}
+                    {currentProject &&
+                      !projects.some((p) => p.id === currentProject.id) && (
+                        <option value={currentProject.id}>
+                          {currentProject.code} · {currentProject.name}
+                        </option>
+                      )}
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.code} · {p.name}
+                      </option>
+                    ))}
+                  </Select>
+                ) : (
+                  <div className="task-detail__locked">
+                    <p className="task-detail__locked-label">프로젝트</p>
+                    <p className="text-body-md text-on-surface">
+                      {currentProject
+                        ? `${currentProject.code} · ${currentProject.name}`
+                        : "—"}
+                    </p>
+                  </div>
+                )}
+                {/* 마일스톤(D-31 · F-MS-06) — 프로젝트와 같은 잠금 컬럼 축(canManage).
+                    프로젝트가 없는 태스크는 후보가 없으므로 셀렉트를 비활성화한다. */}
+                {canManage ? (
+                  <Select
+                    label="마일스톤"
+                    value={task.milestoneId ?? ""}
+                    disabled={!task.projectId}
+                    supportingText={
+                      task.projectId
+                        ? "프로젝트를 바꾸면 마일스톤은 함께 비워집니다."
+                        : "프로젝트를 먼저 지정해야 마일스톤을 연결할 수 있습니다."
+                    }
+                    onChange={(e) => void commitMilestone(e.target.value)}
+                  >
+                    <option value="">선택 안 함</option>
+                    {milestoneCandidates.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name} · {MILESTONE_PHASE_LABEL[m.phase]}
+                      </option>
+                    ))}
+                  </Select>
+                ) : (
+                  <div className="task-detail__locked">
+                    <p className="task-detail__locked-label">마일스톤</p>
+                    <p className="text-body-md text-on-surface">
+                      {currentMilestone
+                        ? `${currentMilestone.name} · ${MILESTONE_PHASE_LABEL[currentMilestone.phase]}`
+                        : "없음"}
                     </p>
                   </div>
                 )}

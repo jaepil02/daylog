@@ -1,13 +1,14 @@
 # 10 Realtime·Storage 아키텍처 (Realtime & Storage)
 
-> **대상**: Realtime publication 3종 · 채널 규약(refCount 코어 · 페이로드 신뢰 경계) + Storage 버킷 1종 · 경로 규약 · 업로드/다운로드 흐름
+> **대상**: Realtime publication 3종 · 채널 규약(refCount 코어 · 페이로드 신뢰 경계) + Storage 버킷 2종 · 경로 규약 · 업로드/다운로드 흐름
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-02 — **project-docs 버킷 신설**(1010 · D-31)로 버킷 1 → **2종** · storage 정책 3 → **6개**. realtime은 3종 그대로다(문서·마일스톤은 등재하지 않았다)
 > **개정일**: 2026-08-01 — realtime에 task_links가 등재돼 3종이 됐고, avatars·task-attachments 버킷이 0640에서 제거돼 버킷이 1종으로 줄었다
 > **원천**: daylog/src/lib/realtime/{channel,notifications,teamTasks,index}.ts · daylog/src/components/layout/AppShell.tsx · daylog/src/app/(app)/board/(views)/layout.tsx · daylog/src/lib/data/mutations/attachments.ts · db_migration/1000_storage_buckets_and_realtime.sql · 0600_notifications.sql · 0640_drop_unused_objects.sql · 0680_task_links.sql · 라이브 storage.buckets·pg_publication_tables·pg_policies 실측(2026-08-01)
 
-Realtime과 Storage는 **테이블 조회가 아닌 표면**이라 따로 다룬다. 둘 다 범위가 좁다 — Realtime 등재는 **3테이블**(tasks · notifications · task_links), Storage 버킷은 **1종**(task-files)이다. 좁은 범위 자체가 1차 통제다.
+Realtime과 Storage는 **테이블 조회가 아닌 표면**이라 따로 다룬다. 둘 다 범위가 좁다 — Realtime 등재는 **3테이블**(tasks · notifications · task_links), Storage 버킷은 **2종**(task-files · project-docs)이다. 좁은 범위 자체가 1차 통제다.
 
-task-files는 **비공개 버킷**이라 영구 공개 URL이 존재하지 않고 다운로드가 단기 서명 URL로만 이뤄진다. 권한 판정 축은 **경로 첫 세그먼트**이며, 그 값을 uuid로 파싱해 실재하는 태스크이고 관할 팀인지를 본다.
+두 버킷 다 **비공개**라 영구 공개 URL이 존재하지 않고 다운로드가 단기 서명 URL(60초)로만 이뤄진다. 권한 판정 축은 **경로 첫 세그먼트**이며 — task-files는 태스크 id를, project-docs는 프로젝트 id를 uuid로 파싱해 가시성을 판정한다.
 
 ---
 
@@ -49,17 +50,19 @@ task_links 구독에 팀 필터를 걸지 않는 것은 **링크 행에 team_id 
 
 ---
 
-## Storage 버킷 1종
+## Storage 버킷 2종
 
 | 버킷 | 공개 | 상한 | mime | 정책 | 경로 규약 |
 |------|------|------|------|------|-----------|
 | task-files | **비공개** | 10MB | **15종**(이미지 4 · pdf · txt · csv · md · office 6 · zip) | 3개(S·I·D — **UPDATE 없음**) | {task_id}/{uuid}_{file_name} |
+| **project-docs** | **비공개** | **50MB** | **18종**(15종 + **HWP 3종 MIME** — x-hwp · haansofthwp · vnd.hancom.hwp) | 3개(S·I·D — **UPDATE 없음**) | {project_id}/{document_id}/{uuid}_{file_name} |
 
-- **경로 첫 세그먼트가 권한 축이다.** 그 값을 uuid로 파싱해 실재하는 태스크인지 확인하고, 쓰기는 관할 팀(is_my_member)까지 본다. 삭제는 객체 소유자 또는 관할 리더다.
-- **UPDATE 정책이 없는 것은 규약이다** — 교체는 삭제 후 재업로드로 한다. 같은 경로를 덮어쓰면 메타 행과 실제 객체의 대응이 흐려진다.
-- storage.objects 정책은 **3개뿐**이며 전부 이 버킷 것이다.
-- **avatars와 task-attachments 버킷은 0640에서 제거됐다.** avatars는 업로드 표면이 끝내 만들어지지 않아 카탈로그 행과 정책 4종을 함께 지웠고(프로필 사진 업로드는 미구현 잔여 작업이다), task-attachments는 정책 0개의 잔재였다. task-attachments의 blob 2건은 스토리지 백엔드에 고아로 남아 있으나 버킷 행이 없어 접근 경로가 없다.
-- 현재 task-files의 객체 수는 **0건**이다.
+- **경로 첫 세그먼트가 권한 축이다.** task-files는 태스크 uuid(쓰기는 is_my_member까지), project-docs는 프로젝트 uuid(읽기는 가시성 3축 · 쓰기는 can_author_project — VIEWER 제외 참여자 · 삭제는 admin 전용)를 본다.
+- **두 버킷 다 UPDATE 정책이 없는 것은 규약이다** — task-files는 교체 = 삭제 후 재업로드이고, project-docs는 버전이 append-only라 교체 개념 자체가 없다(잘못 올린 파일은 새 버전으로 덮는다).
+- storage.objects 정책은 **6개**(버킷당 3)다.
+- **task-files를 재사용하지 않고 버킷을 분리한 이유**(D-31): 산출물은 보존 기간(프로젝트 생명주기)·경로 규약·허용 MIME(HWP 등)·용량(50MB)이 태스크 첨부와 전부 다르고, 무엇보다 task 삭제 CASCADE가 산출물에 닿으면 안 된다. 오브젝트 키가 버전 번호가 아니라 uuid인 이유는 번호를 add_document_version RPC가 채번하는데 Storage 업로드가 그보다 먼저이기 때문이다([../05_database/16_documents.md](../05_database/16_documents.md)).
+- **avatars와 task-attachments 버킷은 0640에서 제거됐다.** avatars는 업로드 표면이 끝내 만들어지지 않아 카탈로그 행과 정책 4종을 함께 지웠고(프로필 사진 업로드는 미구현 잔여 작업이다), task-attachments는 정책 0개의 잔재였다.
+- 객체 수(2026-08-02): task-files **0건** · project-docs **1건**(Phase 2 검증 실오브젝트 design-doc.md).
 
 ---
 
@@ -87,7 +90,7 @@ task_links 구독에 팀 필터를 걸지 않는 것은 **링크 행에 team_id 
 ## 범위 밖
 
 - **웹푸시·브라우저 알림을 쓰지 않는다.** 알림은 인앱 단일 채널이며 Realtime이 도착 반영을 담당한다.
-- **Storage에 업무 기록·요약 산출물을 저장하지 않는다.** 파일 표면은 태스크 첨부 하나다.
+- **Storage에 업무 기록·요약 산출물을 저장하지 않는다.** 파일 표면은 태스크 첨부와 프로젝트 산출물 둘이다. 산출물의 업로드 순서(Storage 먼저 → RPC 메타 · 실패 보상 삭제)와 다운로드 전 감사 기록은 [../06_api/18_documents.md](../06_api/18_documents.md)가 정본이다.
 - **Realtime broadcast·presence를 쓰지 않는다.** 사용하는 것은 postgres_changes뿐이다.
 
 ---

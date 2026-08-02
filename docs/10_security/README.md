@@ -7,7 +7,7 @@
 
 본 폴더는 DayLog의 보안 정본이다. **기본 소유 + 명시 확장** 접근 모델 · 서버 경유 LLM · 본인 고정 메일 · 인앱 알림 단일 채널 관점에서 인증·인가, RLS 소유자 격리와 우회 방지, 시크릿·키 관리, LLM 보안, 메일 보안, 팀 RBAC(헬퍼·컬럼 가드·열람 결정·감사), 위협모델(보호 자산·위협과 통제·잔여 위험·검증 절차)을 한곳에 모은다.
 
-모든 통제는 **DB 계층 격리**(RLS 66정책+storage 3 + private definer 헬퍼 5종 + BEFORE 트리거 가드 9종)를 최종 방어로 전제한다. 예외는 service role을 쓰는 관리·크론 경로이며, 그곳에서는 **진입 시점의 가드가 마지막 계층**이다. 스키마 정의는 [../05_database/README.md](../05_database/README.md)에 있고 본 폴더는 그 자산을 보안 관점의 강제 규약으로 묶는다.
+모든 통제는 **DB 계층 격리**(RLS 88정책+storage 3 + private definer 헬퍼 12종 + BEFORE 트리거 가드 14종)를 최종 방어로 전제한다. 예외는 service role을 쓰는 관리·크론 경로이며, 그곳에서는 **진입 시점의 가드가 마지막 계층**이다. 스키마 정의는 [../05_database/README.md](../05_database/README.md)에 있고 본 폴더는 그 자산을 보안 관점의 강제 규약으로 묶는다.
 
 ---
 
@@ -38,7 +38,7 @@
 | 공개 경로 | **4개** — /login · /invite · /forgot-password · /reset-password |
 | service role 표면 | Route Handler 전용 — 계정 관리 · 메일 원장·전역 합산 · 크론(단 /api/admin/teams·handover는 세션만으로 처리) |
 | 상한 | AI 20회/일 · 메일 개인 5 · 메일 전역 500건/일(전부 DB 함수 폴백이 실효값) |
-| 에러 코드 | **56종 · 12네임스페이스**(efficiency.invalid_period — 앱 문자열은 없고 DB 함수 RAISE로만 존재 — 포함) — 정본 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md) |
+| 에러 코드 | **61종 · 13네임스페이스**(DB RAISE 전용 2종 efficiency.invalid_period · board.link_cross_project 포함) — 정본 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md) |
 | 감사 | team_access_logs — 기록 경로는 팀 집계 definer **3종**뿐 |
 | 알림 | notifications에 **INSERT 정책 없음** · 사용자 갱신 가능 컬럼 2종(read_at·snooze_until) |
 | Storage | 정본 **1버킷**(task-files, 정책 3). avatars는 0640에서 카탈로그 삭제, task-attachments는 코드 미사용 잔재 |

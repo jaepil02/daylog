@@ -35,12 +35,18 @@ export interface AdminTeam {
 }
 
 /**
- * 인수인계 대상 미리보기 — **미완료 태스크뿐이다**(F-AUTH-10 · handover_user RPC).
- * 프로젝트·게시판은 신 스키마에 대응 테이블이 없어 축 자체가 사라졌고,
- * work_logs는 이관 대상이 아니다(기록은 기록한 사람에게 남는다).
+ * 인수인계 대상 미리보기(F-AUTH-10 · handover_user RPC) — **미완료 태스크** +
+ * **프로젝트 투입**(D-30, 2026-08-02) 두 축이다.
+ *
+ * 프로젝트 축은 project_members에서 이관 대상(left_at IS NULL, 즉 현재 투입 중)을 읽는다 —
+ * team_members와 완전 독립인 실행 축이라 팀 인수인계와 별개로 프로젝트 투입도 인계해야
+ * 사람이 나가도 프로젝트 쪽 이력이 붕 뜨지 않는다. 게시판은 여전히 대응 테이블이 없어
+ * 축 자체가 없고, work_logs는 여전히 이관 대상이 아니다(기록은 기록한 사람에게 남는다).
  */
 export interface HandoverPreview {
   tasks: { id: string; title: string }[];
+  /** project_members(left_at IS NULL) 이관 대상 — role은 project_role 문자열 그대로 */
+  projects: { id: string; name: string; code: string; role: string }[];
 }
 
 // ── 공통 fetch 래퍼 ─────────────────────────────────────────────────────────
@@ -173,9 +179,10 @@ export async function reactivateUser(userId: string): Promise<void> {
   await invalidateAdminUsers();
 }
 
-/** handover_user RPC 반환 — 이관된 미완료 태스크 수 */
+/** handover_user RPC 반환 — 이관된 미완료 태스크 수 + 프로젝트 투입 인계 건수(D-30, 0730) */
 export interface HandoverResult {
   taskCount: number;
+  projectCount: number;
 }
 
 export async function handoverUser(

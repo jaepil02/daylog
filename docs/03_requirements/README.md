@@ -2,10 +2,14 @@
 
 > **대상**: DayLog(데이로그) — 30분 단위 업무 기록·AI 요약·효율 지표에 팀 협업(하이브리드 RBAC·업무 할당·계획 뷰)과 인앱 알림을 더한 사내 업무관리 웹 서비스
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-02(4차) — Phase 3-W2 반영: **REQ-CHK-01~04(체크리스트) · REQ-PRJ-24(투입 정보 변경) · REQ-NTF-21·22(크론형 알림) 채번** · REQ 총수 367 → **374**(전 파일 ID 열 재계수 실측 일치) · 접두사 19 → **20**(CHK) · 에러 코드 70 → **71종** · 알림 kind 22 → **26종**
+> **개정일**: 2026-08-02(3차) — Phase 3-W1 반영: **REQ-LOG-39(항목 프로젝트 귀속) · REQ-PRJ-23(공수 실적·가동률) 채번** · REQ 총수 365 → **367**
+> **개정일**: 2026-08-02 — 산출물·마일스톤 도메인(D-31 Phase 2) 신설: [20_documents.md](./20_documents.md) 등재 · **REQ-DOC-01~15 · REQ-MS-01~07 채번**(22개) · 문서 도메인 14 → **15** · 기능 접두사 17 → **19** · REQ 총수 343 → **365** · 고정 기준 전 축을 Phase 2 실측으로 갱신
+> **개정일**: 2026-08-02 — 프로젝트 도메인(D-30 Phase 1) 신설: [19_projects.md](./19_projects.md) 등재 · **REQ-PRJ-01~22 채번** · 문서 도메인 13 → **14** · 기능 접두사 15 → **17** · 고정 기준 전 축을 Phase 1 실측으로 갱신. **REQ 총수는 각 파일의 ID 열을 직접 세어 321 → 343으로 확정**했다(종전 표기 313·316은 실측과 어긋나 있었다)
 > **개정일**: 2026-08-01 — 효율 v6 3축·시간 축 2종 전환과 task_links 신설을 반영하고 고정 기준 수치를 라이브 실측으로 갱신. 기능 총수는 재채번 중이라 정본 문서를 가리키는 서술로 바꿈
 > **원천**: daylog/src(앱 구현 전수) · db_migration/(스키마 정본) · 라이브 Supabase 실측(2026-08-01) · [../02_features/README.md](../02_features/README.md)(기능 채번 정본) · [../README.md](../README.md)(고정 기준·전역 불변식)
 
-본 폴더는 DayLog 13개 도메인의 기능·비기능·기술 운영 요구사항 정본(REQ-*)을 담는다. [../02_features](../02_features/README.md)가 "무엇을 제공하는가(기능)"라면 본 문서군은 **"그 기능이 성립하려면 시스템이 무엇을 검증·저장·차단·자동 처리하는가(요구사항)"** 를 기술한다. 각 요구사항은 **실브라우저 조작 또는 DB 행 대조로 참·거짓을 가릴 수 있는 단위**로 쓰며 구현된 것만 담는다. DayLog는 소유자 본인 접근이 기본이고 팀 범위 예외는 명시 정책으로만 열리며, 격리는 RLS 66정책(+ storage.objects 3) + private security definer 헬퍼 5종 + BEFORE 트리거 가드 9종에서 강제한다.
+본 폴더는 DayLog 15개 도메인의 기능·비기능·기술 운영 요구사항 정본(REQ-*)을 담는다. [../02_features](../02_features/README.md)가 "무엇을 제공하는가(기능)"라면 본 문서군은 **"그 기능이 성립하려면 시스템이 무엇을 검증·저장·차단·자동 처리하는가(요구사항)"** 를 기술한다. 각 요구사항은 **실브라우저 조작 또는 DB 행 대조로 참·거짓을 가릴 수 있는 단위**로 쓰며 구현된 것만 담는다. DayLog는 소유자 본인 접근이 기본이고 팀 범위 예외는 명시 정책으로만 열리며, 격리는 RLS 88정책(+ storage.objects 6) + private security definer 헬퍼 12종(팀 5 · 프로젝트 6 · 산출물 1) + BEFORE 트리거 가드 14종에서 강제한다.
 
 ## 파일 목차
 
@@ -25,43 +29,49 @@
 | [12_common.md](./12_common.md) | 앱 셸·네비·토스트·다이얼로그·상태 3종·반응형 정본·캐시·실시간 구독 코어 | REQ-CMN |
 | [13_nonfunctional.md](./13_nonfunctional.md) | 성능·상태 3종·무스크롤·모바일·접근성·안정성 / 마이그레이션·배포·env 13종·크론 3종·시크릿·시드 | REQ-NFR · REQ-TEC |
 | [14_acceptance_criteria.md](./14_acceptance_criteria.md) | 완료 기준 12항목 Given/When/Then·검증 방법(실브라우저 + DB 대조)·대응 REQ | AC-01~12 |
-| [15_traceability.md](./15_traceability.md) | REQ ↔ 기능ID ↔ 화면 ↔ 테이블 매트릭스(기능 152 전수 매핑) | 전 도메인 |
+| [15_traceability.md](./15_traceability.md) | REQ ↔ 기능ID ↔ 화면 ↔ 테이블 매트릭스(기능 201 전수 매핑) | 전 도메인 |
 | [16_official_references.md](./16_official_references.md) | 프레임워크·SDK·라이브러리 공식 문서(외부 URL이 허용되는 유일한 문서) | 공식 참고 |
 | [17_team.md](./17_team.md) | 멀티팀 멤버십·하이브리드 RBAC·팀원 집계 열람·감사·계정 발급·비활성화·인수인계·타임시트 | REQ-TEAM |
 | [18_notifications.md](./18_notifications.md) | 알림센터·탭·그룹 필터·무스크롤 쪽 나눔·읽음·스누즈·삭제·실시간 도착·미읽음 배지·이벤트 발화 | REQ-NTF |
+| [19_projects.md](./19_projects.md) | 프로젝트 수명주기·투입/철수·과투입 경고·태스크 2축 귀속·보드 프로젝트 필터·프로젝트 경계 링크·인수인계 이관 | REQ-PRJ |
+| [20_documents.md](./20_documents.md) | 문서 2계층·버전 append-only·검토/승인 상태기계·정본 포인터·반출 감사·폐기 / 마일스톤 단계·납기·진척·태스크 연결 축 / 산출물 체크리스트(항목 기반·연결이 곧 체크) | REQ-DOC · REQ-MS · REQ-CHK |
 
-팀 도메인의 파일 번호가 17인 이유는 13~16을 횡단 요구사항·인수 기준·추적성·공식 참고가 이미 쓰기 때문이며 문서 도메인 번호와는 별개다. 알림 도메인은 18로 잇는다. **파일 번호 19 이상은 쓰지 않는다.**
+팀 도메인의 파일 번호가 17인 이유는 13~16을 횡단 요구사항·인수 기준·추적성·공식 참고가 이미 쓰기 때문이며 문서 도메인 번호와는 별개다. 알림 도메인은 18, 프로젝트 도메인은 19, **산출물·마일스톤·체크리스트 도메인은 20**으로 잇는다 — 종전의 "파일 번호 20 이상은 쓰지 않는다"는 2026-08-02에 개정됐다. **파일 번호 21 이상은 쓰지 않는다.**
 
 ## 고정 기준 (전 문서 공통)
 
 | 항목 | 기준 |
 |------|------|
-| 기능 | **152개** — AUTH 10 · ONB 5 · DASH 5 · LOG 19 · QUICK 7 · WEEK 7 · BOARD 20 · TASK 9 · AI 9 · EFF 9 · SET 8 · MAIL 6 · CMN 9 · TEAM 18 · NTF 11 (정본 [../02_features/README.md](../02_features/README.md)) |
-| 문서 도메인 | 13개 — 01 인증·계정 발급·온보딩(AUTH·ONB) · 02 대시보드(DASH) · 03 업무기록(LOG) · 04 빠른기록(QUICK) · 05 주간(WEEK) · 06 보드·태스크(BOARD·TASK) · 07 AI요약(AI) · 08 효율지표(EFF) · 09 설정(SET) · 10 메일(MAIL) · 11 공통(CMN) · 12 팀·권한(TEAM) · 13 알림(NTF) |
-| 기능 접두사 | 15종 — AUTH · ONB · DASH · LOG · QUICK · WEEK · BOARD · TASK · AI · EFF · SET · MAIL · CMN · TEAM · NTF. 화면 코드 전용 접두사 ADMIN은 기능 접두사가 아니다 |
-| 화면 | **20본** — 라우트 17 + 비라우트 3(QUICK-MODAL · TASK-DETAIL · TEAM-MEMBER). 주간 히트맵은 LOG-DAY 내 뷰, 메일 리포트는 SET-MAIN 내 섹션(화면 코드 없음) |
-| 테이블 | **23개** + Supabase 관리 auth.users (정본 [../05_database/README.md](../05_database/README.md)) |
-| 데이터 모델 | RLS 정책 public 66(+storage 3) · 트리거 39 · 함수 49 · security definer 29 · enum 11종(라벨 42) · 마이그레이션 파일 51(적용 58) · 앱 RPC 19종 · Route Handler 15본 · Realtime 3종 |
-| 에러 코드 | **56종 · 12네임스페이스** — auth 5 · common 5 · cron 1 · team 11 · task 7 · log 8 · board 7 · mail 4 · ai 3 · settings 3 · onb 1 · efficiency 1 (전수 정본 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md)) |
-| Storage 버킷 | **라이브 1종** — task-files(비공개 · 10MB · 60초 서명 URL). avatars는 db_migration/0640에서 삭제됐다 |
-| 알림 | kind **17종**(그룹 4) · 발화 트리거 11 · 스누즈 가능 4종 (정본 [../02_features/15_notifications.md](../02_features/15_notifications.md)) |
-| 역할 | 3단계 — 관리자(ADMIN, profiles.is_admin 전역) ⊃ 팀장(LEADER) ⊃ 팀원(MEMBER)(team_members.role 팀별) |
+| 기능 | **201개** — AUTH 10 · ONB 5 · DASH 5 · LOG 20 · QUICK 7 · WEEK 7 · BOARD 28 · TASK 10 · AI 9 · EFF 8 · SET 8 · MAIL 6 · CMN 9 · TEAM 18 · NTF 13 · PRJ 10 · PMB 8 · **DOC 11 · MS 6 · CHK 3** (정본 [../02_features/README.md](../02_features/README.md)) |
+| 문서 도메인 | 15개 — 01 인증·계정 발급·온보딩(AUTH·ONB) · 02 대시보드(DASH) · 03 업무기록(LOG) · 04 빠른기록(QUICK) · 05 주간(WEEK) · 06 보드·태스크(BOARD·TASK) · 07 AI요약(AI) · 08 효율지표(EFF) · 09 설정(SET) · 10 메일(MAIL) · 11 공통(CMN) · 12 팀·권한(TEAM) · 13 알림(NTF) · 14 프로젝트(PRJ·PMB) · **15 산출물·마일스톤·체크리스트(DOC·MS·CHK)** |
+| 기능 접두사 | 20종 — AUTH · ONB · DASH · LOG · QUICK · WEEK · BOARD · TASK · AI · EFF · SET · MAIL · CMN · TEAM · NTF · PRJ · PMB · **DOC · MS · CHK**. 화면 코드 전용 접두사 ADMIN·PROJ는 기능 접두사가 아니다 |
+| 화면 | **26본** — 라우트 23 + 비라우트 3(QUICK-MODAL · TASK-DETAIL · TEAM-MEMBER). 주간 히트맵은 LOG-DAY 내 뷰, 메일 리포트는 SET-MAIN 내 섹션(화면 코드 없음) |
+| 테이블 | **30개** + Supabase 관리 auth.users (정본 [../05_database/README.md](../05_database/README.md)) |
+| 데이터 모델 | RLS 정책 public 88(+storage 6) · 트리거 48 · 함수 71 · security definer 47 · enum 16종(라벨 69) · 앱 RPC 29종 · Route Handler 16본 · Realtime 3종 |
+| 에러 코드 | **71종 · 14네임스페이스** — auth 5 · common 5 · cron 1 · team 11 · task 7 · log 8 · board 7 · mail 4 · ai 3 · settings 3 · onb 1 · efficiency 1 · **project 7** · **document 8** (전수 정본 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md)) |
+| Storage 버킷 | **라이브 2종** — task-files(비공개 · 10MB) · **project-docs**(비공개 · 50MB · MIME 18종). 서명 URL은 둘 다 60초다. avatars는 db_migration/0640에서 삭제됐다 |
+| 알림 | kind **26종**(그룹 4) · 발화 트리거 11 · 스누즈 가능 **5종**. Phase 1·2가 더한 5종(투입·철수 2 · 산출물 3)은 RPC 안에서, Phase 3-W2가 더한 4종(크론형)은 크론 라우트에서 발화하므로 트리거 수는 11 그대로다 (정본 [../02_features/15_notifications.md](../02_features/15_notifications.md)) |
+| 역할 | 3단계 — 관리자(ADMIN, profiles.is_admin 전역) ⊃ 팀장(LEADER) ⊃ 팀원(MEMBER)(team_members.role 팀별). 프로젝트 역할(PM·PL·MEMBER·VIEWER)은 이와 독립 축이다 |
 | 우선순위 | P0(핵심 경로 — 없으면 서비스 미성립) · P1(실사용 보완) · P2(선택·후속) |
-| **REQ 총수** | **313개** — 도메인 REQ 277 + REQ-GLB 21 + REQ-NFR 7 + REQ-TEC 8 (+ AC 12) |
+| **REQ 총수** | **374개** — 도메인 REQ 335 + REQ-GLB 24 + REQ-NFR 7 + REQ-TEC 8 (+ AC 12). **각 요구사항 파일의 ID 열을 직접 센 값**(2026-08-02) |
 | 완료 기준 | **12항목**(AC-01~12 — 정본 [14_acceptance_criteria.md](./14_acceptance_criteria.md)) |
 
-## 접두사별 REQ 수 (총 313)
+## 접두사별 REQ 수 (총 374)
 
 | 접두사 | 수 | 접두사 | 수 | 접두사 | 수 |
 |--------|:--:|--------|:--:|--------|:--:|
-| GLB | 21 | WEEK | 11 | MAIL | 10 |
-| AUTH | 22 | BOARD | 30 | CMN | 18 |
+| GLB | 24 | WEEK | 13 | MAIL | 11 |
+| AUTH | 23 | BOARD | 30 | CMN | 18 |
 | ONB | 10 | TASK | 16 | TEAM | 32 |
-| DASH | 10 | AI | 16 | NTF | 20 |
-| LOG | 38 | EFF | 18 | NFR | 7 |
-| QUICK | 11 | SET | 15 | TEC | 8 |
+| DASH | 10 | AI | 17 | NTF | **22** |
+| LOG | **39** | EFF | 18 | PRJ | **24** |
+| QUICK | 11 | SET | 15 | **DOC** | **15** |
+| **MS** | **7** | **CHK** | **4** | NFR | 7 |
+| TEC | 8 | | | | |
 
-도메인 REQ 소계 **277**(AUTH 22 · ONB 10 · DASH 10 · LOG 38 · QUICK 11 · WEEK 11 · BOARD 30 · TASK 16 · AI 16 · EFF 18 · SET 15 · MAIL 10 · CMN 18 · TEAM 32 · NTF 20) + 횡단 3종 **36**(GLB 21 · NFR 7 · TEC 8) = **313**.
+도메인 REQ 소계 **335**(AUTH 23 · ONB 10 · DASH 10 · LOG 39 · QUICK 11 · WEEK 13 · BOARD 30 · TASK 16 · AI 17 · EFF 18 · SET 15 · MAIL 11 · CMN 18 · TEAM 32 · NTF 22 · PRJ 24 · DOC 15 · MS 7 · CHK 4) + 횡단 3종 **39**(GLB 24 · NFR 7 · TEC 8) = **374**.
+
+**2026-08-02 재계수**: 종전 표기(313 · GLB 21 · AUTH 22 · AI 16 · MAIL 10 · WEEK 11)는 각 파일의 실제 ID 열과 어긋나 있었다. Phase 1에서 01~13·17·18 전 파일의 ID 열을 다시 세어 343으로, Phase 2에서 DOC 15 · MS 7을 더해 365로, Phase 3-W1이 LOG·PRJ 각 1을 더해 367로 확정했고, **Phase 3-W2가 NTF +2 · PRJ +1 · CHK 4를 더해 374가 됐다**. 접두사 표의 LOG 38 · PRJ 22 표기는 W1 시점 파생 누락이라 같은 변경 단위에서 39 · 24로 바로잡았다.
 
 접두사별로 01부터 연속 채번하며 **결번이 없다**. 화면 코드 전용 접두사 ADMIN으로는 REQ를 채번하지 않는다.
 
@@ -94,16 +104,16 @@ REQ의 우선순위는 그 REQ가 속한 기능의 우선순위를 승계한다.
 
 요구사항을 추가·변경하면 같은 변경 단위에서 아래를 갱신하고, **개수를 쓰는 자리는 그 자리에서 다시 센다**.
 
-- [15_traceability.md](./15_traceability.md) — REQ ↔ 기능ID ↔ 화면 ↔ 테이블(기능 152 전수 매핑·미매핑 0 보장)
+- [15_traceability.md](./15_traceability.md) — REQ ↔ 기능ID ↔ 화면 ↔ 테이블(기능 201 전수 매핑·미매핑 0 보장)
 - [../07_screen/02_traceability.md](../07_screen/02_traceability.md) — 기능ID → 화면 코드
 - 에러 코드 신설 시 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md) 등재
 - 본 README의 접두사별 REQ 수·총수와 [../README.md](../README.md)의 고정 기준
 
 ## 관련 문서
 
-- [../02_features/README.md](../02_features/README.md) — 기능 152 채번 정본
-- [../05_database/README.md](../05_database/README.md) — 테이블 23종·제약·RLS·함수 정본
-- [../06_api/README.md](../06_api/README.md) — Route Handler 15본·RPC 18종 계약
-- [../07_screen/README.md](../07_screen/README.md) — 화면 20본 명세 정본
+- [../02_features/README.md](../02_features/README.md) — 기능 201 채번 정본
+- [../05_database/README.md](../05_database/README.md) — 테이블 30종·제약·RLS·함수 정본
+- [../06_api/README.md](../06_api/README.md) — Route Handler 16본·RPC 29종 계약
+- [../07_screen/README.md](../07_screen/README.md) — 화면 26본 명세 정본
 - [../09_glossary/README.md](../09_glossary/README.md) — 용어·에러 코드·enum·ID 규약
 - [../10_security/README.md](../10_security/README.md) — 인증·RLS·팀 RBAC·LLM·메일 보안

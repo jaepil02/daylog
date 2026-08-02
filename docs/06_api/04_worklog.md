@@ -5,9 +5,9 @@
 > **개정일**: 2026-08-01 — 폐지된 week_grid·copy_previous_slot RPC 서술 제거(DB·생성 타입 어디에도 없다) · 앱 호출 RPC 19종으로 정정 · 슬롯 UTC 30분 그리드 저장을 실브라우저·DB 대조로 확정 · 효율 v6에서 폐지된 카테고리 생산성 가중치 서술 정리
 > **원천**: daylog/src/lib/data/queries.ts · daylog/src/lib/data/keys.ts · daylog/src/lib/data/mappers.ts · daylog/src/lib/data/session.ts · daylog/src/lib/data/mutations/worklog.ts · daylog/src/components/timetable/slotModel.ts · daylog/src/components/timetable/SlotEditDialog.tsx · daylog/src/components/timetable/WeekCanvas.tsx · daylog/src/components/timetable/WeekHeatmap.tsx · daylog/src/components/quick/QuickRecordHost.tsx · db_migration/0500_rpc_onboarding_worklog.sql (.omc/handoffs/asbuilt/app_facts.md §0.3·§4 · screen_verify_20260801.md §2.2)
 
-업무 기록은 **work_logs(슬롯당 1행) 1:N work_log_entries N:1 tasks** 구조이며, 이 도메인의 데이터 접근은 **직접 쿼리 조회 4 · RPC 변이 3(호출 RPC는 upsert_work_log 1종) · 직접 쿼리 변이 1**로 이뤄진다. Route Handler는 없다.
+업무 기록은 **work_logs(슬롯당 1행) 1:N work_log_entries N:1 tasks** 구조이며(항목은 project_id 스냅샷 귀속을 갖는다 — 0780 · D6), 이 도메인의 데이터 접근은 **직접 쿼리 조회 4 · RPC 변이 3(호출 RPC는 upsert_work_log 1종) · 직접 쿼리 변이 1**로 이뤄진다. Route Handler는 없다.
 
-조회는 슬롯 행에 항목을 임베드한 직접 select 두 갈래다 — 일간(useDayLogs)과 기간 범위(useRangeLogs)다. 타임테이블·주간 히트맵은 둘 다 기간 범위 조회를 쓰고, 일간 조회는 빠른기록과 대시보드가 쓴다. 쓰기는 upsert_work_log RPC 하나로 수렴하며, 예외는 슬롯 행을 지우는 deleteWorkLog 직접 delete뿐이다.
+조회는 슬롯 행에 항목을 임베드한 직접 select 두 갈래다 — 일간(useDayLogs)과 기간 범위(useRangeLogs)다. 타임테이블·주간 히트맵은 둘 다 기간 범위 조회를 쓰고, 일간 조회는 빠른기록과 대시보드가 쓴다. 쓰기는 upsert_work_log RPC 하나로 수렴하며, 예외는 슬롯 행을 지우는 deleteWorkLog 직접 delete뿐이다. **항목 jsonb에 project_id 키가 있다**(0780 · F-LOG-20) — task_id가 있는 항목은 서버가 태스크의 프로젝트를 강제 상속하고(클라이언트 값 무시), 없는 항목만 직접 지정이 유효하며 본인 활성 투입(my_project_ids) 밖이면 project.not_member(422)다. 미지정은 간접 업무(NULL)이고 귀속은 기록 시점 스냅샷이라 이후 태스크 이동에 불변이다.
 
 ## 공통 규약
 
@@ -34,7 +34,7 @@
 | 7 | RPC | skipSlot — upsert_work_log(p_skipped=true, p_entries=[]) | 본인 | — | F-QUICK-06 |
 | 8 | 직접 쿼리(변이) | deleteWorkLog(loggedAt) — 슬롯 행 삭제 | 본인 | — | F-LOG-10 · F-LOG-11 |
 
-- 계층별 집계는 **직접 쿼리(조회) 4 · 직접 쿼리(변이) 1 · RPC 3 · Route Handler 0**으로 표면 8개다. #5·#6·#7은 서로 다른 변이 래퍼지만 부르는 RPC는 upsert_work_log 한 종이다(앱 호출 RPC **19종** 중 1종으로 센다).
+- 계층별 집계는 **직접 쿼리(조회) 4 · 직접 쿼리(변이) 1 · RPC 3 · Route Handler 0**으로 표면 8개다. #5·#6·#7은 서로 다른 변이 래퍼지만 부르는 RPC는 upsert_work_log 한 종이다(앱 호출 RPC **28종** 중 1종으로 센다).
 - 목록 조회는 전부 범위 쿼리다. 오프셋·커서 쪽 나눔을 두지 않는다 — 하루 48슬롯·주 7일로 상한이 이미 고정돼 있어 쪽을 나누면 그리드가 잘린다.
 
 ## 상세
@@ -155,7 +155,7 @@ security invoker이며 기록 쓰기의 유일한 RPC다. 작성·수정·건너
 - 슬롯을 남기고 항목만 비우는 것(항목 0개)과 슬롯 자체를 지우는 것(미기록 복귀)은 의미가 다르므로 경로를 나눠 둔다.
 - **삭제는 항목만이 아니라 슬롯 원장까지 지운다.** 2026-08-01 실측에서 화면의 삭제 버튼을 누른 뒤 그 일자의 work_logs가 0행이 됐다(work_log_entries만 비는 것이 아니다). 슬롯 편집 다이얼로그는 **기존 기록을 열었을 때만** 삭제 버튼을 추가로 낸다 — 신규 입력에는 없다.
 
-**주간 격자·직전 슬롯 복사 전용 RPC는 존재하지 않는다.** week_grid·copy_previous_slot은 호출부도 생성 타입 Functions 19종에도 없다(2026-08-01 실측). 구 문서가 "DB에 존재하지만 앱이 호출하지 않는다"고 적었던 서술은 폐기한다. 주간 화면의 실제 원천은 #2의 단일 범위 쿼리이고, 직전 기록 복사의 실제 경로는 #5 상세에 적은 클라이언트 복사 + upsert_work_log 저장이다.
+**주간 격자·직전 슬롯 복사 전용 RPC는 존재하지 않는다.** week_grid·copy_previous_slot은 호출부도 생성 타입 Functions에도 없다(2026-08-01 실측). 구 문서가 "DB에 존재하지만 앱이 호출하지 않는다"고 적었던 서술은 폐기한다. 주간 화면의 실제 원천은 #2의 단일 범위 쿼리이고, 직전 기록 복사의 실제 경로는 #5 상세에 적은 클라이언트 복사 + upsert_work_log 저장이다.
 
 ## 에러 코드
 

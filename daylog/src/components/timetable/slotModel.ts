@@ -27,7 +27,11 @@ function sameEntry(a: WorkLogEntry, b: WorkLogEntry): boolean {
   return (
     a.categoryId === b.categoryId &&
     (a.memo ?? "") === (b.memo ?? "") &&
-    (a.taskId ?? null) === (b.taskId ?? null)
+    (a.taskId ?? null) === (b.taskId ?? null) &&
+    // D6 — 프로젝트 직접 지정도 항목 동일성에 포함한다. 빠뜨리면 카테고리·메모·태스크는
+    // 같지만 직접 지정 프로젝트가 다른 인접 슬롯이 한 블록으로 병합돼, 그 블록을 범위
+    // 저장할 때 뒤 슬롯의 프로젝트 귀속이 앞 슬롯 값으로 덮여 사라진다.
+    (a.projectId ?? null) === (b.projectId ?? null)
   );
 }
 

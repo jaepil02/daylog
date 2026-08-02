@@ -1,13 +1,15 @@
 # Enum·상태머신 사전
 
-> **대상**: DayLog enum 11종 전값 + 주요 상태전이
+> **대상**: DayLog enum 16종 전값 + 주요 상태전이
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-02(2차) — document_type·document_version_status(db_migration/0740) · milestone_phase(0770) 신설로 enum 13종·라벨 50에서 **16종·라벨 69**로 재확정. 문서 버전 상태머신 추가 · VIEWER 권한 차이가 can_author_project(0750)로 DB 강제가 됐음을 정정
+> **개정일**: 2026-08-02 — project_status·project_role(db_migration/0700) 신설로 enum 11종·라벨 42에서 **13종·라벨 50**으로 재확정
 > **개정일**: 2026-08-01 — task_link_type(db_migration/0680) 신설로 enum 10종·라벨 38에서 **11종·라벨 42**로 재확정. task_activity_kind의 죽은 라벨과 효율 v6 3축 반영
-> **원천**: db_migration/0002(enum 정의) · 0680_task_links.sql(task_link_type) · 라이브 Supabase 실측(pg_enum 전수 대조 2026-08-01) · daylog/src/lib/types.ts · daylog/src/lib/data/mappers.ts
+> **원천**: db_migration/0002(enum 정의) · 0680_task_links.sql(task_link_type) · **0700_projects.sql(project_status · project_role)** · 라이브 Supabase 실측(pg_enum 전수 대조 2026-08-01 · 2026-08-02) · daylog/src/lib/types.ts · daylog/src/lib/data/mappers.ts
 
 상태·분류는 PostgreSQL native enum으로 정의해 전 도메인이 공유한다. 상태 전이는 DB 트리거와 서버 검증(RLS + CHECK, 복합 연산은 RPC)이 함께 강제하며, 클라이언트 분기만으로 상태를 지키지 않는다.
 
-## enum 11종 전값(라벨 42)
+## enum 16종 전값(라벨 69)
 
 | # | enum | 값 수 | 값 | 주 사용 위치 |
 |---|------|:---:|----|-------------|
@@ -22,10 +24,17 @@
 | 9 | mail_kind | 3 | DAILY_REPORT · ON_DEMAND · REMINDER | mail_logs.kind |
 | 10 | efficiency_grade | 4 | A · B · C · D | private.calc_efficiency_core · calc_efficiency · team_overview 반환 |
 | 11 | access_scope | 5 | TEAM_OVERVIEW · MEMBER_DETAIL · EFFICIENCY · LEAVE · SCHEDULE | team_access_logs.scope · member_summary 인자 |
+| 12 | **project_status** | 4 | PLANNED · ACTIVE · ON_HOLD · CLOSED | projects.status |
+| 13 | **project_role** | 4 | PM · PL · MEMBER · VIEWER | project_members.role — **user_role과 독립 축** |
+| 14 | **document_type** | 8 | REQ · DESIGN · DEV · TEST · MINUTES · REPORT · CONTRACT · ETC | documents.doc_type — 문서번호 채번({코드}-{분류}-{NNN})의 분류 축 |
+| 15 | **document_version_status** | 5 | DRAFT · IN_REVIEW · APPROVED · REJECTED · OBSOLETE | document_versions.status — 전이는 RPC(0760)만 수행한다 |
+| 16 | **milestone_phase** | 6 | REQ · DESIGN · DEV · TEST · DEPLOY · ACCEPT | project_milestones.phase — SI 표준 공정 6단계 |
 
-값 수 합계 2+4+3+2+9+4+3+3+3+4+5 = **42라벨**.
+값 수 합계 2+4+3+2+9+4+3+3+3+4+5+4+4+8+5+6 = **69라벨**.
 
-한글 표시: BACKLOG=대기 · TODO=예정 · IN_PROGRESS=진행 · DONE=완료 / LOW=낮음 · MEDIUM=보통 · HIGH=높음 / OPEN=열림 · RESOLVED=해결 / FS=종료-시작 · SS=시작-시작 · FF=종료-종료 · SF=시작-종료 / FULL=종일 · HALF_AM=오전 반차 · HALF_PM=오후 반차 / DAILY_REPORT=일일 리포트 · ON_DEMAND=요청형 · REMINDER=리마인더 / API=공휴일 소스 동기화 · COMPANY=회사 지정 · MANUAL=수동 보정 / LEADER=팀장 · MEMBER=팀원.
+한글 표시: BACKLOG=대기 · TODO=예정 · IN_PROGRESS=진행 · DONE=완료 / LOW=낮음 · MEDIUM=보통 · HIGH=높음 / OPEN=열림 · RESOLVED=해결 / FS=종료-시작 · SS=시작-시작 · FF=종료-종료 · SF=시작-종료 / FULL=종일 · HALF_AM=오전 반차 · HALF_PM=오후 반차 / DAILY_REPORT=일일 리포트 · ON_DEMAND=요청형 · REMINDER=리마인더 / API=공휴일 소스 동기화 · COMPANY=회사 지정 · MANUAL=수동 보정 / LEADER=팀장 · MEMBER=팀원 / **PLANNED=준비 · ACTIVE=수행 중 · ON_HOLD=중단 · CLOSED=종료** / **PM=PM · PL=PL · MEMBER=멤버 · VIEWER=열람** / **REQ=요구사항 · DESIGN=설계 · DEV=개발 · TEST=테스트 · MINUTES=회의록 · REPORT=보고서 · CONTRACT=계약·검수 · ETC=기타** / **DRAFT=작성 · IN_REVIEW=검토중 · APPROVED=승인 · REJECTED=반려 · OBSOLETE=구버전** / **(마일스톤) REQ=요구분석 · DESIGN=설계 · DEV=개발 · TEST=테스트 · DEPLOY=이행 · ACCEPT=검수**.
+
+document_type과 milestone_phase가 REQ·DESIGN·DEV·TEST 4라벨을 공유하지만 **서로 다른 enum 타입**이다 — 문서 분류와 공정 단계는 독립 축이며(테스트 계획서는 DESIGN 단계에 나올 수 있다) 캐스팅이 성립하지 않는다.
 
 ### task_link_type — 간트 선후행 의존관계
 
@@ -34,6 +43,22 @@ task_links.link_type이 쓰는 4값이며 기본값은 FS다. 화살표 방향�
 - 간트 라이브러리의 유선 값은 "0"~"3" 문자열이지만 **DB에는 의미가 드러나는 이름으로 저장하고 매핑은 앱 계층이 한다**(db_migration/0680 설계 ①).
 - **지연(lag) 컬럼을 두지 않는다** — 자동 스케줄링을 켜지 않아 lag가 화면·계산 어디에도 쓰이지 않는다. 죽은 컬럼을 남기지 않고 필요해지면 그때 추가한다(설계 ②).
 - tasks.parent_id는 **포함 관계(WBS)**이고 task_links는 **시간 선후 제약**이다 — 축이 다르며 한 태스크가 선행·후행을 여럿 가질 수 있어 컬럼으로 표현되지 않는다.
+
+### project_status·project_role — 조직 역할과 독립된 실행 축
+
+**project_status 4값**은 프로젝트 수명주기다 — PLANNED(수주·준비) → ACTIVE(수행) → ON_HOLD(중단) → CLOSED(종료). **전이 제약을 두지 않아** 어느 상태에서든 나머지 3개로 갈 수 있고 전환은 admin 전용(projects_column_guard)이다. CLOSED가 되면 신규 인력 투입이 project.closed로 막히고 과투입 합계 계산에서도 빠진다. 보관(archived_at)은 상태가 아니라 **별도의 soft delete 축**이라 두 값이 함께 걸릴 수 있다.
+
+**project_role 4값**은 프로젝트 역할이며 **user_role(LEADER·MEMBER)과 완전 독립**이다 — 두 enum은 서로를 참조하지 않고 계층 관계도 없다. 한 사람이 A팀 MEMBER이면서 P26-001의 PM일 수 있다.
+
+| 값 | 뜻 | 권한 |
+|----|-----|------|
+| PM | 관리·투입·승인 | 인력 투입·철수(can_write_project) · 태스크 편집·링크(led_project_ids) · 프로젝트 정보 수정(projects_update의 manager_id 축) |
+| PL | 태스크·일정 | 태스크 편집·링크(led_project_ids). **투입·철수는 못 한다** |
+| MEMBER | 수행 | 프로젝트·멤버 열람 · 자기 태스크 상태 변경 |
+| VIEWER | 열람 전용 | 프로젝트·멤버 열람만 |
+
+- **PM 판정의 정본은 project_members.role = 'PM'이고 projects.manager_id는 책임자 표기 축**이다. 둘이 갈라지면 manager_id인데 권한이 없는 상태가 되므로 create_project와 handover_user가 항상 함께 맞춘다.
+- **VIEWER와 MEMBER의 차이는 산출물 축에서 DB 강제가 됐다**(2026-08-02 · 0750) — private.can_author_project가 PM·PL·MEMBER만 참으로 판정해 **VIEWER는 문서 등록·버전 업로드·Storage 업로드가 막힌다**(document.not_author · RLS documents_insert · project_docs_insert). 가시성 축(my_project_ids)에서는 여전히 두 값이 같다.
 
 ### task_activity_kind의 죽은 라벨 — ESTIMATE_CHANGED
 
@@ -203,6 +228,32 @@ stateDiagram-v2
 - 비활성화는 **삭제가 아니다.** 기록·태스크·이력이 보존돼 팀의 과거 집계가 사후에 바뀌지 않는다.
 - 인수인계는 진행 중 태스크를 인수자에게 옮기지만 **업무 기록은 옮기지 않는다**.
 - 비활성 계정의 로그인 응답은 auth.invalid_credentials(401)로 통일한다.
+
+### 7. 문서 버전 상태(document_version_status) — Phase 2 신설
+
+**전이는 전부 definer RPC(0760)가 수행하며 직접 UPDATE 정책이 없다.** 위반 전이는 document.invalid_transition(422)이다.
+
+```mermaid
+stateDiagram-v2
+    [*] --> DRAFT: add_document_version(승인 필요 문서)
+    [*] --> APPROVED: add_document_version(승인 불필요 문서 — 즉시 정본)
+    DRAFT --> IN_REVIEW: request_document_review(업로더 본인·admin)
+    IN_REVIEW --> APPROVED: review_document_version 승인(PM·PL·admin) + 정본 갱신
+    IN_REVIEW --> REJECTED: review_document_version 반려(사유 필수)
+    APPROVED --> OBSOLETE: 다음 버전 승인 시 자동
+    REJECTED --> [*]: 종단(재검토는 새 버전 업로드로)
+    OBSOLETE --> [*]
+```
+
+| 규칙 | 내용 |
+|------|------|
+| 두 갈래 초기 상태 | requires_approval = true면 DRAFT로 시작하고, false면 **업로드 즉시 APPROVED + 정본 갱신 + 구본 OBSOLETE**까지 한 트랜잭션이다(즉시 정본 경로) |
+| 승인 = 정본 | APPROVED 전이는 documents.current_version_id 갱신·구본 OBSOLETE와 원자적이다 — "승인본이 둘"인 창이 없다 |
+| REJECTED는 종단 | 반려된 버전을 다시 검토 요청할 수 없다(DRAFT에서만 IN_REVIEW 가능). 수정본은 **새 버전**으로 올린다 — append-only 원칙의 상태머신 표현이다 |
+| OBSOLETE는 자동 전용 | 사용자가 직접 폐기 전이시키는 표면이 없다. 문서 단위 폐기는 상태가 아니라 documents.archived_at(soft delete)이다 |
+| 감사 축 분리 | 상태 전이는 reviewer_id·reviewed_at·review_comment가, 열람·다운로드는 document_access_logs가 기록한다 |
+
+2026-08-02 실브라우저 검증: 등록(P26-001-DESIGN-001) → 업로드(1.0 DRAFT) → 검토 요청(IN_REVIEW) → 승인(APPROVED·정본 갱신) 전 흐름과 반려 사유 필수(document.comment_required)·구본 자동 OBSOLETE를 DB 행 대조로 확인했다.
 
 ## 관련 문서
 

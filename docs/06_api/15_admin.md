@@ -2,6 +2,7 @@
 
 > **대상**: 관리자 Route Handler 9본 — 계정 발급·초대 재발송·초대 취소·비활성화·재활성화·인수인계·인수인계 미리보기·전체 팀 목록·직원 목록. requireAdmin() 가드, seedInvitedAccount 원자 시드, handover_user RPC 세션 호출 계약
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-02 — 인수인계 2본에 **프로젝트 축**을 반영: handover_user 반환에 project_count 추가·태스크 0건 조기 반환 제거·프로젝트 멤버십 이관과 PM 승계 · 미리보기 응답에 projects 배열 추가(F-PMB-06)
 > **개정일**: 2026-08-01 — service role을 쓰지 않는 라우트 2본을 명시하고 근거 범위(코드 정독 · 실동작 미검증)를 밝힌다
 > **원천**: daylog/src/app/api/admin/invite/route.ts · invite/resend/route.ts · invite/cancel/route.ts · deactivate/route.ts · reactivate/route.ts · handover/route.ts · handover/preview/route.ts · teams/route.ts · users/route.ts · daylog/src/app/api/admin/_lib/guard.ts · respond.ts · seed.ts · daylog/src/lib/data/admin.ts
 > **근거 범위**: 본 문서의 서술은 **코드 정독 결과**다. 로컬 개발 환경의 .env.local에 SUPABASE_SERVICE_ROLE_KEY가 없어 **관리자 경로의 실동작은 검증하지 못했다** — service role 클라이언트 생성 함수가 키 부재 시 예외를 던지므로 해당 라우트가 정규화된 { code, message }가 아니라 500으로 끝난다. 이는 **환경 제약이며 코드 결함이 아니다.** 아래 성공 응답·부수효과 서술은 실행 확인이 아니라 코드 근거임을 전제로 읽는다
@@ -54,7 +55,7 @@
 | 8 | **Route Handler** | **GET /api/admin/teams** | 세션 + admin 가드 | — | F-TEAM-01·11·15(교차 공급) |
 | 9 | **Route Handler** | **GET /api/admin/users** | 세션 + admin 가드 | — | F-TEAM-10 |
 
-- 표면 9개 전부 Route Handler다. 직접 쿼리 표면은 없다 — 관리자 전용 조회·변이는 전부 이 계층이 맡는다. **#6이 세션 클라이언트로 부르는 handover_user는 앱 RPC 19종 중 하나**이며 그 소유 문서가 여기다.
+- 표면 9개 전부 Route Handler다. 직접 쿼리 표면은 없다 — 관리자 전용 조회·변이는 전부 이 계층이 맡는다. **#6이 세션 클라이언트로 부르는 handover_user는 앱 RPC 29종 중 하나**이며 그 소유 문서가 여기다.
 - **service role을 만드는 것은 7본이다**(#1·#2·#3·#4·#5·#7·#9). #6·#8은 세션 클라이언트로 끝낸다.
 - 클라이언트 래퍼는 daylog/src/lib/data/admin.ts가 소유한다 — 조회 3종(useAdminUsers · useAdminTeams · useHandoverPreview)과 변이 6종(inviteUser · resendInvite · cancelInvite · deactivateUser · reactivateUser · handoverUser)이 위 9본을 감싸며, 실패 응답 { code, message }를 ApiError로 재구성한다. 변이 성공 후에는 **직원 목록 키만** 무효화한다(전체 무효화가 아니다).
 - 접근 게이트 자체(F-TEAM-09 — proxy + Route Handler 이중 방어)는 9본 공통 전제이며 특정 한 표면에 매지 않는다.
@@ -152,15 +153,18 @@
 
 **요청**: { "fromUserId": "…", "toUserId": "…" }
 
-**응답 (200)**: { "taskCount": 9 }
+**응답 (200)**: { "taskCount": 9, "projectCount": 2 }
 
 | 항목 | 내용 |
 |------|------|
-| 처리 | ① admin 가드 ② fromUserId·toUserId 필수 검증 ③ **세션 클라이언트로** handover_user(p_from, p_to) RPC 호출 ④ 반환 jsonb { task_count, issue_count, entry_unlinked } 중 **task_count만** 응답에 싣는다 |
+| 처리 | ① admin 가드 ② fromUserId·toUserId 필수 검증 ③ **세션 클라이언트로** handover_user(p_from, p_to) RPC 호출 ④ 반환 jsonb { task_count, issue_count, entry_unlinked, **project_count** } 중 **task_count·project_count를** 응답에 싣는다 |
 | **세션으로 호출하는 이유** | handover_user는 security definer지만 함수 내부가 auth.uid() = 세션 admin을 요구한다. **service role로 부르면 auth.uid()가 NULL**이라 RPC의 내부 admin 게이트가 team.not_admin으로 거부한다 |
-| handover_user RPC 계약 | **단일 트랜잭션**(부분 성공 불허). 인수자 적격(존재·비활성 아님·본인 아님·이관 대상 태스크의 모든 팀에 소속) 검증 → work_log_entries.task_id 해제 → app.notify_suppress_task_axis GUC를 세워 개별 알림을 억제한 채 tasks·task_issues 담당자를 일괄 이관 → 해제 후 인수자에게 **HANDOVER_RECEIVED 1건으로 집약** 발송 |
+| handover_user RPC 계약 | **단일 트랜잭션**(부분 성공 불허). 인수자 적격(존재·비활성 아님·본인 아님·이관 대상 태스크의 모든 팀에 소속) 검증 → work_log_entries.task_id 해제 → app.notify_suppress_task_axis GUC를 세워 개별 알림을 억제한 채 tasks·task_issues 담당자를 일괄 이관 → **프로젝트 멤버십 이관 + PM 승계**(아래) → 해제 후 인수자에게 **HANDOVER_RECEIVED 1건으로 집약** 발송(본문에 프로젝트 건수를 병기) |
+| **프로젝트 축(2026-08-02 · 0730)** | 퇴사자의 **현재 투입 행(left_at IS NULL)** 을 철수 처리하고 인수자를 같은 역할·투입률로 등재한다 — 인수자가 이미 그 프로젝트 멤버면 새 행을 만들지 않고 인수자 값을 유지한다. 퇴사자가 PM(projects.manager_id)이던 프로젝트는 manager_id를 인수자로 승계하고 그 멤버 role을 PM으로 승격한다(**manager_id와 role이 갈라지면 PM인데 권한이 없는 상태가 된다**) |
+| **조기 반환 제거** | 종전에는 미완료 태스크가 0건이면 즉시 반환했다. **PM인데 담당 태스크가 없는 퇴사자**가 실존하므로 그 반환을 없애 태스크 0건이어도 프로젝트 이관이 수행된다 |
 | 에러 매핑 순서 | RPC 메시지에 team.handover_target_not_member가 있으면 먼저 매칭(422, 팀 소속 검증이 invalid_target보다 구체적이라 우선) → team.handover_invalid_target(422) → team.not_admin(403) → auth.unauthenticated(401) → common.not_found(404) → 그 외 common.unknown(500) |
 | 미노출 필드 | issue_count·entry_unlinked는 RPC가 반환하지만 소비처가 없어 응답에 싣지 않는다 |
+| 하위 호환 | 라우트가 project_count를 **옵셔널로 읽고 없으면 0으로 응답한다** — RPC 배포와 앱 배포 사이의 창에서도 500으로 떨어지지 않는다 |
 
 에러: common.validation_failed(400) · team.handover_target_not_member(422) · team.handover_invalid_target(422) · team.not_admin(403) · auth.unauthenticated(401) · common.not_found(404) · common.unknown(500)
 
@@ -168,14 +172,16 @@
 
 **요청**: 쿼리 파라미터 userId(퇴사 대상)
 
-**응답 (200)**: { "tasks": [{ "id": "…", "title": "…" }] }
+**응답 (200)**: { "tasks": [{ "id": "…", "title": "…" }], "projects": [{ "id": "…", "name": "…", "code": "…", "role": "PM" }] }
 
 | 항목 | 내용 |
 |------|------|
-| 처리 | ① admin 가드 ② userId 필수 ③ **service role**로 tasks를 조회(eq user_id, neq status "DONE", order created_at desc) — 상태를 바꾸지 않는다 |
-| 같은 조건 | handover_user RPC와 **같은 조건**(status <> DONE)으로 세어 미리보기 건수와 실제 이관 건수가 어긋나지 않는다 |
-| service role 사유 | 퇴사자 소유 태스크는 요청 admin이 그 팀의 리더가 아니면 RLS로 보이지 않는다 — 가드가 이미 admin임을 확인한 뒤이므로 service role로 조회한다 |
+| 처리 | ① admin 가드 ② userId 필수 ③ **service role**로 두 축을 **병렬 조회**한다 — tasks(eq user_id, neq status "DONE", order created_at desc)와 **project_members(eq user_id, is left_at null) + projects 임베드**. 상태를 바꾸지 않는다 |
+| 같은 조건 | handover_user RPC와 **같은 조건**으로 센다 — 태스크는 status <> DONE, 프로젝트 투입은 **left_at IS NULL**(= 지금 실제로 투입 중)이다. 조건이 갈리면 미리보기 건수와 실제 이관 건수가 어긋난다 |
+| service role 사유 | 퇴사자 소유 태스크·투입은 요청 admin이 그 팀의 리더나 그 프로젝트의 PM이 아니면 RLS로 보이지 않는다 — 가드가 이미 admin임을 확인한 뒤이므로 service role로 조회한다 |
 | team_id 필터 불필요 | tasks.team_id는 NOT NULL이라(개인 태스크가 존재하지 않는다) 별도의 팀 필터를 걸 필요가 없다 |
+| 임베드 방어 | projects to-one 임베드가 객체가 아니라 배열로 오는 경우를 방어하고(admin/users 라우트와 같은 패턴) 해석에 실패한 행은 버린다. role은 project_role enum이지만 클라이언트 계약상 표시 전용 문자열로 넓혀 내보낸다 |
+| **게시판 축은 없다** | 대응 테이블이 없어 축 자체가 존재하지 않는다. work_logs·work_log_entries는 이관 대상이 아니라 표시하지 않는다(REQ-AUTH-16) |
 
 에러: common.validation_failed(400, userId 누락) · common.unknown(500)
 

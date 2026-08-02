@@ -11,6 +11,7 @@ import { skipSlot, upsertWorkLog } from "@/lib/data/mutations/worklog";
 import {
   useCategories,
   useDayLogs,
+  useMyProjects,
   useProfile,
   useRecentMemos,
 } from "@/lib/data/queries";
@@ -25,6 +26,9 @@ export function QuickRecordHost() {
   const toast = useToast();
   const profile = useProfile();
   const categories = useCategories();
+  // D6 — 대표 항목 프로젝트 직접 지정 후보(내 활성 투입). 0건이면 모달이 셀렉트를 내지 않는다.
+  const { data: myProjectsData } = useMyProjects();
+  const myProjects = myProjectsData ?? [];
 
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [manualIso, setManualIso] = useState<string | null>(null);
@@ -77,16 +81,18 @@ export function QuickRecordHost() {
   );
 
   const handleSave = useCallback(
-    async (categoryId: string, memo: string) => {
+    async (categoryId: string, memo: string, projectId: string | null) => {
       if (!activeIso || busy) return;
       setBusy(true);
       try {
         // 빠른 기록은 **대표 항목만** 편집한다 — 같은 슬롯의 나머지 동시 진행
-        // 항목은 그대로 보존해 함께 보낸다(upsert_work_log가 전량 교체이기 때문).
+        // 항목은 그대로 보존해 함께 보낸다(upsert_work_log가 전량 교체이기 때문 —
+        // projectId도 함께 실어 보내야 그 항목의 기존 프로젝트 귀속이 유지된다).
         const rest = (activeLog?.entries ?? []).slice(1).map((e) => ({
           categoryId: e.categoryId,
           memo: e.memo,
           taskId: e.taskId,
+          projectId: e.projectId,
         }));
         await upsertWorkLog({
           loggedAt: activeIso,
@@ -96,6 +102,8 @@ export function QuickRecordHost() {
               memo: memo || null,
               // 수동 편집 시 기존 태스크 연결 유지
               taskId: activeLog?.entries[0]?.taskId ?? null,
+              // D6 — 태스크가 있으면 서버가 강제 상속하므로 이 값은 무시된다
+              projectId,
             },
             ...rest,
           ],
@@ -128,13 +136,15 @@ export function QuickRecordHost() {
     if (!activeIso || !prevLog || prevLog.entries.length === 0 || busy) return;
     setBusy(true);
     try {
-      // "이어가기"는 직전 슬롯의 **항목 전체**를 복사한다 — 동시 진행도 그대로 이어진다
+      // "이어가기"는 직전 슬롯의 **항목 전체**를 복사한다 — 동시 진행·프로젝트 귀속도
+      // 그대로 이어진다(태스크가 있으면 서버가 어차피 그 태스크에서 다시 상속한다)
       await upsertWorkLog({
         loggedAt: activeIso,
         entries: prevLog.entries.map((e) => ({
           categoryId: e.categoryId,
           memo: e.memo,
           taskId: e.taskId,
+          projectId: e.projectId,
         })),
       });
       toast.success("직전 기록을 이어서 저장했습니다.");
@@ -179,6 +189,7 @@ export function QuickRecordHost() {
         queuePosition={null}
         categories={categories ?? []}
         recentMemoChips={memoChips}
+        projects={myProjects}
         prevLog={prevLog}
         prevCategoryName={prevCategoryName}
         initialLog={activeLog}

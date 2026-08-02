@@ -81,7 +81,7 @@
 
 ---
 
-## private 헬퍼 5종이 이 축을 읽는다
+## private 팀 헬퍼 5종이 이 축을 읽는다
 
 RLS 정책의 팀 조건은 전부 private 스키마의 security definer 헬퍼를 거친다. 정책이 team_members를 직접 조회하면 team_members 자신의 정책이 다시 평가되어 **무한 재귀**가 된다.
 

@@ -14,7 +14,7 @@ DayLog에는 자기 회원가입 경로가 없다. 계정은 관리자가 초대
 | 항목 | 규칙 |
 |------|------|
 | 경로 집합 3종 | **공개 경로 4개** — /login · /invite · /forgot-password · /reset-password. **인증 후에도 머무는 공개 경로 3개** — /reset-password · /forgot-password · /invite(복구·초대 링크가 세션을 먼저 만든 뒤 비밀번호를 받는 화면이라 인증됐다고 되돌리면 도달할 수 없다). **제거 경로 2개** — / · /signup. 그 밖의 라우트는 미인증 접근 시 /login?redirectTo=원경로로 보내고, 제거 경로는 redirectTo 없이 흡수한다 |
-| **/api는 가드를 타지 않는다** | proxy의 matcher가 /api/**를 제외한다 — Route Handler의 인증은 각 라우트가 스스로 진다(관리자 9본은 requireAdmin, 크론 3본은 Bearer 시크릿) |
+| **/api는 가드를 타지 않는다** | proxy의 matcher가 /api/**를 제외한다 — Route Handler의 인증은 각 라우트가 스스로 진다(관리자 9본은 requireAdmin, 크론 4본은 Bearer 시크릿) |
 | 로그인 실패 | 오답·미존재·비활성(ban)·요청 바디 파싱 실패·빈 입력을 구분하지 않고 **auth.invalid_credentials(401) 단일 응답**으로 흡수한다(계정 열거 방지). 사용자에게 보이는 문안 "이메일 또는 비밀번호가 올바르지 않습니다."는 **클라이언트 상수**이며 서버 응답 바디를 신뢰하지 않는다 — 클라·서버 양쪽에 열거 방지가 이중으로 걸린다 |
 | 재설정 요청 응답 | 계정 존재 여부와 무관하게 **항상 같은 완료 안내**로 수렴한다 — resetPasswordForEmail의 성공·실패·429(요청 제한)를 구분해 보여주지 않는다. 재전송은 60초 쿨다운 |
 | 초대·재설정 링크 실패 | 만료·재사용·위조·토큰 부재를 구분하지 않고 **auth.invalid_credentials(401)** 하나로 흡수한다. 전용 코드는 없다 |

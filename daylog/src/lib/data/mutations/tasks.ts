@@ -120,6 +120,18 @@ export async function createTask(input: {
    * 도달 불가 분기를 남기지 않는다는 판단으로 가드에서 제거됐다(0300 §5 주석).
    */
   difficulty?: TaskDifficulty;
+  /**
+   * 실행 축 귀속(D-30) — 생략·null이면 사내·간접 업무. 지정 시 tasks_column_guard ②가
+   * 발행자의 PM/PL·admin 여부(project.field_locked)와 담당자의 프로젝트 멤버 여부
+   * (project.not_member)를 최종 강제한다. UI는 그 조건을 셀렉트 후보에서 선반영한다.
+   */
+  projectId?: string | null;
+  /**
+   * 마일스톤 연결(D-31 · F-MS-06). 생략·null이면 마일스톤 없음. tasks_milestone_guard가
+   * projectId와 같은 프로젝트의 마일스톤인지 강제한다(project.milestone_mismatch/422) —
+   * UI는 projectId가 바뀌면 이 값을 함께 비워 교차 프로젝트 잔존값을 만들지 않는다.
+   */
+  milestoneId?: string | null;
 }): Promise<Task> {
   const title = input.title.trim();
   if (title.length < 1 || title.length > 100) {
@@ -141,6 +153,8 @@ export async function createTask(input: {
         status: taskStatusToDb(status),
         priority: input.priority ?? "MEDIUM",
         due_at: input.dueAt ?? null,
+        project_id: input.projectId ?? null,
+        milestone_id: input.milestoneId ?? null,
         // 생략 시 키를 아예 넣지 않아 컬럼 DEFAULT 3이 적용되게 둔다
         ...(input.difficulty !== undefined
           ? { difficulty: input.difficulty }
@@ -186,6 +200,20 @@ export async function updateTask(
      * 기록이 없는 태스크의 재배정은 이 경로로 충분하다.
      */
     userId?: string;
+    /**
+     * 프로젝트 재배정(D-30) — admin·관련 프로젝트(이동 전후) PM/PL 전용 컬럼이다.
+     * tasks_column_guard ④-2가 project.field_locked로, 담당자 미투입은 project.not_member로,
+     * 링크가 걸린 태스크의 단독 이동은 tasks_project_link_guard가 board.link_cross_project로
+     * 끊는다. null = 프로젝트에서 빼서 사내 업무로 되돌린다.
+     */
+    projectId?: string | null;
+    /**
+     * 마일스톤 재배정(D-31 · F-MS-06) — 잠금 11번째 컬럼(project와 같은 canManage 축).
+     * tasks_milestone_guard가 태스크의 프로젝트와 같은 마일스톤인지 강제한다
+     * (project.milestone_mismatch/422). null = 마일스톤 연결 해제. 호출부는 projectId를
+     * 바꿀 때 이 값도 함께 null로 보내 교차 프로젝트 잔존값을 만들지 않는다.
+     */
+    milestoneId?: string | null;
   },
 ): Promise<Task> {
   const supabase = getSupabaseBrowserClient();
@@ -193,6 +221,8 @@ export async function updateTask(
 
   const update: TablesUpdate<"tasks"> = {};
   if (patch.userId !== undefined) update.user_id = patch.userId;
+  if (patch.projectId !== undefined) update.project_id = patch.projectId;
+  if (patch.milestoneId !== undefined) update.milestone_id = patch.milestoneId;
   if (patch.title !== undefined) {
     const title = patch.title.trim();
     if (title.length < 1 || title.length > 100) {

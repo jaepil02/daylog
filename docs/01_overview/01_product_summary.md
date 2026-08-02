@@ -79,9 +79,9 @@ DayLog는 **근태 시스템이 아니다.** 자율출근제의 일별 근무시
 
 ## 기술 스택 요약
 
-**Next.js 16.2**(16.2.10, App Router) · React 19.2 · TypeScript(strict) · **Supabase**(PostgreSQL 17 · Auth · RLS · Realtime 등재 3종 · Storage 버킷 1종) · **Vercel**(배포·크론 3종) · TanStack Query 5 · Tailwind CSS v4 · **dhtmlx 간트** · dnd-kit · Recharts · date-fns + date-fns-tz · Zod 4 · **ai SDK**(@ai-sdk/anthropic, 모델명 env 교체) · **nodemailer**(네이버 SMTP) · material-symbols · fontsource 셀프호스팅.
+**Next.js 16.2**(16.2.10, App Router) · React 19.2 · TypeScript(strict) · **Supabase**(PostgreSQL 17 · Auth · RLS · Realtime 등재 3종 · Storage 버킷 2종) · **Vercel**(배포·크론 4종) · TanStack Query 5 · Tailwind CSS v4 · **dhtmlx 간트** · dnd-kit · Recharts · date-fns + date-fns-tz · Zod 4 · **ai SDK**(@ai-sdk/anthropic, 모델명 env 교체) · **nodemailer**(네이버 SMTP) · material-symbols · fontsource 셀프호스팅.
 
-조회는 TanStack Query + Supabase 브라우저 클라이언트 select, 변이는 브라우저 클라이언트 write(RLS + CHECK)와 원자·복합 연산 RPC(19종), LLM·메일·크론·관리자 경로는 Route Handler(Node.js 런타임, 15본)다. Server Actions는 채택하지 않는다. 상세는 [../08_tech_stack/README.md](../08_tech_stack/README.md)를 따른다.
+조회는 TanStack Query + Supabase 브라우저 클라이언트 select, 변이는 브라우저 클라이언트 write(RLS + CHECK)와 원자·복합 연산 RPC(29종), LLM·메일·크론·관리자 경로는 Route Handler(Node.js 런타임, 16본)다. Server Actions는 채택하지 않는다. 상세는 [../08_tech_stack/README.md](../08_tech_stack/README.md)를 따른다.
 
 ## 관련 문서
 

@@ -1,5 +1,9 @@
 // Supabase 생성 타입 — MCP generate_typescript_types 산출(프로젝트 xedtonibrcuihfjzdrfw).
 // 스키마 변경 시 재생성한다. 도메인 타입(camelCase)은 @/lib/types, 매핑은 @/lib/data/mappers.
+// 2026-08-02 재생성(2차) — 산출물 버전관리 도입(0740~0770·1010): documents·document_versions·
+// document_access_logs·project_milestones 테이블, document_type·document_version_status·
+// milestone_phase enum, tasks.milestone_id, RPC 5종(register_document·add_document_version·
+// request_document_review·review_document_version·log_document_access).
 
 export type Json =
   | string
@@ -175,6 +179,163 @@ export type Database = {
           work_date?: string
         }
         Relationships: []
+      }
+      document_access_logs: {
+        Row: {
+          action: string
+          created_at: string
+          id: string
+          user_id: string
+          version_id: string
+        }
+        Insert: {
+          action: string
+          created_at?: string
+          id?: string
+          user_id: string
+          version_id: string
+        }
+        Update: {
+          action?: string
+          created_at?: string
+          id?: string
+          user_id?: string
+          version_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "document_access_logs_version_id_fkey"
+            columns: ["version_id"]
+            isOneToOne: false
+            referencedRelation: "document_versions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      document_versions: {
+        Row: {
+          change_note: string
+          created_at: string
+          document_id: string
+          file_name: string
+          file_size: number
+          id: string
+          major: number
+          mime_type: string
+          minor: number
+          review_comment: string | null
+          reviewed_at: string | null
+          reviewer_id: string | null
+          status: Database["public"]["Enums"]["document_version_status"]
+          storage_path: string
+          uploader_id: string | null
+          version_no: string | null
+        }
+        Insert: {
+          change_note: string
+          created_at?: string
+          document_id: string
+          file_name: string
+          file_size: number
+          id?: string
+          major: number
+          mime_type: string
+          minor: number
+          review_comment?: string | null
+          reviewed_at?: string | null
+          reviewer_id?: string | null
+          status?: Database["public"]["Enums"]["document_version_status"]
+          storage_path: string
+          uploader_id?: string | null
+          version_no?: string | null
+        }
+        Update: {
+          change_note?: string
+          created_at?: string
+          document_id?: string
+          file_name?: string
+          file_size?: number
+          id?: string
+          major?: number
+          mime_type?: string
+          minor?: number
+          review_comment?: string | null
+          reviewed_at?: string | null
+          reviewer_id?: string | null
+          status?: Database["public"]["Enums"]["document_version_status"]
+          storage_path?: string
+          uploader_id?: string | null
+          version_no?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "document_versions_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: false
+            referencedRelation: "documents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      documents: {
+        Row: {
+          archived_at: string | null
+          created_at: string
+          current_version_id: string | null
+          doc_no: string
+          doc_type: Database["public"]["Enums"]["document_type"]
+          id: string
+          is_deliverable: boolean
+          owner_id: string | null
+          project_id: string
+          requires_approval: boolean
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          archived_at?: string | null
+          created_at?: string
+          current_version_id?: string | null
+          doc_no: string
+          doc_type: Database["public"]["Enums"]["document_type"]
+          id?: string
+          is_deliverable?: boolean
+          owner_id?: string | null
+          project_id: string
+          requires_approval?: boolean
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          archived_at?: string | null
+          created_at?: string
+          current_version_id?: string | null
+          doc_no?: string
+          doc_type?: Database["public"]["Enums"]["document_type"]
+          id?: string
+          is_deliverable?: boolean
+          owner_id?: string | null
+          project_id?: string
+          requires_approval?: boolean
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "documents_current_version_fk"
+            columns: ["current_version_id"]
+            isOneToOne: false
+            referencedRelation: "document_versions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "documents_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       holidays: {
         Row: {
@@ -418,6 +579,184 @@ export type Database = {
         }
         Relationships: []
       }
+      project_checklist_items: {
+        Row: {
+          created_at: string
+          doc_type: Database["public"]["Enums"]["document_type"] | null
+          document_id: string | null
+          id: string
+          name: string
+          project_id: string
+          required: boolean
+          sort_order: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          doc_type?: Database["public"]["Enums"]["document_type"] | null
+          document_id?: string | null
+          id?: string
+          name: string
+          project_id: string
+          required?: boolean
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          doc_type?: Database["public"]["Enums"]["document_type"] | null
+          document_id?: string | null
+          id?: string
+          name?: string
+          project_id?: string
+          required?: boolean
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_checklist_items_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: false
+            referencedRelation: "documents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "project_checklist_items_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      project_members: {
+        Row: {
+          allocation_pct: number
+          joined_at: string
+          left_at: string | null
+          project_id: string
+          role: Database["public"]["Enums"]["project_role"]
+          user_id: string
+        }
+        Insert: {
+          allocation_pct?: number
+          joined_at?: string
+          left_at?: string | null
+          project_id: string
+          role?: Database["public"]["Enums"]["project_role"]
+          user_id: string
+        }
+        Update: {
+          allocation_pct?: number
+          joined_at?: string
+          left_at?: string | null
+          project_id?: string
+          role?: Database["public"]["Enums"]["project_role"]
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_members_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      project_milestones: {
+        Row: {
+          created_at: string
+          done: boolean
+          due_date: string | null
+          id: string
+          name: string
+          phase: Database["public"]["Enums"]["milestone_phase"]
+          project_id: string
+          sort_order: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          done?: boolean
+          due_date?: string | null
+          id?: string
+          name: string
+          phase: Database["public"]["Enums"]["milestone_phase"]
+          project_id: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          done?: boolean
+          due_date?: string | null
+          id?: string
+          name?: string
+          phase?: Database["public"]["Enums"]["milestone_phase"]
+          project_id?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_milestones_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      projects: {
+        Row: {
+          archived_at: string | null
+          client_name: string | null
+          code: string
+          created_at: string
+          created_by: string | null
+          description: string | null
+          end_date: string | null
+          id: string
+          manager_id: string | null
+          name: string
+          start_date: string | null
+          status: Database["public"]["Enums"]["project_status"]
+          updated_at: string
+        }
+        Insert: {
+          archived_at?: string | null
+          client_name?: string | null
+          code: string
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          end_date?: string | null
+          id?: string
+          manager_id?: string | null
+          name: string
+          start_date?: string | null
+          status?: Database["public"]["Enums"]["project_status"]
+          updated_at?: string
+        }
+        Update: {
+          archived_at?: string | null
+          client_name?: string | null
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          end_date?: string | null
+          id?: string
+          manager_id?: string | null
+          name?: string
+          start_date?: string | null
+          status?: Database["public"]["Enums"]["project_status"]
+          updated_at?: string
+        }
+        Relationships: []
+      }
       task_activities: {
         Row: {
           actor_id: string | null
@@ -647,8 +986,10 @@ export type Database = {
           difficulty: number
           due_at: string | null
           id: string
+          milestone_id: string | null
           parent_id: string | null
           priority: Database["public"]["Enums"]["task_priority"]
+          project_id: string | null
           sort_key: number
           start_date: string | null
           status: Database["public"]["Enums"]["task_status"]
@@ -665,8 +1006,10 @@ export type Database = {
           difficulty?: number
           due_at?: string | null
           id?: string
+          milestone_id?: string | null
           parent_id?: string | null
           priority?: Database["public"]["Enums"]["task_priority"]
+          project_id?: string | null
           sort_key: number
           start_date?: string | null
           status?: Database["public"]["Enums"]["task_status"]
@@ -683,8 +1026,10 @@ export type Database = {
           difficulty?: number
           due_at?: string | null
           id?: string
+          milestone_id?: string | null
           parent_id?: string | null
           priority?: Database["public"]["Enums"]["task_priority"]
+          project_id?: string | null
           sort_key?: number
           start_date?: string | null
           status?: Database["public"]["Enums"]["task_status"]
@@ -695,10 +1040,24 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "tasks_milestone_id_fkey"
+            columns: ["milestone_id"]
+            isOneToOne: false
+            referencedRelation: "project_milestones"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "tasks_parent_fk"
             columns: ["parent_id"]
             isOneToOne: false
             referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tasks_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
             referencedColumns: ["id"]
           },
           {
@@ -801,6 +1160,7 @@ export type Database = {
           created_at: string
           id: string
           memo: string | null
+          project_id: string | null
           sort_order: number
           task_id: string | null
           updated_at: string
@@ -812,6 +1172,7 @@ export type Database = {
           created_at?: string
           id?: string
           memo?: string | null
+          project_id?: string | null
           sort_order?: number
           task_id?: string | null
           updated_at?: string
@@ -823,6 +1184,7 @@ export type Database = {
           created_at?: string
           id?: string
           memo?: string | null
+          project_id?: string | null
           sort_order?: number
           task_id?: string | null
           updated_at?: string
@@ -835,6 +1197,13 @@ export type Database = {
             columns: ["category_id"]
             isOneToOne: false
             referencedRelation: "categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "work_log_entries_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
             referencedColumns: ["id"]
           },
           {
@@ -885,9 +1254,53 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      add_document_version: {
+        Args: {
+          p_change_note: string
+          p_document_id: string
+          p_file_name: string
+          p_file_size: number
+          p_major?: boolean
+          p_mime_type: string
+          p_storage_path: string
+        }
+        Returns: {
+          change_note: string
+          created_at: string
+          document_id: string
+          file_name: string
+          file_size: number
+          id: string
+          major: number
+          mime_type: string
+          minor: number
+          review_comment: string | null
+          reviewed_at: string | null
+          reviewer_id: string | null
+          status: Database["public"]["Enums"]["document_version_status"]
+          storage_path: string
+          uploader_id: string | null
+          version_no: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "document_versions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       add_subtask: {
         Args: { p_parent_id: string; p_title: string; p_user_id?: string }
         Returns: string
+      }
+      assign_project_member: {
+        Args: {
+          p_allocation_pct?: number
+          p_project_id: string
+          p_role?: Database["public"]["Enums"]["project_role"]
+          p_user_id: string
+        }
+        Returns: undefined
       }
       calc_efficiency: {
         Args: { p_from: string; p_to: string }
@@ -923,8 +1336,43 @@ export type Database = {
         }
         Returns: undefined
       }
+      create_project: {
+        Args: {
+          p_client_name?: string
+          p_description?: string
+          p_end_date?: string
+          p_manager_id: string
+          p_name: string
+          p_start_date?: string
+        }
+        Returns: {
+          archived_at: string | null
+          client_name: string | null
+          code: string
+          created_at: string
+          created_by: string | null
+          description: string | null
+          end_date: string | null
+          id: string
+          manager_id: string | null
+          name: string
+          start_date: string | null
+          status: Database["public"]["Enums"]["project_status"]
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "projects"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       delete_leave: { Args: { p_from: string; p_to: string }; Returns: number }
       handover_user: { Args: { p_from: string; p_to: string }; Returns: Json }
+      log_document_access: {
+        Args: { p_action: string; p_version_id: string }
+        Returns: undefined
+      }
       member_summary: {
         Args: {
           p_from: string
@@ -953,9 +1401,57 @@ export type Database = {
         }
         Returns: undefined
       }
+      project_workload: {
+        Args: { p_project_id: string }
+        Returns: {
+          minutes: number
+          user_id: string
+        }[]
+      }
       promote_issue_to_task: { Args: { p_issue_id: string }; Returns: string }
       reassign_task: {
         Args: { p_new_user_id: string; p_task_id: string }
+        Returns: undefined
+      }
+      register_document: {
+        Args: {
+          p_doc_type: Database["public"]["Enums"]["document_type"]
+          p_is_deliverable?: boolean
+          p_project_id: string
+          p_requires_approval?: boolean
+          p_title: string
+        }
+        Returns: {
+          archived_at: string | null
+          created_at: string
+          current_version_id: string | null
+          doc_no: string
+          doc_type: Database["public"]["Enums"]["document_type"]
+          id: string
+          is_deliverable: boolean
+          owner_id: string | null
+          project_id: string
+          requires_approval: boolean
+          title: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "documents"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      remove_project_member: {
+        Args: { p_project_id: string; p_user_id: string }
+        Returns: undefined
+      }
+      request_document_review: {
+        Args: { p_version_id: string }
+        Returns: undefined
+      }
+      review_document_version: {
+        Args: { p_approve: boolean; p_comment?: string; p_version_id: string }
         Returns: undefined
       }
       set_leave: {
@@ -1021,6 +1517,13 @@ export type Database = {
         Args: { p_entries: Json; p_logged_at: string; p_skipped: boolean }
         Returns: string
       }
+      user_allocation_totals: {
+        Args: { p_user_ids: string[] }
+        Returns: {
+          total_pct: number
+          user_id: string
+        }[]
+      }
     }
     Enums: {
       access_scope:
@@ -1029,11 +1532,29 @@ export type Database = {
         | "EFFICIENCY"
         | "LEAVE"
         | "SCHEDULE"
+      document_type:
+        | "REQ"
+        | "DESIGN"
+        | "DEV"
+        | "TEST"
+        | "MINUTES"
+        | "REPORT"
+        | "CONTRACT"
+        | "ETC"
+      document_version_status:
+        | "DRAFT"
+        | "IN_REVIEW"
+        | "APPROVED"
+        | "REJECTED"
+        | "OBSOLETE"
       efficiency_grade: "A" | "B" | "C" | "D"
       holiday_source: "API" | "COMPANY" | "MANUAL"
       issue_status: "OPEN" | "RESOLVED"
       leave_type: "FULL" | "HALF_AM" | "HALF_PM"
       mail_kind: "DAILY_REPORT" | "ON_DEMAND" | "REMINDER"
+      milestone_phase: "REQ" | "DESIGN" | "DEV" | "TEST" | "DEPLOY" | "ACCEPT"
+      project_role: "PM" | "PL" | "MEMBER" | "VIEWER"
+      project_status: "PLANNED" | "ACTIVE" | "ON_HOLD" | "CLOSED"
       task_activity_kind:
         | "CREATED"
         | "STATUS_CHANGED"
@@ -1182,11 +1703,31 @@ export const Constants = {
         "LEAVE",
         "SCHEDULE",
       ],
+      document_type: [
+        "REQ",
+        "DESIGN",
+        "DEV",
+        "TEST",
+        "MINUTES",
+        "REPORT",
+        "CONTRACT",
+        "ETC",
+      ],
+      document_version_status: [
+        "DRAFT",
+        "IN_REVIEW",
+        "APPROVED",
+        "REJECTED",
+        "OBSOLETE",
+      ],
       efficiency_grade: ["A", "B", "C", "D"],
       holiday_source: ["API", "COMPANY", "MANUAL"],
       issue_status: ["OPEN", "RESOLVED"],
       leave_type: ["FULL", "HALF_AM", "HALF_PM"],
       mail_kind: ["DAILY_REPORT", "ON_DEMAND", "REMINDER"],
+      milestone_phase: ["REQ", "DESIGN", "DEV", "TEST", "DEPLOY", "ACCEPT"],
+      project_role: ["PM", "PL", "MEMBER", "VIEWER"],
+      project_status: ["PLANNED", "ACTIVE", "ON_HOLD", "CLOSED"],
       task_activity_kind: [
         "CREATED",
         "STATUS_CHANGED",

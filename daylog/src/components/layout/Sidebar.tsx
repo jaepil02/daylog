@@ -49,6 +49,17 @@ export const NAV_ITEMS: NavItem[] = [
     section: "업무",
     match: (p) => p === "/timetable" || p.startsWith("/timetable/"),
   },
+  // 프로젝트 축 도입(D-30, 2026-08-02) — 타임테이블과 칸반보드 사이. 팀(조직 축)과 병존하는
+  // 실행 축이라 "업무"에서도 담당 태스크를 다루는 화면들(타임테이블 → 프로젝트 → 보드) 사이에
+  // 둔다. 아이콘은 "폴더"류(folder_special 등)를 피했다 — 이 화면은 파일 보관함이 아니라
+  // 여러 팀이 함께 투입되는 실행 단위 묶음이라 workspaces(겹친 도형 = 그룹화)가 더 정확하다.
+  {
+    href: "/projects",
+    label: "프로젝트",
+    icon: "workspaces",
+    section: "업무",
+    match: (p) => p === "/projects" || p.startsWith("/projects/"),
+  },
   {
     href: "/board",
     // "보드" → "칸반보드"(PV-01, F-BOARD-17). /board는 칸반·간트·WBS 3탭의 허브지만

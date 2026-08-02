@@ -2,6 +2,9 @@
 
 > **대상**: DayLog 전 문서·구현의 식별자·번호 체계
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-02(3차) — 체크리스트(Phase 3-W2) 반영: 기능 접두사 19 → **20종**(CHK) · 에러 코드 70 → **71종 14네임스페이스**(project.checklist_mismatch) · 화면 코드 25 → **26본**(PROJ-CHECKLIST)
+> **개정일**: 2026-08-02(2차) — 산출물 도메인 신설 반영: 기능 접두사 17 → **19종**(DOC · MS) · 문서 도메인 14 → **15** · 에러 코드 **70종 14네임스페이스**(document 신설)
+> **개정일**: 2026-08-02 — 프로젝트 도메인 신설 반영: 기능 접두사 15 → **17종**(PRJ · PMB) · 문서 도메인 13 → **14** · 화면 코드 접두사에 PROJ 추가 · 에러 코드 **61종 13네임스페이스**
 > **개정일**: 2026-08-01 — 에러 코드 56종·테이블 23개·마이그레이션 51파일/58버전으로 실측 갱신. 기능 ID 개수는 재채번 중이라 정본 문서를 가리키는 서술로 바꿈
 > **원천**: [../README.md](../README.md)(고정 기준·ID 규약) · [../CLAUDE.md](../CLAUDE.md)(작성 규약) · .omc/handoffs/asbuilt/master_numbering.md(채번 정본) · db_facts.md(라이브 실측 2026-08-01)
 
@@ -29,9 +32,9 @@
 
 **TC-*·DATA-*·CT-*·E2E-*·UI-*·PROD-* 채번 체계는 폐지됐다.** 자동화 테스트 러너를 두지 않고 실브라우저 조작 + Supabase DB 행 대조로 검증하므로(정본 [../README.md](../README.md)) 테스트 케이스 전용 ID 접두사가 필요하지 않다. 검증 방법과 절차의 정본은 [../03_requirements/14_acceptance_criteria.md](../03_requirements/14_acceptance_criteria.md)다.
 
-## 기능 접두사(15종 → 13 문서 도메인)
+## 기능 접두사(19종 → 15 문서 도메인)
 
-기능 접두사는 15종이며 13개 문서 도메인으로 매핑된다.
+기능 접두사는 19종이며 15개 문서 도메인으로 매핑된다.
 
 | 번호 | 문서 도메인 | 기능 접두사 |
 |:----:|-------------|------------|
@@ -48,15 +51,17 @@
 | 11 | 공통 | CMN |
 | 12 | 팀·권한 | TEAM |
 | 13 | 알림 | NTF |
+| 14 | 프로젝트 | PRJ · PMB |
+| 15 | **산출물·마일스톤** | **DOC · MS** |
 
 **접두사별 기능 수와 총수는 [../02_features](../02_features/README.md)가 확정한다.** 본 문서는 형식·매핑 규약만 규정하고 개수를 자체 인용하지 않는다 — 정본이 재채번 중일 때 파생 집계가 조용히 갈라지는 것을 막기 위해서다.
 
-- **ADMIN은 화면 코드 전용 접두사**이며 기능 접두사가 아니다. 직원 관리(ADMIN-USERS) 화면의 기능 본체는 AUTH·TEAM으로 채번한다.
-- 문서 도메인 번호(13)와 기능 명세 파일 번호는 별개다 — 권한 매트릭스·정기작업·알림이 파일 번호를 추가로 차지한다. 기능 명세 폴더의 **파일 번호 16 이상은 쓰지 않는다**.
+- **ADMIN·PROJ는 화면 코드 전용 접두사**이며 기능 접두사가 아니다. 직원 관리(ADMIN-USERS) 화면의 기능 본체는 AUTH·TEAM으로, 프로젝트 화면(PROJ-LIST·PROJ-DETAIL·PROJ-MEMBERS)의 기능 본체는 PRJ·PMB로, 산출물·마일스톤 화면(PROJ-DOCS·PROJ-MILESTONE)의 기능 본체는 **DOC·MS**로 채번한다.
+- 문서 도메인 번호(14)와 기능 명세 파일 번호는 별개다 — 권한 매트릭스·정기작업·알림이 파일 번호를 추가로 차지한다. 기능 명세 폴더의 **파일 번호 17 이상은 쓰지 않는다**(프로젝트가 16을 받으며 종전 "16 이상 금지"가 2026-08-02에 개정됐다).
 
 ## 요구사항 ID(REQ-*)
 
-- 형식은 REQ-{접두사}-NN이며 기능 도메인 접두사 15종을 그대로 쓴다.
+- 형식은 REQ-{접두사}-NN이며 기능 도메인 접두사를 그대로 쓴다. **예외 1건** — 프로젝트 도메인은 기능 접두사가 PRJ·PMB 둘이지만 요구사항은 **REQ-PRJ 하나로만 채번**한다(REQ-PMB는 채번하지 않는다).
 - 도메인에 속하지 않는 횡단 요구사항은 전용 접두사 3종을 쓴다.
 
 | 접두사 | 범위 |
@@ -73,13 +78,13 @@
 - 총 **20본**이다 — 라우트 실화면 17 + 비라우트 3(QUICK-MODAL · TASK-DETAIL · TEAM-MEMBER).
 - 화면 코드는 **논리 단위**이며 물리 라우트와 1:1이 아니다 — 주간 히트맵은 LOG-DAY 내 뷰 토글로 흡수되고(구 WEEK-HEATMAP 폐지), /timetable/week · /board/[id]는 리다이렉트 스텁이라 화면이 아니다.
 - 화면 코드가 없는 화면 내 요소 **13종**: SlotEditDialog · WorkScheduleDialog · LeaveDialog · TaskCreateDialog · 이슈 스레드 섹션 · 댓글 섹션 · 첨부 섹션 · 태스크 이력 섹션 · 좌측 2depth 네비 · 모바일 드로어 · MetricDialog · TimesheetDayDialog · AdminUserDialogs.
-- 화면 코드 접두사는 기능 접두사 15종 + 화면 전용 ADMIN이다.
+- 화면 코드 접두사는 기능 접두사 17종 + 화면 전용 **ADMIN·PROJ** 2종이다. PROJ는 기능 접두사가 아니다 — 프로젝트 도메인의 기능 접두사는 PRJ·PMB이고 화면 코드만 PROJ-*를 쓴다.
 - **폐지된 화면코드**: BOARD-TODO(라우트·네비·죽은 참조 전부 없음) · ADMIN-TEAMS(API Route Handler만 남고 페이지 라우트 없음 — 기능은 TEAM-MAIN admin 분기·TEAM-TIMESHEET 팀 셀렉트로 흡수) · WEEK-HEATMAP(LOG-DAY 내 뷰로 통합). 이 셋은 현행 화면 인벤토리에 다시 채번하지 않는다.
 
 ## 에러 코드
 
 - 형식은 {namespace}.{snake_case} + HTTP 상태다. 네임스페이스 부분은 **소문자**이며 기능 접두사(대문자)와 표기가 다르다.
-- 전수·유일 등재는 [02_error_codes.md](./02_error_codes.md)이며 **56종 · 12네임스페이스**다: auth · common · cron · team · task · log · board · mail · ai · settings · onb · efficiency. 앱 소스 grep만으로는 55종 · 11네임스페이스이며, DB 함수 RAISE로만 존재하는 1종을 더한 값이 전수다.
+- 전수·유일 등재는 [02_error_codes.md](./02_error_codes.md)이며 **61종 · 13네임스페이스**다: auth · common · cron · team · task · log · board · mail · ai · settings · onb · efficiency · **project**. 앱 소스 grep 기준은 59종 · 12네임스페이스이며, DB 함수 RAISE로만 존재하는 2종(efficiency.invalid_period · board.link_cross_project)을 더한 값이 전수다. **폐지된 board.link_cross_team은 앱 소스에 문자열이 남아 있으나 발화 지점이 없어 세지 않는다.**
 - **link 전용 네임스페이스를 두지 않는다** — 간트 선후행 의존관계 5종은 board 네임스페이스로 채번한다(board.link_*). 링크는 보드 도메인의 표면이라 축이 같다.
 - **타임시트 전용 네임스페이스를 두지 않는다** — TEAM-TIMESHEET는 조회 전용 화면으로 축소돼 확정 관련 에러가 없다.
 - **quick 전용 네임스페이스를 두지 않는다** — 빠른 기록의 30분 경계 자동 루프가 폐지되면서 슬롯 형식 위반은 log 네임스페이스를 그대로 쓴다.

@@ -1,6 +1,6 @@
 # 05 시간·스케줄링 (Time & Scheduling)
 
-> **대상**: UTC 저장·사용자 시간대 표시 · 30분 슬롯 격자와 10분 입력 격자 · 시간 2축 · 마감 시각 축 · 날짜 경계 규약 · 효율 분모 단일 정본과 크론 경로 복제 · Vercel 크론 3종
+> **대상**: UTC 저장·사용자 시간대 표시 · 30분 슬롯 격자와 10분 입력 격자 · 시간 2축 · 마감 시각 축 · 날짜 경계 규약 · 효율 분모 단일 정본과 크론 경로 복제 · Vercel 크론 4종
 > **작성일**: 2026-07-29
 > **개정일**: 2026-08-01 — 효율 v6에서 배분 투입 분이 폐지돼 시간 축이 셋에서 둘로 줄었고, 시각 입력 격자가 10분으로 분리됐으며, 마감이 due_at(timestamptz) 시각 축으로 바뀌었다
 > **원천**: daylog/src/lib/time.ts · daylog/src/lib/work-slots.ts · daylog/src/lib/data/mappers.ts · daylog/src/lib/cron/* · daylog/vercel.json · db_migration/0050_work_logs.sql · 0520_rpc_calendar_schedule.sql · 0630_efficiency_v6_three_axes.sql · 0631_due_at_legacy_realign.sql · 라이브 private.calc_efficiency_core 실측(2026-08-01)
@@ -105,7 +105,7 @@ DayLog의 시간 규약은 하나의 기준으로 통일한다 — **저장은 U
 
 ---
 
-## Vercel 크론 3종
+## Vercel 크론 4종
 
 ```json
 { "crons": [

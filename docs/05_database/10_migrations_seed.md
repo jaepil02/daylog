@@ -1,11 +1,14 @@
 # 10_migrations_seed — 마이그레이션·시드
 
-> **대상**: DayLog — 마이그레이션 파일 51개 ↔ 적용 58버전 매핑 · 번호 규약 · 시드 · GUC 실효값
+> **대상**: DayLog — 마이그레이션 파일 71개 ↔ 적용 70버전 매핑 · 번호 규약 · 시드 · GUC 실효값
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-02(3차) — Phase 3-W2: **0790_project_checklist** 추가로 파일 **71** · 적용 **70**
+> **개정일**: 2026-08-02(2차) — Phase 3-W1: **0780_worklog_project_snapshot** 추가로 파일 **70** · 적용 **69**
+> **개정일**: 2026-08-02 — 파일 51 → **69** · 적용 58 → **68**(프로젝트 축 0700~0731 5본 · 산출물 축 0740~0770 4본 · 1010 버킷 · **뒤늦은 채번 8본** — 파일 없이 적용됐던 2건의 본문 복원 0690·0691, 완전 초기화 재구축 시드 0930~0970, 리셋 유틸 0999) · 어긋남 절에 뒤늦은 채번 절 추가
 > **개정일**: 2026-08-01 — 파일 47 → 51 · 적용 53 → 58로 대조표 전면 갱신(0650 · 0660 · 0670 · 0680 추가, 번호가 벗겨져 등록된 4건과 파일 없는 7건을 분리 표기)
-> **원천**: db_migration/ 51파일(ls 계수) · 라이브 supabase_migrations.schema_migrations 전수 조회(2026-08-01 · version 오름차순 58행) · pg_db_role_setting · get_advisors · 라이브 시드 행 실측
+> **원천**: db_migration/ 71파일(ls 계수) · 라이브 supabase_migrations.schema_migrations 전수 조회(2026-08-02 · version 오름차순 70행 · name ↔ 파일명 comm 대조) · pg_db_role_setting · get_advisors · 라이브 시드 행 실측
 
-스키마의 원천은 리포지토리의 db_migration/ 디렉터리이고, 실제 적용 이력은 supabase_migrations.schema_migrations에 남는다. **둘이 완전히 일치하지는 않는다** — 파일은 **51개**, 적용 버전은 **58개**이며, 그 차이가 어디서 나는지를 이 문서가 고정한다.
+스키마의 원천은 리포지토리의 db_migration/ 디렉터리이고, 실제 적용 이력은 supabase_migrations.schema_migrations에 남는다. **둘이 완전히 일치하지는 않는다** — 파일은 **71개**, 적용 버전은 **70개**이며, 그 차이가 어디서 나는지를 이 문서가 고정한다.
 
 **적용 순서는 파일명 번호 순서와 다르다.** 보정 파일이 같은 번호를 달고 뒤에 붙기 때문에 파일명 사전순 정렬로는 적용 순서를 재현할 수 없다.
 
@@ -15,18 +18,19 @@
 
 | 축 | 값 |
 |----|----|
-| 리포지토리 파일 | **51개** (db_migration/NNNN_{name}.sql) |
-| 라이브 적용 버전 | **58개** (20260726071451 ~ 20260730220534 · schema_migrations.version 오름차순) |
-| 파일과 이름이 그대로 대응하는 적용 | **47개** |
-| **파일명 앞 번호가 벗겨진 채 등록된 적용** | **4개** — 파일은 있으나 등록된 name에 NNNN_ 접두가 없다 |
-| **파일 없이 적용된 버전** | **7개** — 본문이 schema_migrations.statements에만 남아 있다 |
+| 리포지토리 파일 | **71개** (db_migration/NNNN_{name}.sql) |
+| 라이브 적용 버전 | **69개** (schema_migrations.version 오름차순) |
+| 파일과 이름이 그대로 대응하는 적용 | **58개** |
+| **파일명 앞 번호가 벗겨진 채 등록된 적용** | **4개** — 파일은 있으나 등록된 name에 NNNN_ 접두가 없다(0630 · 0631 · 0650 · 0660 대응) |
+| **등록 name 그대로의 파일이 없는 적용** | **7개** — 그중 2건(0530_ai_daily_limit_20 · 0910_seed_org_gotrue_token_columns_fix)은 2026-08-02에 본문을 **0690 · 0691로 뒤늦게 채번해 복원**했다(등록명과 파일명이 다를 뿐 본문은 리포지토리에 있다). 나머지 5건은 statements에만 남아 있다 |
+| **적용 이력에 없는 파일(뒤늦은 채번)** | **8개** — 복원 2(0690 · 0691) + 완전 초기화 재구축 시드 5(0930~0970 — 마이그레이션 트랙 밖에서 직접 실행) + 리셋 유틸 1(0999 — 자동 실행 대상 아님) |
 | 적용됐으나 산출물이 이후 제거된 파일 | **2개** — 0100_timesheets · 0550_timesheet_snapshot_ext |
-| 라이브 실측 복원 파일 | **1개** — 1000_storage_buckets_and_realtime |
+| 라이브 실측 복원 파일 | **3개** — 1000_storage_buckets_and_realtime · 0690 · 0691 |
 | 같은 번호를 공유하는 파일 쌍 | **5쌍** (원본 + _fix) |
 
-계수: 47(이름 일치) + 4(번호 벗겨짐) + 7(파일 없음) = **58** ✓ · 파일 기준으로는 47 + 4 = **51** ✓ — **미적용 파일은 0건이다.**
+계수: 59(이름 일치) + 4(번호 벗겨짐) + 7(name 그대로의 파일 없음) = **70** ✓ · 파일 기준으로는 59 + 4 + 8(뒤늦은 채번) = **71** ✓ (2026-08-02 comm 대조 + 0780 + 0790).
 
-> 적용 버전 수의 정본은 supabase_migrations.schema_migrations의 행수 **58**이다. 초기 조사에서 list_migrations 출력을 눈으로 세어 59로 적은 값이 돌았으나 두 세션의 독립 SQL 조회가 모두 58로 재현됐다.
+> 적용 버전 수의 정본은 supabase_migrations.schema_migrations의 행수 **69**이다. 2026-08-02 완전 초기화는 **데이터만** 지웠고(0999 성격의 리셋) 스키마·적용 이력은 보존됐다 — first version이 여전히 20260726071451인 것이 그 증거다.
 
 ---
 
@@ -42,15 +46,21 @@
 | 0400~0432 | 효율 산식 v4·v5 · 보조 집계 · 팀 집계 |
 | 0500~0620 | 앱 RPC · 알림 · 정리 |
 | 0630~0680 | 효율 v6 전환 · 미사용 객체 정리 · 권한 강화 · 승격 계보 · 간트 링크 |
-| 0900~0920 | 시드(전역 · 조직 · 검증 계정) |
-| 1000 | Storage 버킷 · realtime 등재 |
+| 0690~0691 | **뒤늦은 채번 복원** — 파일 없이 적용됐던 2건의 본문을 파일로 고정(라이브 재실행 불요) |
+| 0700~0731 | **프로젝트 축(D-30 Phase 1)** — projects · RLS 헬퍼 · tasks 2축 귀속 · RPC · 과투입 집계 |
+| 0740~0770 | **산출물 축(D-31 Phase 2)** — documents 3테이블 · RLS · RPC 5종 · 마일스톤 |
+| 0780 | **공수 축(D6 Phase 3-W1)** — 프로젝트 스냅샷 · 가동률 집계 |
+| 0790 | **산출물 체크리스트(Phase 3-W2)** — 항목 기반 · 문서 연결 = 체크 · 교차 프로젝트 가드 |
+| 0900~0970 | 시드(전역 · 조직 · 검증 계정 · 재구축 세트 0930~0970) |
+| 0999 | **전체 초기화 유틸 — 파괴적 · 자동 실행 대상 아님**(적용 이력에 등재하지 않는다) |
+| 1000~1010 | Storage 버킷(task-files · project-docs) · realtime 등재 |
 
 - **보정은 같은 번호에 _fix 접미를 붙여 새 파일로 만든다.** 원본 파일을 고치지 않는 이유는 이미 적용된 마이그레이션의 본문을 바꾸면 적용 이력과 파일이 어긋나기 때문이다.
 - **0001_extensions.sql은 아무 확장도 설치하지 않는다** — 자리표시자다. gen_random_uuid·date_bin을 PostgreSQL 17 코어가 제공하므로 uuid-ossp·pgcrypto가 필요 없다. 라이브 확장 5종은 전부 Supabase 기본 제공분이다.
 
 ---
 
-## 파일 51 ↔ 적용 58 매핑
+## 파일 71 ↔ 적용 70 매핑
 
 적용 순서(schema_migrations.version 오름차순)대로다. "파일" 열의 ✔는 리포지토리에 대응 파일이 있음을, ✘는 없음을, **△**는 파일은 있으나 **등록된 name에 번호 접두가 벗겨져 있음**을 뜻한다.
 
@@ -114,6 +124,18 @@
 | 56 | task_promotion_chain_rename_spawned_issue | **✘** | task_promotion_chain 반환 컬럼명을 spawned_issue_* 로 변경 |
 | 57 | 0670_member_summary_daily_score | ✔ | member_summary.by_day에 score · grade · due_rate · difficulty_rate 4키 추가(계산 로직 불변 · 이미 코어가 낸 값의 노출) |
 | 58 | 0680_task_links | ✔ | **task_links 신설** — enum task_link_type · 테이블 6컬럼 · UQ(source,target) · CHECK no_self · 인덱스 2 · RLS 정책 4 · 가드 트리거 task_links_guard(definer) · realtime 등재 |
+| 59 | 0700_projects | ✔ | **projects · project_members 신설**(D-30) — enum 2종 · CHECK 7 · 인덱스 6 |
+| 60 | 0710_project_rls | ✔ | private 프로젝트 헬퍼 6종 · 두 테이블 정책 8 |
+| 61 | 0720_tasks_project_axis | ✔ | tasks.project_id · tasks RLS 4정책 재정의 · 컬럼 가드 잠금 9 → 10 · **링크 경계 팀 → 프로젝트 교체**(board.link_cross_team 폐지) · tasks_project_link_guard 신설 |
+| 62 | 0730_rpc_projects | ✔ | create_project(연도별 원자 채번) · assign/remove_project_member(definer + 알림) · handover_user에 프로젝트 이관·PM 승계 추가 |
+| 63 | 0731_user_allocation_totals | ✔ | 교차 프로젝트 투입률 합계 definer 집계(수치만 반환) |
+| 64 | 0740_documents | ✔ | **documents · document_versions · document_access_logs 신설**(D-31) — enum 2종 · documents_column_guard(GUC 신호) · 순환 FK |
+| 65 | 0750_document_rls | ✔ | private.can_author_project(VIEWER 제외 참여) · 정책 6(documents 4 · versions/access_logs SELECT만) |
+| 66 | 0760_rpc_documents | ✔ | 문서 RPC 5종 — register_document(invoker 채번) · add_document_version(버전 채번 + 즉시 정본) · request/review(전이 + 알림) · log_document_access(감사 유일 경로) |
+| 67 | 0770_milestones | ✔ | **project_milestones 신설** · tasks.milestone_id · 컬럼 가드 잠금 10 → **11** · tasks_milestone_guard(definer) |
+| 68 | 1010_project_docs_bucket | ✔ | **project-docs 버킷**(50MB · MIME 18종 · HWP 포함) + storage 정책 3(UPDATE 없음 — append-only) |
+| 69 | 0780_worklog_project_snapshot | ✔ | **공수 프로젝트 스냅샷**(D6) — work_log_entries.project_id(SET NULL·부분 인덱스·백필 52행) · upsert_work_log 개정(태스크 항목 서버 강제 상속·직접 지정은 my_project_ids 검증) · **project_workload** 집계(definer·수치만) |
+| 70 | 0790_project_checklist | ✔ | **project_checklist_items 신설**(Phase 3-W2 — 30번째 테이블) — 항목 기반 체크리스트(문서 연결이 곧 체크·완료는 조회 파생) · RLS 4정책(마일스톤과 동일 축) · checklist_document_guard(definer · project.checklist_mismatch) |
 
 ---
 
@@ -130,7 +152,7 @@
 
 파일을 만든 뒤 CLI로 별도 등록한 흔적이다. **본문은 리포지토리에 온전히 있으므로 재생에는 영향이 없고**, 이름만으로 파일을 찾을 때 헷갈릴 뿐이다. 대조는 version이 아니라 본문으로 한다.
 
-### 2. 파일 없이 적용된 7건
+### 2. 등록 name 그대로의 파일이 없는 7건 (그중 2건은 0690·0691로 본문 복원됨)
 
 | version | name | 성격 |
 |---|---|---|
@@ -142,16 +164,16 @@
 | 20260726094423 | 0920_seed_test_accounts | 테스트 계정 시드 |
 | 20260730132650 | task_promotion_chain_rename_spawned_issue | 반환 컬럼명 변경 |
 
-**리포지토리를 처음부터 재생하면 이 7건의 효과가 재현되지 않는다.** 본문은 schema_migrations.statements에만 남아 있으며, 이번 조사에서 그 컬럼을 조회하지는 않았다 — 재구축이 필요하면 그 컬럼을 먼저 확인한다. 실질 영향은 다음과 같다.
+**2026-08-02에 이 갭의 일부를 뒤늦은 채번으로 메웠다.** 0530_ai_daily_limit_20의 본문은 **0690_ai_daily_limit_20.sql**로, 0910_seed_org_gotrue_token_columns_fix의 본문은 **0691_gotrue_token_columns_fix.sql**로 복원했고(두 파일 헤더가 "라이브에는 이미 적용됨 · 신규 환경에서만 실행"을 명시한다), 0920_seed_test_accounts는 완전 초기화 재구축 시드 **0930_seed_accounts.sql**(+0940~0970)이 대체한다. 나머지 3건(0400_efficiency_wrapper_definer_fix · 0300_task_activity_log_promotion_fix · task_promotion_chain_rename_spawned_issue)과 0530_mail_limits_reference_values의 본문은 여전히 schema_migrations.statements에만 있다. 신규 환경 재생 시 실질 영향은 다음과 같다(복원된 항목은 해소 표기).
 
 | 누락되는 효과 | 결과 |
 |--------------|------|
 | calc_efficiency의 definer 승격 | 본인 효율 조회가 42501로 실패한다 |
 | task_activity_log의 승격 이력 처리 | PROMOTED_FROM_ISSUE 이력이 남지 않는다 |
 | 메일 상한 5/500 | **파일이 이미 5/500으로 갱신돼 있어 재생해도 같은 값이 나온다**(이 한 건만 파일에 반영됨) |
-| AI 상한 20 | 파일 폴백이 10이라 재생 시 상한이 10이 된다 |
-| GoTrue 토큰 컬럼 보정 | 시드 계정 로그인이 500 Database error querying schema로 실패한다 |
-| 검증 계정 2종 | 검증 계정이 생기지 않는다 |
+| AI 상한 20 | ~~파일 폴백이 10이라 재생 시 상한이 10이 된다~~ → **0690이 해소**(2026-08-02) |
+| GoTrue 토큰 컬럼 보정 | ~~시드 계정 로그인이 500으로 실패한다~~ → **0691이 해소**(2026-08-02) |
+| 검증 계정 2종 | ~~검증 계정이 생기지 않는다~~ → **0930_seed_accounts가 대체**(2026-08-02 · 4계정) |
 | task_promotion_chain 반환 컬럼명 | 반환 컬럼이 0660 원본 이름으로 남아 앱의 spawned_issue_* 참조가 깨진다 |
 
 ### 3. 함수 본문 드리프트 1건
@@ -270,7 +292,7 @@ auth.users에 검증 계정 2종을 직접 삽입하고 identities를 함께 만
 | realtime 등재 | **3** | pg_publication_tables |
 | 마이그레이션 파일 / 적용 | **51 / 58** | ls db_migration · schema_migrations |
 
-**search_path 규약**: 새 함수는 SET search_path = '' 를 갖고 모든 객체를 스키마 한정으로 참조한다. **현재 49종 중 48종이 이 규약을 따르며 예외는 task_links_guard(0680) 하나**로 search_path = public, pg_temp다 — 라이브가 파일 원문과 일치하므로 드리프트는 아니지만 관행에서 벗어난 지점이다.
+**search_path 규약**: 새 함수는 SET search_path = '' 를 갖고 모든 객체를 스키마 한정으로 참조한다. **현재 71종 중 70종이 이 규약을 따르며 예외는 task_links_guard(0680) 하나**로 search_path = public, pg_temp다 — 라이브가 파일 원문과 일치하므로 드리프트는 아니지만 관행에서 벗어난 지점이다.
 
 **새 definer 함수를 만들 때는 EXECUTE 권한을 명시적으로 회수·부여한다** — 0620이 그것을 빠뜨려 team_overview에 anon 접근이 열린 선례가 있다(0640이 함수를 DROP 후 재생성하며 정리했다). 반대로 **0300·0310 시대에 만든 트리거 전용 definer 5종에는 REVOKE가 없어 PUBLIC EXECUTE가 남아 있다**(profiles_admin_guard · profiles_last_admin_guard · task_activity_log · tasks_hierarchy_guard · team_members_delete_guard) — Supabase 어드바이저가 WARN으로 잡는 지점이며 0601·0680의 관행은 이미 REVOKE다([09_functions_triggers.md](./09_functions_triggers.md)).
 

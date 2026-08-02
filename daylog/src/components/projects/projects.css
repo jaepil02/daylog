@@ -1,0 +1,1573 @@
+/* ==========================================================================
+   PROJ — 프로젝트 3화면 공통 스타일 (목록 · 개요 · 투입 인력)
+
+   레이아웃 계약(docs/07_screen/01_standards.md §5-4 · AppShell.css)
+     · 화면 루트(.projects-page)는 flex:1 + min-height:0 — 데스크톱에서 셸의 잔여 전고를
+       받는다. 여기서 페이지 스크롤을 만들지 않는다.
+     · 스크롤 축을 아예 두지 않는다. 목록이 길면 usePaged + SectionPager로 쪽을 나누고,
+       격자·표는 가용 높이를 나눠 갖는다(grid-auto-rows: minmax(0,1fr)).
+     · 모바일(<1024px)은 셸이 높이 잠금을 풀고 콘텐츠 영역이 페이지 스크롤 소유자가 된다.
+     · 폭 제한(max-width·mx-auto)을 두지 않는다(§5-5 전면 사용).
+
+   색·치수는 전부 M3 토큰(var(--color-*) · var(--text-*) · var(--radius-*))이며
+   이 파일에서 새 색값을 만들지 않는다(§5-1).
+   ========================================================================== */
+
+.projects-page {
+  display: flex;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* 헤더·툴바·하위 메뉴는 고정 영역이다(§5-4 고정 요소) */
+.projects-page__top {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.projects-page__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 로딩·에러·빈·권한 없음 상태 — 가용 영역 중앙(admin-users__empty와 같은 규약) */
+.projects-page__state {
+  margin: auto;
+  padding: 40px 24px;
+}
+
+/* ── 툴바(상태 필터 + 카운트) ──────────────────────────────────────────────── */
+
+.projects-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.projects-toolbar__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.projects-toolbar__count {
+  color: var(--color-on-surface-variant);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.projects-toolbar__count strong {
+  color: var(--color-on-surface);
+  font-weight: 700;
+}
+
+/* ── 목록 카드 격자 ────────────────────────────────────────────────────────
+   행 높이를 minmax(0,1fr)로 나눠 가지므로 쪽당 카드 수(PER_PAGE)가 곧 "스크롤 없이
+   들어가는 최대치"다. 카드 내부 텍스트는 전부 말줄임으로 수납한다.
+   밀도 상한 4열(§5-5) — 그 이상은 카드 폭을 키운다. */
+
+.project-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+@media (width >= 640px) {
+  .project-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (width >= 1024px) {
+  .project-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (width >= 1440px) {
+  .project-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.project-grid__cell {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* m3-card 룩을 링크에 입힌다(LinkButton이 m3-btn을 쓰는 것과 같은 방식) —
+   Card는 div라 라우트 이동 시맨틱을 갖지 못한다. */
+.project-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 16px;
+  overflow: hidden;
+  color: inherit;
+  text-decoration: none;
+}
+
+.project-card:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--color-primary);
+}
+
+/* 보관 카드 — 흐리게 두되 판별은 '보관' 배지 텍스트가 한다(색 단독 의존 금지) */
+.project-card--archived {
+  opacity: 0.72;
+}
+
+.project-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.project-card__code {
+  font-size: var(--text-label-md);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-on-surface-variant);
+  white-space: nowrap;
+}
+
+.project-card__badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.project-card__name {
+  font-size: var(--text-title-md);
+  font-weight: 700;
+  color: var(--color-on-surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-card__client {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+.project-card__client > .material-symbols-outlined {
+  flex-shrink: 0;
+}
+
+/* 좁은 폭에서 잘리는 텍스트는 전부 이 클래스를 달고 title 툴팁을 함께 둔다(§5-5) */
+.project-card__ellipsis {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 기간 게이지는 카드 하단에 붙인다 — 이름 길이가 달라도 카드끼리 기준선이 맞는다 */
+.project-card__period {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.project-card__period-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+.project-card__period-note {
+  flex-shrink: 0;
+  font-weight: 600;
+  color: var(--color-on-surface);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 비율이 정의되지 않은 기간(한쪽만 지정·미정)의 자리 지킴 — 0% 바 대신 빈 트랙을 둔다 */
+.project-card__period-none {
+  height: 4px;
+  border-radius: var(--radius-m3-full);
+  background: var(--color-outline-variant);
+  opacity: 0.5;
+}
+
+.project-card__pm {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+.project-card__avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-m3-full);
+  background: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+  font-size: var(--text-label-sm);
+  font-weight: 700;
+}
+
+/* ── 상세 헤더 ─────────────────────────────────────────────────────────────── */
+
+.project-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+  text-decoration: none;
+}
+
+.project-back:hover,
+.project-back:focus-visible {
+  color: var(--color-primary);
+}
+
+.project-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.project-head__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.project-head__code {
+  padding: 2px 8px;
+  border-radius: var(--radius-m3-full);
+  background: var(--color-surface-container-high);
+  color: var(--color-on-surface-variant);
+  font-size: var(--text-label-md);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.project-head__name {
+  max-width: 100%;
+  font-size: var(--text-headline-sm);
+  font-weight: 700;
+  color: var(--color-on-surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-head__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.project-head__sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: var(--text-body-md);
+  color: var(--color-on-surface-variant);
+}
+
+.project-head__sub-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* 제자리 확인 줄(보관 등) — 확인용 팝업을 하나 더 띄우지 않기 위한 표면(§3-1) */
+.project-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--radius-m3-md);
+  background: var(--color-error-container);
+  color: var(--color-on-error-container);
+}
+
+.project-confirm__text {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-body-md);
+}
+
+/* ── 하위 메뉴(개요 ↔ 투입 인력) ──────────────────────────────────────────── */
+
+.project-subnav {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--color-outline-variant);
+}
+
+.project-subnav__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px;
+  border-bottom: 2px solid transparent;
+  border-radius: var(--radius-m3-sm) var(--radius-m3-sm) 0 0;
+  font-size: var(--text-label-lg);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+  text-decoration: none;
+}
+
+.project-subnav__item--active {
+  color: var(--color-primary);
+  border-bottom-color: var(--color-primary);
+}
+
+.project-subnav__item:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--color-primary);
+}
+
+/* ── 개요 카드 격자 ────────────────────────────────────────────────────────── */
+
+.project-detail__grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 16px;
+}
+
+@media (width >= 1024px) {
+  .project-detail__grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-rows: minmax(0, 1fr);
+  }
+}
+
+.project-detail__card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.project-detail__card-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-title-sm);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+}
+
+.project-detail__range {
+  font-size: var(--text-title-md);
+  font-weight: 700;
+  color: var(--color-on-surface);
+  overflow-wrap: anywhere;
+}
+
+.project-detail__note {
+  font-size: var(--text-body-md);
+  color: var(--color-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+
+.project-detail__gauge {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.project-detail__gauge-label {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+
+.project-detail__muted {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+.project-detail__section-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.project-detail__stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 0;
+}
+
+/* 기간 카드 하단 정의 목록 — 시작·종료를 나란히 둔다 */
+.project-detail__dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: auto;
+}
+
+.project-detail__dl dt {
+  font-size: var(--text-label-md);
+  color: var(--color-on-surface-variant);
+}
+
+.project-detail__dl dd {
+  font-size: var(--text-body-md);
+  color: var(--color-on-surface);
+  font-variant-numeric: tabular-nums;
+}
+
+.project-detail__big {
+  font-size: var(--text-headline-md);
+  font-weight: 700;
+  color: var(--color-primary);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.project-detail__big-unit {
+  margin-left: 4px;
+  font-size: var(--text-body-md);
+  font-weight: 500;
+  color: var(--color-on-surface-variant);
+}
+
+.project-detail__roles {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.project-detail__role {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--color-outline-variant);
+  font-size: var(--text-body-md);
+}
+
+.project-detail__role:last-child {
+  border-bottom: none;
+}
+
+.project-detail__role-label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 600;
+  color: var(--color-on-surface);
+}
+
+.project-detail__role-desc {
+  font-size: var(--text-label-sm);
+  font-weight: 400;
+  color: var(--color-on-surface-variant);
+  white-space: nowrap;
+}
+
+.project-detail__role-count {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-on-surface-variant);
+  white-space: nowrap;
+}
+
+/* 설명은 카드 안에서 말줄임으로 수납한다 — 카드에 스크롤을 만들지 않는다(§5-4).
+   전문은 title 툴팁으로 열람한다. */
+.project-detail__desc {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 10;
+  overflow: hidden;
+  font-size: var(--text-body-md);
+  color: var(--color-on-surface);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ── 투입 인력 표 ─────────────────────────────────────────────────────────── */
+
+.project-members__panel {
+  flex: 0 1 auto;
+  min-height: 0;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-m3-lg);
+  background: var(--color-surface-container-lowest);
+  /* 스크롤이 아니라 쪽 나눔으로 수납한다 — 넘쳐서 잘리면 PER_PAGE를 줄인다 */
+  overflow: hidden;
+}
+
+/* table-layout:fixed + 비율 폭 — 자동 레이아웃이면 긴 이름이 열을 밀어 표가 패널을
+   넘고(overflow:hidden이라 잘린다) 셀 안 말줄임도 걸리지 않는다. 이름 열은 폭을 주지
+   않아 남는 폭을 전부 받는다(관리 열이 없는 세션에서는 그만큼 더 넓어진다). */
+.project-members__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-body-md);
+  table-layout: fixed;
+}
+
+.project-members__table th:nth-child(2) {
+  width: 12%;
+}
+
+.project-members__table th:nth-child(3) {
+  width: 14%;
+}
+
+.project-members__table th:nth-child(4) {
+  width: 20%;
+}
+
+.project-members__table th:nth-child(5) {
+  width: 24%;
+}
+
+.project-members__table th,
+.project-members__table td {
+  padding: 10px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--color-outline-variant);
+  overflow: hidden;
+}
+
+.project-members__table thead th {
+  background: var(--color-surface-container-low);
+  font-size: var(--text-label-md);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+  white-space: nowrap;
+}
+
+.project-members__table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.project-members__cell--num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.project-members__cell--actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* 철수자 — 회색으로 낮추되 '철수' 배지와 기간 표기가 실제 판별 축이다 */
+.project-members__row--left .project-members__display,
+.project-members__row--left .project-members__alloc {
+  color: var(--color-outline);
+}
+
+.project-members__row--left .project-members__avatar {
+  background: var(--color-surface-container-high);
+  color: var(--color-outline);
+}
+
+.project-members__name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.project-members__avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-m3-full);
+  background: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+  font-size: var(--text-label-md);
+  font-weight: 700;
+}
+
+.project-members__name-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.project-members__display {
+  font-weight: 500;
+  color: var(--color-on-surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-members__me {
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+.project-members__email {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-members__alloc {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-on-surface);
+}
+
+.project-members__period {
+  color: var(--color-on-surface-variant);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.project-members__confirm {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.project-members__confirm-text {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+.project-members__muted {
+  color: var(--color-outline);
+}
+
+.project-members__skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+}
+
+/* ── 폼(등록·수정·투입 다이얼로그) ───────────────────────────────────────── */
+
+.project-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.project-form__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+@media (width >= 640px) {
+  .project-form__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.project-form__meta {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+.project-form__meta strong {
+  color: var(--color-on-surface);
+  font-variant-numeric: tabular-nums;
+}
+
+.project-form__unit {
+  padding-right: 12px;
+  color: var(--color-on-surface-variant);
+  font-size: var(--text-body-md);
+}
+
+/* 셀렉트 + (실패 시) 재시도 버튼을 한 덩이로 묶는 래퍼 */
+.project-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.project-field > .m3-btn {
+  align-self: flex-start;
+}
+
+/* ── 모바일 ───────────────────────────────────────────────────────────────── */
+
+@media (width < 1024px) {
+  /* 셸이 높이 잠금을 푸는 구간 — 격자도 자연 높이로 흐르게 한다 */
+  .project-grid,
+  .project-detail__grid {
+    grid-auto-rows: auto;
+  }
+
+  .project-detail__desc {
+    -webkit-line-clamp: 6;
+  }
+}
+
+@media (width < 768px) {
+  .project-head__name {
+    font-size: var(--text-title-lg);
+  }
+
+  .project-subnav__item {
+    flex: 1;
+    justify-content: center;
+    padding: 10px 8px;
+  }
+
+  /* 표 → 카드 목록 전환(ADMIN-USERS 선례) — 임시방편 가로 스크롤을 쓰지 않는다 */
+  .project-members__panel {
+    border: none;
+    background: none;
+  }
+
+  .project-members__table {
+    table-layout: auto;
+  }
+
+  .project-members__table thead {
+    display: none;
+  }
+
+  .project-members__table,
+  .project-members__table tbody,
+  .project-members__table tr,
+  .project-members__table td {
+    display: block;
+    width: 100%;
+  }
+
+  .project-members__table tr {
+    margin-bottom: 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--color-outline-variant);
+    border-radius: var(--radius-m3-md);
+    background: var(--color-surface-container-lowest);
+  }
+
+  .project-members__table td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 0;
+    border-bottom: none;
+    text-align: right;
+  }
+
+  .project-members__table td::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    font-size: var(--text-label-md);
+    font-weight: 600;
+    color: var(--color-on-surface-variant);
+    text-align: left;
+  }
+
+  .project-members__table td[data-label="관리"] {
+    justify-content: flex-end;
+    padding-top: 8px;
+  }
+
+  .project-members__table td[data-label="관리"]::before {
+    display: none;
+  }
+
+  .project-members__period {
+    white-space: normal;
+  }
+}
+
+/* ==========================================================================
+   PROJ-DOCS · PROJ-MILESTONES — 산출물/버전관리 · 마일스톤 (D-31, Phase 2)
+
+   위 3화면과 같은 계약 위에 얹는다 — 루트(.projects-page)·상단(.projects-page__top)·
+   본문(.projects-page__body)·폼(.project-form)은 그대로 재사용하고 여기서는 두 화면
+   고유 요소만 정의한다. 새 색값을 만들지 않는다(§5-1 — 전부 M3 토큰).
+
+   무스크롤(§5-4): 표 패널에 overflow-y를 두지 않는다. 길이는 usePaged가 자르고,
+   산출물 표는 행이 펼쳐지면 쪽당 행 수 자체를 줄여(8→4) 확장 영역의 세로를 만든다.
+   ========================================================================== */
+
+/* ── 필터 줄(분류 + 정본 상태 2군) ────────────────────────────────────────── */
+
+.doc-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  min-width: 0;
+}
+
+/* 두 칩 군이 한 줄에 붙었을 때만 구분선을 세운다 — 줄바꿈되면 선이 허공에 뜬다 */
+@media (width >= 1024px) {
+  .doc-filters > .projects-toolbar__filters + .projects-toolbar__filters {
+    padding-left: 20px;
+    border-left: 1px solid var(--color-outline-variant);
+  }
+}
+
+/* ── 표 패널(산출물·마일스톤 공용) ────────────────────────────────────────── */
+
+.doc-panel {
+  flex: 0 1 auto;
+  min-height: 0;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-m3-lg);
+  background: var(--color-surface-container-lowest);
+  /* 스크롤이 아니라 쪽 나눔으로 수납한다 — 넘쳐서 잘리면 PER_PAGE를 줄인다 */
+  overflow: hidden;
+}
+
+/* table-layout:fixed + 비율 폭 — 자동 레이아웃이면 긴 제목이 열을 밀어 표가 패널을
+   넘고(overflow:hidden이라 잘린다) 셀 안 말줄임도 걸리지 않는다.
+   폭을 주지 않은 열(산출물=제목, 마일스톤=명칭)이 남는 폭을 전부 받는다. */
+.doc-table,
+.ms-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-body-md);
+  table-layout: fixed;
+}
+
+.doc-table th,
+.doc-table td,
+.ms-table th,
+.ms-table td {
+  padding: 10px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--color-outline-variant);
+  overflow: hidden;
+}
+
+.doc-table thead th,
+.ms-table thead th {
+  background: var(--color-surface-container-low);
+  font-size: var(--text-label-md);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+  white-space: nowrap;
+}
+
+.doc-table tbody tr:last-child td,
+.ms-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.doc-table__muted,
+.ms-table__muted {
+  color: var(--color-outline);
+}
+
+.doc-table__skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+}
+
+/* ── 산출물 표 ────────────────────────────────────────────────────────────── */
+
+.doc-table th:nth-child(1) {
+  width: 19%;
+}
+
+.doc-table th:nth-child(3) {
+  width: 12%;
+}
+
+.doc-table th:nth-child(4) {
+  width: 16%;
+}
+
+.doc-table th:nth-child(5) {
+  width: 13%;
+}
+
+.doc-table th:nth-child(6) {
+  width: 9%;
+}
+
+.doc-table__row {
+  cursor: pointer;
+}
+
+.doc-table__row:hover {
+  background: var(--color-surface-container-low);
+}
+
+.doc-table__row--open {
+  background: var(--color-surface-container-low);
+}
+
+/* 폐기 문서 — 흐리게 두되 판별은 '폐기' 배지 텍스트가 한다(색 단독 의존 금지) */
+.doc-table__row--archived .doc-table__title,
+.doc-table__row--archived .doc-table__no,
+.doc-table__row--archived .doc-table__owner {
+  color: var(--color-outline);
+}
+
+/* 행 전체 클릭과 같은 동작을 갖는 키보드 경로 — 시각적으로는 문서번호 그대로다 */
+.doc-table__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.doc-table__toggle:focus-visible {
+  outline: none;
+  border-radius: var(--radius-m3-sm);
+  box-shadow: 0 0 0 2px var(--color-primary);
+}
+
+.doc-table__toggle > .material-symbols-outlined {
+  flex-shrink: 0;
+  color: var(--color-on-surface-variant);
+}
+
+.doc-table__no {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.doc-table__title-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.doc-table__title {
+  min-width: 0;
+  font-weight: 500;
+  color: var(--color-on-surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.doc-table__version {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.doc-table__version-no {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-on-surface);
+  white-space: nowrap;
+}
+
+.doc-table__owner {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.doc-table__cell--deliverable {
+  text-align: center;
+}
+
+/* 확장 행 — 셀 여백을 0으로 두고 타임라인이 자기 여백을 갖는다 */
+.doc-table__panel > td {
+  padding: 0;
+  background: var(--color-surface-container-low);
+}
+
+/* ── 버전 타임라인(확장 행 내부) ─────────────────────────────────────────── */
+
+.doc-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 16px 10px;
+  border-left: 3px solid var(--color-primary);
+}
+
+.doc-timeline__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.doc-timeline__head-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: auto;
+  font-size: var(--text-title-sm);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+}
+
+.doc-timeline__count {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+.doc-timeline__list {
+  display: flex;
+  flex-direction: column;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.doc-timeline__state {
+  padding: 20px 12px;
+}
+
+.doc-timeline__skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px 0;
+}
+
+.doc-timeline__section-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+}
+
+.doc-ver {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--color-outline-variant);
+}
+
+.doc-ver:first-child {
+  border-top: none;
+}
+
+.doc-ver__no {
+  flex-shrink: 0;
+  min-width: 46px;
+  padding: 2px 8px;
+  border-radius: var(--radius-m3-full);
+  background: var(--color-surface-container-high);
+  color: var(--color-on-surface-variant);
+  font-size: var(--text-label-md);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* 정본 버전 — 배지 텍스트('정본')가 판별 축이고 이 색은 보조다 */
+.doc-ver--current .doc-ver__no {
+  background: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+}
+
+.doc-ver__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.doc-ver__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* 넘치는 텍스트는 전부 말줄임 + title 툴팁으로 수납한다(§5-5) */
+.doc-ver__meta,
+.doc-ver__note,
+.doc-ver__review {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.doc-ver__meta {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+.doc-ver__note {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface);
+}
+
+.doc-ver__review {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+.doc-ver__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+/* 반려 사유 — 그 행 안에서 입력 줄로 전환한다(새 레이어를 만들지 않는다) */
+.doc-ver__reject {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.doc-ver__reject-field {
+  flex: 1;
+  min-width: 180px;
+}
+
+/* ── 산출물 폼(등록·수정·업로드) ─────────────────────────────────────────── */
+
+.doc-form__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.doc-form__field-label {
+  font-size: var(--text-label-md);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+}
+
+/* 파일 입력은 버튼으로 대체한다 — display:none 대신 시각적 숨김이라 키보드 포커스가
+   살아 있다. AttachmentSection.css의 .attachments__input과 같은 규격이지만 그 파일은
+   그 컴포넌트가 마운트될 때만 번들에 들어오므로(라우트별 CSS 주입) 여기서 따로 둔다. */
+.doc-form__file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.doc-form__file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.doc-form__file-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-body-md);
+  color: var(--color-on-surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.doc-form__file-name--empty {
+  color: var(--color-outline);
+}
+
+.doc-form__file-size {
+  flex-shrink: 0;
+  color: var(--color-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+
+.doc-form__hint {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+.doc-form__hint strong {
+  color: var(--color-on-surface);
+  font-variant-numeric: tabular-nums;
+}
+
+.doc-form__error {
+  font-size: var(--text-body-sm);
+  color: var(--color-error);
+}
+
+/* 스위치 행 — 라벨·설명·스위치를 한 덩이로 묶어 무엇을 켜는지 분명히 한다 */
+.doc-form__toggle {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-m3-md);
+}
+
+.doc-form__toggle-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.doc-form__toggle-label {
+  font-size: var(--text-body-md);
+  font-weight: 600;
+  color: var(--color-on-surface);
+}
+
+.doc-form__toggle-desc {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+/* ── 마일스톤 표 ──────────────────────────────────────────────────────────── */
+
+.ms-table th:nth-child(1) {
+  width: 13%;
+}
+
+.ms-table th:nth-child(3) {
+  width: 17%;
+}
+
+.ms-table th:nth-child(4) {
+  width: 21%;
+}
+
+.ms-table th:nth-child(5) {
+  width: 9%;
+}
+
+.ms-table th:nth-child(6) {
+  width: 19%;
+}
+
+/* 완료 마디 — 회색으로 낮추되 판별은 완료 배지·스위치 상태가 한다 */
+.ms-row--done .ms-name__text {
+  color: var(--color-outline);
+}
+
+.ms-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ms-name__text {
+  min-width: 0;
+  font-weight: 500;
+  color: var(--color-on-surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ms-due {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.ms-due__date {
+  color: var(--color-on-surface);
+}
+
+.ms-due__note {
+  margin-left: 6px;
+  font-size: var(--text-body-sm);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+}
+
+.ms-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ms-progress__label {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ms-table__cell--done {
+  text-align: center;
+}
+
+.ms-table__cell--actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ms-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+/* ── 모바일 ───────────────────────────────────────────────────────────────── */
+
+@media (width < 768px) {
+  /* 표 → 카드 목록 전환(PROJ-MEMBERS 선례) — 임시방편 가로 스크롤을 쓰지 않는다 */
+  .doc-panel {
+    border: none;
+    background: none;
+  }
+
+  .doc-table,
+  .ms-table {
+    table-layout: auto;
+  }
+
+  .doc-table thead,
+  .ms-table thead {
+    display: none;
+  }
+
+  .doc-table,
+  .doc-table tbody,
+  .doc-table tr,
+  .doc-table td,
+  .ms-table,
+  .ms-table tbody,
+  .ms-table tr,
+  .ms-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .doc-table tr,
+  .ms-table tr {
+    margin-bottom: 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--color-outline-variant);
+    border-radius: var(--radius-m3-md);
+    background: var(--color-surface-container-lowest);
+  }
+
+  .doc-table td,
+  .ms-table td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 0;
+    border-bottom: none;
+    text-align: right;
+  }
+
+  .doc-table td::before,
+  .ms-table td::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    font-size: var(--text-label-md);
+    font-weight: 600;
+    color: var(--color-on-surface-variant);
+    text-align: left;
+  }
+
+  /* 확장 행은 카드 안의 라벨 열이 필요 없다 — 카드 폭을 그대로 쓴다.
+     선택자에 tr을 붙이는 이유: 위의 `.doc-table tr` 카드 규칙과 같은 특이도로는
+     소스 순서에 기대게 되고, 한 칸이라도 앞서면 카드 테두리가 확장 행에도 남는다. */
+  .doc-table tr.doc-table__panel {
+    margin-bottom: 12px;
+    padding: 0;
+    border: none;
+    background: none;
+  }
+
+  .doc-table__panel > td {
+    display: block;
+    padding: 0;
+    text-align: left;
+    border-radius: var(--radius-m3-md);
+    background: var(--color-surface-container-low);
+  }
+
+  .doc-table__panel > td::before {
+    display: none;
+  }
+
+  .doc-table td[data-label="문서번호"],
+  .ms-table td[data-label="마일스톤"] {
+    justify-content: flex-start;
+    text-align: left;
+  }
+
+  .doc-table td[data-label="문서번호"]::before,
+  .ms-table td[data-label="마일스톤"]::before {
+    display: none;
+  }
+
+  .ms-table td[data-label="관리"] {
+    justify-content: flex-end;
+    padding-top: 8px;
+  }
+
+  .ms-table td[data-label="관리"]::before {
+    display: none;
+  }
+
+  .ms-progress {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .doc-ver {
+    flex-wrap: wrap;
+  }
+
+  .doc-ver__actions {
+    margin-left: auto;
+  }
+}
+
+/* 변경 모드 고정 표시(투입 정보 변경 다이얼로그 — 대상은 셀렉트가 아니라 정적이다) */
+.project-form__fixed {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.project-form__fixed-label {
+  font-size: 12px;
+  color: var(--m3-on-surface-variant, #49454f);
+}
+.project-form__fixed-value {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.project-form__fixed-sub {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--m3-on-surface-variant, #49454f);
+}
+
+/* 체크리스트 폼 — 필수 스위치(시각 라벨 + M3 스위치) */
+.project-form__switch {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.project-form__switch-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.project-form__switch-note {
+  font-size: 12px;
+  color: var(--m3-on-surface-variant, #49454f);
+}
+
+/* 체크리스트 표 — 연결 문서 인라인 셀렉트가 열 안에 앉는다 */
+.checklist-table__doc-select {
+  min-width: 180px;
+}

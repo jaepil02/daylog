@@ -89,7 +89,7 @@ claim_mail_send(p_kind mail_kind) RETURNS boolean
 
 | 항목 | 내용 |
 |------|------|
-| 계층 | RPC(앱 호출 **19종** 중 1) · security invoker · volatile |
+| 계층 | RPC(앱 호출 **23종** 중 1) · security invoker · volatile |
 | 처리 | ① mail_settings.receive_enabled 확인(꺼져 있으면 mail.disabled) ② 개인 온디맨드 축(사용자 시간대, 폴백 5/일) + 전 경로 합산 축(app.service_timezone, 폴백 Asia/Seoul, 폴백 500/일) 판정 |
 | 반환 | boolean(에러 없이 통과하면 판정 성공) |
 | GUC | app.mail_user_daily_limit(폴백 5) · app.mail_total_daily_limit(폴백 500) · app.service_timezone(폴백 Asia/Seoul) — 전부 **미설정**이라 폴백값이 실효값이다 |

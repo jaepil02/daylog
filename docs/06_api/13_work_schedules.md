@@ -7,7 +7,7 @@
 
 DayLog는 자율출근제다 — 출퇴근 실적을 기록하지 않고, 그날의 근무 window(효율 분모 산정 범위)만 자기 선언으로 정한다. 전사 정책값(출근 창·기준 근무 시간·휴게 시간)은 app_settings 단일 행이며 admin이 바꾼다. 일별 근무 window(daily_work_schedules)는 본인만 쓰며, 회사 정책값을 참고해 퇴근 시각을 자동 제안받되 최종 저장값은 사용자가 정한다.
 
-이 도메인의 전 표면은 **직접 쿼리**다. daily_work_schedules.upsert(onConflict user_id,work_date) / delete와 app_settings.update(id=1)가 실제 경로이며, 클라이언트가 퇴근 시각을 먼저 계산해 함께 저장한다. **set_daily_schedule RPC는 존재하지 않는다** — 호출부도 생성 타입 Functions 19종에도 없다(2026-08-01 실측). 구 문서가 "DB에는 있으나 앱이 호출하지 않는다"고 적었던 서술은 폐기한다.
+이 도메인의 전 표면은 **직접 쿼리**다. daily_work_schedules.upsert(onConflict user_id,work_date) / delete와 app_settings.update(id=1)가 실제 경로이며, 클라이언트가 퇴근 시각을 먼저 계산해 함께 저장한다. **set_daily_schedule RPC는 존재하지 않는다** — 호출부도 생성 타입 Functions에도 없다(2026-08-01 실측). 구 문서가 "DB에는 있으나 앱이 호출하지 않는다"고 적었던 서술은 폐기한다.
 
 ## 공통 규약
 

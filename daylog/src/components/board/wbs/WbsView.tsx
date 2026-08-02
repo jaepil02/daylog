@@ -66,8 +66,11 @@ export function WbsView() {
   const tasks = useWbsTree();
   const profile = useProfile();
   const { ledTeams, isAdmin } = useTeamRole();
-  /** 담당자 필터(F-TEAM-06)·팀원 목록·상세 열기는 허브 셸 소유 — 3뷰 공유 상태다 */
-  const { assigneeFilter, members, openTask } = useBoardHub();
+  /**
+   * 담당자 필터(F-TEAM-06)·프로젝트 필터(D-30)·팀원 목록·상세 열기는 허브 셸 소유 —
+   * 3뷰 공유 상태다.
+   */
+  const { assigneeFilter, projectFilter, members, openTask } = useBoardHub();
 
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(
     () => new Set<string>(),
@@ -81,15 +84,21 @@ export function WbsView() {
   const roots = useMemo(() => buildWbsTree(tasks ?? []), [tasks]);
   const { byId, position } = useMemo(() => indexTree(roots), [roots]);
 
+  // 담당자·프로젝트 필터를 AND로 결합한다. 둘 다 비어 있으면 match 자체를 넘기지 않아
+  // flattenTree가 필터 계산을 건너뛴다(wbs-tree.ts — match 없으면 전부 표시).
+  const matchesFilter = useMemo(() => {
+    if (assigneeFilter === null && projectFilter === null) return undefined;
+    return (t: Task) =>
+      (assigneeFilter === null || t.userId === assigneeFilter) &&
+      (projectFilter === null ||
+        (projectFilter === "none"
+          ? t.projectId === null
+          : t.projectId === projectFilter));
+  }, [assigneeFilter, projectFilter]);
+
   const rows = useMemo(
-    () =>
-      flattenTree(roots, {
-        collapsed,
-        match: assigneeFilter
-          ? (t: Task) => t.userId === assigneeFilter
-          : undefined,
-      }),
-    [roots, collapsed, assigneeFilter],
+    () => flattenTree(roots, { collapsed, match: matchesFilter }),
+    [roots, collapsed, matchesFilter],
   );
 
   const toggleCollapse = useCallback((id: string) => {
@@ -192,7 +201,7 @@ export function WbsView() {
         <EmptyState
           icon="filter_alt_off"
           title="조건에 맞는 태스크가 없습니다"
-          description="담당자 필터를 해제하면 전체 트리를 볼 수 있습니다."
+          description="필터를 해제하면 전체 트리를 볼 수 있습니다."
         />
       ) : (
         <>

@@ -63,7 +63,7 @@ AI 요약은 DayLog에서 LLM을 부르는 유일한 표면이다. 생성 경로
 | 항목 | 내용 |
 |------|------|
 | 파일 | daylog/src/app/api/summary/route.ts (282행) |
-| 런타임 | export const runtime = "nodejs" · **export const maxDuration = 60**. Claude Opus 5는 thinking이 기본으로 켜져 한 번의 generateObject가 수십 초까지 늘어나는데, 기본 함수 제한으로는 사용자 클릭 경로가 타임아웃으로 끊긴다. 크론 3본(각 300초)과 달리 **사용자 대기 화면**이라 60초로 잡는다 |
+| 런타임 | export const runtime = "nodejs" · **export const maxDuration = 60**. Claude Opus 5는 thinking이 기본으로 켜져 한 번의 generateObject가 수십 초까지 늘어나는데, 기본 함수 제한으로는 사용자 클릭 경로가 타임아웃으로 끊긴다. 크론 4본(각 300초)과 달리 **사용자 대기 화면**이라 60초로 잡는다 |
 | 출력 상한 | **maxOutputTokens = 16000**을 명시한다. 미지정이면 SDK가 모델 최대치를 그대로 max_tokens로 보내고(실측 128000) thinking 토큰이 그 한도를 함께 쓰므로 비스트리밍 호출이 HTTP 타임아웃까지 늘어질 수 있다. 요약 JSON은 수천 토큰이면 충분하고 나머지는 thinking 여유분이다 |
 | 요청 | { period: TODAY \| THIS_WEEK \| LAST_WEEK, force?: boolean } |
 | 성공 | 200 · dbToAiSummary(저장 행) — id · periodStart · periodEnd · content · editedContent · model · generatedAt |

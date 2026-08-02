@@ -2,10 +2,14 @@
 
 > **대상**: 전 개발·평가자
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-02(3차) — **Phase 3-W1 구현·검증 완료 반영**(공수 스냅샷 0780 · 가동률 · F-MS-06 연결 표면): 기능 194 → **196** · 부분 구현 표에서 "태스크 ↔ 마일스톤 연결 표면 없음" 해소
+> **개정일**: 2026-08-02(2차) — **Phase 2(D-31 산출물·마일스톤) 구현·검증 완료 반영** · 코드 결함 4건 해소 처리(보드 project 에러 정제 · board.link_cross_project 정제 · 프로젝트 변이 3종 0행 확인 · 링크 변이 2종 0행 확인 — 전부 2026-08-02 수정, tsc 0오류·빌드 성공 확인)
+> **개정일**: 2026-08-02(2차) — **Phase 3-W2 완료 처리**: 잔여 4건 해소(크론형 알림 kind 4종 · 활성 멤버 투입 정보 변경 표면 · CLOSED 재개 표면 · 산출물 체크리스트) · 크론 daily-notify를 **미검증 절에 등재**(로컬 service role 키 부재 — 구현 부재가 아니다) · 우선순위 분포 재계수(196 → **201** · P0 119 · P1 74 · P2 8)
+> **개정일**: 2026-08-02 — 프로젝트 도메인(D-30 Phase 1) 기능 16종 등재로 우선순위 분포 재계수(161 → **177** · P0 106 · P1 65 · P2 6) · **"Phase 1 docs 잔여" 6건 완료 처리** · 프로젝트 축 코드 결함 3건 신규 등재
 > **개정일**: 2026-08-01 — 잔여 작업 절을 실측(코드 전수 정독 · 라이브 DB 전수 조회 · 실브라우저 조작 ↔ DB 행 대조) 기준으로 전면 재작성했다. 해결된 항목을 내리고 코드 결함·정합 미비 10건을 새로 등재했으며, **구현 부재와 검증 부재를 별도 절로 갈랐다**
 > **원천**: docs/CLAUDE.md(범위 규약) · .omc/handoffs/asbuilt/app_facts.md(앱 서버·데이터 계층 전수) · db_facts.md(라이브 DB 전수) · component_facts.md(UI 컴포넌트 전수) · screen_verify_20260801.md(실브라우저 ↔ DB 대조) · db_verify_20260801.md · daylog/src 직접 확인(2026-08-01 · HEAD 7f9182c)
 
-161개 기능의 우선순위 분포와, 구현되지 않았거나 부분 구현에 그친 항목의 정본을 담는다. 우선순위 값은 [../02_features](../02_features/README.md)의 각 도메인 파일이 F-ID별로 확정하며, 본 문서는 그 값을 도메인별로 재계수한 결과다.
+201개 기능의 우선순위 분포와, 구현되지 않았거나 부분 구현에 그친 항목의 정본을 담는다. 우선순위 값은 [../02_features](../02_features/README.md)의 각 도메인 파일이 F-ID별로 확정하며, 본 문서는 그 값을 도메인별로 재계수한 결과다.
 
 ## 우선순위 정의
 
@@ -22,7 +26,7 @@
 | 01 인증·계정 발급·온보딩 | AUTH | 7 | 3 | 0 | 10 |
 | 01 인증·계정 발급·온보딩 | ONB | 5 | 0 | 0 | 5 |
 | 02 대시보드 | DASH | 4 | 1 | 0 | 5 |
-| 03 업무기록 | LOG | 10 | 9 | 0 | 19 |
+| 03 업무기록 | LOG | 10 | 10 | 0 | 20 |
 | 04 빠른기록 | QUICK | 3 | 4 | 0 | 7 |
 | 05 주간 | WEEK | 3 | 4 | 0 | 7 |
 | 06 보드·태스크 | BOARD | 10 | 15 | 3 | 28 |
@@ -33,12 +37,17 @@
 | 10 메일 | MAIL | 4 | 2 | 0 | 6 |
 | 11 공통 | CMN | 7 | 2 | 0 | 9 |
 | 12 팀·권한 | TEAM | 12 | 6 | 0 | 18 |
-| 13 알림 | NTF | 9 | 3 | 0 | 12 |
-| **합계** | | **98** | **59** | **4** | **161** |
+| 13 알림 | NTF | 9 | 4 | 0 | 13 |
+| 14 프로젝트 | PRJ | 6 | 3 | 1 | 10 |
+| 14 프로젝트 | PMB | 2 | 5 | 1 | 8 |
+| 15 산출물·마일스톤·체크리스트 | DOC | 8 | 2 | 1 | 11 |
+| 15 산출물·마일스톤·체크리스트 | MS | 2 | 3 | 1 | 6 |
+| 15 산출물·마일스톤·체크리스트 | CHK | 3 | 0 | 0 | 3 |
+| **합계** | | **119** | **74** | **8** | **201** |
 
-P0가 다수인 이유는 as-built 정본의 특성이다 — 이미 구현·배포된 기능 대부분이 매일의 주 사용 흐름(기록·조회·협업·알림)에 직결된다. P2는 **4건**뿐이다 — F-BOARD-20 · F-BOARD-23 · F-BOARD-27 · F-AI-07.
+P0가 다수인 이유는 as-built 정본의 특성이다 — 이미 구현·배포된 기능 대부분이 매일의 주 사용 흐름(기록·조회·협업·알림)에 직결된다. P2는 **8건**뿐이다 — F-BOARD-20 · F-BOARD-23 · F-BOARD-27 · F-AI-07 · F-PRJ-06(보관) · F-PMB-04(과투입 경고) · **F-DOC-10**(문서 폐기) · **F-MS-06**(태스크 연결 축).
 
-> 위 표는 [../02_features](../02_features/README.md)의 F-ID별 P값을 도메인별로 다시 센 **파생 집계**다(2026-08-01 재채번 161 기준). 기능 채번이 바뀌면 같은 변경 단위에서 이 표를 다시 세고 인용한 F-ID도 함께 갱신한다.
+> 위 표는 [../02_features](../02_features/README.md)의 F-ID별 P값을 도메인별로 다시 센 **파생 집계**다(2026-08-02 Phase 3-W2 등재 후 201 기준). 기능 채번이 바뀌면 같은 변경 단위에서 이 표를 다시 세고 인용한 F-ID도 함께 갱신한다.
 
 ## 잔여 작업 정본
 
@@ -58,7 +67,6 @@ as-built 문서군은 구현된 것만 현행으로 서술한다. 이 절이 **�
 
 | 항목 | 상태 |
 |------|------|
-| 크론형 kind 4종 | 마감 임박·다이제스트(팀·전사)·초대 만료·발송 실패 알림 — vercel.json에 대응 크론이 없고 크론 코드가 notifications 테이블을 건드리는 지점이 0건이다 |
 | activity_prefs 설정 | notification_settings에 해당 컬럼이 없다 — 그룹별 인앱/메일 토글 UI가 없고 발화는 전부 무조건이다 |
 | 메일 병행 | 알림 kind 어디에도 메일 발송 로직이 연결돼 있지 않다. daily-report·log-reminder 메일 크론은 알림 도메인과 무관하게 독립 존속한다 |
 | 보존 정리 크론 | "읽음 후 90일 경과 hard delete" 주간 크론이 코드에 없다 |
@@ -69,7 +77,6 @@ as-built 문서군은 구현된 것만 현행으로 서술한다. 이 절이 **�
 |------|------|
 | **설정 "열람 범위 고지" 문안 3건이 사실과 반대다** | 화면이 "30분 슬롯별 기록과 **메모 원문이 그대로 보입니다**"라고 적지만 팀 열람 경로(team_overview · member_summary · member_task_entries)는 memo를 반환하지 않는다. "난이도·**제한 시간**"의 제한 시간은 0630에서 컬럼이 삭제됐다. "**타임시트 확정본**"과 "설정 화면의 **내 타임시트** 섹션"은 둘 다 존재하지 않는다(확정은 폐지 · 섹션 없음). **전역 불변식과 정면으로 어긋나는 문안이라 우선순위가 높다** |
 | 설정 페이지 부제가 없는 섹션을 안내한다 | 부제가 "프로필·카테고리·알림·메일 리포트·**타임시트**를 관리하고"인데 설정에 타임시트 섹션이 없다 |
-| 링크 변이 2종에 0행 확인이 없다 | daylog/src/lib/data/mutations/taskLinks.ts의 updateTaskLinkType·deleteTaskLink가 .select()를 붙이지 않아 **RLS 불통과(0행)를 성공으로 처리한다.** 같은 파일군의 team.ts는 assertAffected 헬퍼로, plan.ts·attachments.ts는 같은 사유의 개별 검사로 영향 행 수를 확인하는데 **이 둘만 예외**다 |
 | 코드 주석이 낡았다(11건) | 대표 사례 — lib/types.ts 헤더가 "테이블 22 · RPC 24 · enum 10"이라 적지만 실측은 테이블 23 · 함수 19 · enum 10이다. lib/data/timesheets.ts는 폐지된 create_timesheet RPC를 존재하는 것처럼 서술한다. mutations/attachments.ts는 코드에 없는 board.attachment_not_found를 인용한다. lib/cron/log-reminder.ts는 "notifications 테이블 자체가 없다"고 적지만 존재한다. **lib/work-slots.ts는 정본을 db_migration/0750 · 0950 · 1030으로 인용하는데 그 세 파일이 존재하지 않는다.** mutations/team.ts · worklog.ts는 "앱 RPC 14종"이라는 낡은 수를 인용한다 |
 | teams 테이블 코멘트가 삭제된 컬럼을 언급한다 | 코멘트가 "이름·**설명**만 담고"라고 적지만 description 컬럼은 0640에서 삭제됐다 |
 | task_activity_kind에 죽은 라벨이 있다 | ESTIMATE_CHANGED는 estimated_minutes 삭제(0630)로 발화 경로가 사라졌다. 라이브 분포에도 0건이다 |
@@ -108,7 +115,7 @@ as-built 문서군은 구현된 것만 현행으로 서술한다. 이 절이 **�
 |------|-------------|
 | 초대 발급/재발송/취소 · 계정 비활성화/복구 · 인수인계 | 프로덕션에서 **의도적으로 실행하지 않았다** — 실제 메일 발송·계정 차단·업무 대량 이관이라 되돌릴 수 없다. 화면과 권한 게이트까지만 확인했다 |
 | 메일 발송(온디맨드) | 같은 이유로 실행하지 않았다. "지금 보내기" 버튼과 "오늘 0/5회" 표시만 확인했다 |
-| 크론 3종 | Bearer CRON_SECRET이 필요하고 스케줄 실행을 기다려야 한다 |
+| 크론 4종 | Bearer CRON_SECRET이 필요하고 스케줄 실행을 기다려야 한다. **daily-notify(크론형 알림 4종 · 2026-08-02 신설)** 는 여기에 더해 SUPABASE_SERVICE_ROLE_KEY가 로컬에 없어 실발화를 확인하지 못했다 — 대상 선정 질의를 SQL로 재현해 대조하는 데까지만 수행했고(due_soon 0 · digest 대상 존재 · invite 0 · mail_fail 0 · admin 2 · leader 3), 실INSERT·스케줄 트리거는 배포 환경 동작을 전제한다 |
 | 초대 수락 · 비밀번호 재설정 요청·설정 · 최초 로그인 초기 확인 화면 | 메일 링크가 필요해 실제 발송 없이는 진입할 수 없다 |
 | 팀원 상세 제자리 패널 | 이번 회차에서 열지 못했다 |
 
@@ -116,12 +123,35 @@ as-built 문서군은 구현된 것만 현행으로 서술한다. 이 절이 **�
 
 ### 영구 제외와의 구분
 
-다음은 잔여가 아니라 **제품 방향상 두지 않기로 확정한 것**이며 등재처는 [02_goals_scope.md](./02_goals_scope.md)의 Out 범위다 — 빠른기록 자동 30분 경계 루프 · 채팅 · 게시판·공지 · 프로젝트 · 결재형 보고 · 대댓글 · 멘션 · 자기 회원가입 · 근태(출퇴근 실적) · 다크 모드.
+다음은 잔여가 아니라 **제품 방향상 두지 않기로 확정한 것**이며 등재처는 [02_goals_scope.md](./02_goals_scope.md)의 Out 범위다 — 빠른기록 자동 30분 경계 루프 · 채팅 · 게시판·공지 · 결재형 보고 · 대댓글 · 멘션 · 자기 회원가입 · 근태(출퇴근 실적) · 다크 모드 · **PLM/ALM 영역**(품목 마스터 · BOM · 설계변경 · 요구사항 추적 · 빌드/릴리즈 — D-32).
+
+> **프로젝트는 2026-08-02에 이 목록에서 빠졌다.** 종전 "영구 제외"였으나 D-30으로 도입이 확정돼 **미착수 잔여**로 이관됐다. 산출물 문서·버전관리(D-31)도 같은 시점에 잔여로 등재됐다. 착수 단위는 아래와 같다.
+
+### 프로젝트·산출물 확장 (D-30~D-32 · 미착수)
+
+| Phase | 범위 | 마이그레이션 | 상태 |
+|:--:|---|---|---|
+| **1** | projects · project_members · tasks.project_id · RLS 헬퍼 6종 · 가드 3종 수정(컬럼 잠금 9→10 · 링크 경계 프로젝트 전환 · project_id 변경 시 링크 검증) · 프로젝트 목록/개요/투입 인력 화면 · 보드 프로젝트 필터 · 태스크 생성/상세 프로젝트 필드 · handover 프로젝트 이관·PM 승계 · 과투입 집계(user_allocation_totals) | 0700~0731 | **완료(2026-08-02)** — 4계정 실브라우저 + DB 행 대조 검증 |
+| **2** | documents · document_versions · document_access_logs · project_milestones · tasks.milestone_id(잠금 11컬럼) · project-docs 버킷 · 문서 등록/버전 업로드/검토·승인/정본/다운로드/접근 감사 · 마일스톤 · RPC 5종 · 알림 kind 3종 | 0740~0770 · 1010 | **완료(2026-08-02)** — DB 13항목 + 실브라우저 전 흐름(등록→실파일 업로드→검토→승인→정본 v1.0→실다운로드→감사 2건) + Storage 실오브젝트 검증 |
+| **3-W1** | work_log_entries.project_id 공수 스냅샷(D6 — 서버 강제 상속·직접 지정 검증·백필) · project_workload 가동률 집계·표시(실적 열·총 공수) · **F-MS-06 태스크 ↔ 마일스톤 연결 표면** | 0780 | **완료(2026-08-02)** — 실브라우저 7시나리오 ↔ DB 대조(직접 지정·강제 상속·스냅샷 불변·원자 비움·진척 0/2건·실적 21h/6h 수기 검산·가드 발화) |
+| **3-W2** | 산출물 체크리스트(항목 기반 · 연결이 곧 체크) · 크론형 알림 4종(마감 임박·팀 다이제스트·초대 만료·발송 실패) · 활성 멤버 투입 정보 변경 · CLOSED 재개·보관 해제 | 0790 | **완료(2026-08-02)** — 체크리스트·멤버 변경·재개는 실브라우저 ↔ DB 대조 검증(항목 2건 등록 → 문서 연결 → 요약 1/1·1/1 · 교차 프로젝트 가드 발화 · 투입률 40→50 · PM 역할 잠금 · CLOSED→PLANNED 재개 · 보관→해제 왕복). **크론형 알림은 로컬 실발화 미검증**(위 미검증 절) |
+
+Phase 1의 보안 핵심은 tasks_column_guard 잠금 목록에 project_id를 넣는 것이었다(팀원의 임의 변경 = 가시성 우회) — 구현·검증 완료(팀원 세션에서 team.field_locked 실측).
+
+**Phase 1 docs 잔여(코드보다 문서가 늦은 부분)** — **2026-08-02 6건 전부 완료**. 등재와 함께 기능 수·에러 코드 고정 기준을 재계산했다(기능 161 → **177** · 에러 코드 56 → **61종 13네임스페이스**).
+- ✅ 02_features: [../02_features/16_projects.md](../02_features/16_projects.md) 신설(F-PRJ 10 · F-PMB 6) · 06_board_tasks.md의 링크 경계 서술을 프로젝트 축으로 개정(종전 팀 경계 서술은 폐지 표기로 보존)
+- ✅ 05_database: [../05_database/15_projects.md](../05_database/15_projects.md) 신설(projects · project_members) · 가드 개정분 등재(tasks_column_guard 10컬럼 · task_links_guard 프로젝트 경계 · 신설 2종) · RLS 74 정합
+- ✅ 06_api: [../06_api/17_projects.md](../06_api/17_projects.md) 신설(RPC 4종) · handover_user 개정분 반영 · 앱 RPC 19 → 23 전수 갱신
+- ✅ 07_screen: [../07_screen/15_projects.md](../07_screen/15_projects.md) 신설(PROJ 3본) · 인벤토리 23본 · 추적성 파생 집계 재계수
+- ✅ 09_glossary: project 네임스페이스 5종 + board.link_cross_project 등재 · **board.link_cross_team 폐지 표기** · enum 13종/50라벨
+- ✅ 03_requirements: [../03_requirements/19_projects.md](../03_requirements/19_projects.md) 신설(REQ-PRJ-01~22) · 추적성 갱신
+
+**Phase 1에서 새로 드러났던 코드 결함은 전부 해소됐다(2026-08-02)** — 보드 경로 project 에러 정제(mutations/team.ts TEAM_ERROR_TEXT에 project.field_locked · project.not_member 추가) · board.link_cross_project 정제(taskLinks.ts LINK_ERROR_TEXT의 폐지 문안 link_cross_team을 신규 코드로 교체) · 프로젝트 변이 3종 0행 확인(mutations/projects.ts에 .select + assertAffected) · 링크 변이 2종 0행 확인(taskLinks.ts updateTaskLinkType · deleteTaskLink 동일 패치). 같은 구멍을 문서 도메인 변이(mutations/documents.ts 2종 · milestones.ts 2종)에도 선제 적용했다. 전부 tsc 0오류 · 프로덕션 빌드 성공으로 확인했고, 결함 표에서 내렸다.
 
 ## 관련 문서
 
 - [02_goals_scope.md](./02_goals_scope.md) — Out 범위(영구 제외 항목 — 본 절의 "잔여 작업"과는 구분된다)
 - [04_domain_map.md](./04_domain_map.md) — 도메인별 기능 수·의존 관계
 - [06_design_decisions.md](./06_design_decisions.md) — 확정 의사결정 D-01~D-29
-- [../02_features/README.md](../02_features/README.md) — 161개 기능 전체 명세·F-ID별 우선순위 정본
+- [../02_features/README.md](../02_features/README.md) — 201개 기능 전체 명세·F-ID별 우선순위 정본
 - [../03_requirements/14_acceptance_criteria.md](../03_requirements/14_acceptance_criteria.md) — 인수 기준·검증 방법

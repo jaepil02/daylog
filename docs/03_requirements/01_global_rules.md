@@ -43,7 +43,7 @@ notifications.kind는 enum이 아니라 text + CHECK(kind = upper(kind))이며 �
 | 관리자 | 팀장의 상위집합이며 범위가 전사다 — 계정 발급·비활성화·인수인계·역할 변경·팀 관리·카테고리·회사 정책·타임시트 조회. private.is_admin()로 판정하며 판정 소스는 profiles.is_admin이다 |
 | 팀 | 같은 팀 소속(private.my_team_ids())의 공유 자원 조회 — profiles 표시명·team_members·teams |
 | 전원 | authenticated 전원 열람 — categories · holidays · app_settings |
-| 서버 | 서버 전용 컨텍스트 — LLM·메일·관리 경로는 Route Handler 15본(Node.js 런타임), 원자·복합 연산은 RPC 19종. 단순 변이는 RLS가 걸린 브라우저 클라이언트 write로 처리한다(Server Actions 미채택) |
+| 서버 | 서버 전용 컨텍스트 — LLM·메일·관리 경로는 Route Handler 16본(Node.js 런타임), 원자·복합 연산은 RPC 29종. 단순 변이는 RLS가 걸린 브라우저 클라이언트 write로 처리한다(Server Actions 미채택) |
 | 시스템 | Vercel 크론 3종이 CRON_SECRET 검증 후 service role로 수행하거나 DB 트리거 39개·security definer 29종이 자동 처리한다 |
 
 ---
@@ -71,10 +71,10 @@ notifications.kind는 enum이 아니라 text + CHECK(kind = upper(kind))이며 �
 | REQ-GLB-17 | 집계 DB 수행·단일 범위 조회 | 카테고리·태스크·효율·팀 집계는 DB에서 수행하고 클라이언트 집계를 두지 않는다. 이미 로드한 단일 조회 결과에서 비율·목록을 파생하는 표시 계산은 집계 재구현이 아니므로 허용한다. 주간 등 기간 조회는 일자별 반복 조회(N+1)를 금지하고 단일 범위 쿼리 또는 기간 인자 함수 1회 호출로 수행한다 — 팀 인원 단위 반복 호출도 같은 금지 대상이며 다인 조회는 team_overview 1회로 처리한다. 대량 목록은 서버측 range 쪽 나눔 또는 축별 고정 왕복으로 조회하고, PostgREST 범위 초과(PGRST103)는 총건수 재조회로 흡수한다. | 서버 | P0 |
 | REQ-GLB-18 | 알림 기록 경로 단일화 | 인앱 알림은 단일 채널이며 메일 병행을 두지 않는다. notifications에 INSERT 정책을 만들지 않아 기록 경로를 private.push_notification(definer · authenticated EXECUTE 없음)과 service role 둘로 한정한다. 사용자는 read_at·snooze_until 2컬럼만 갱신할 수 있고 그 밖의 컬럼 변경은 notifications_column_guard가 notification.field_locked로 거부한다 — 코얼레싱 UPDATE는 push_notification이 트랜잭션 로컬 GUC app.notify_writer로 스스로 면제받는다. 스누즈는 알림별 서버 영속 축(snooze_until) 하나이며 전역 스누즈 시간 설정을 두지 않는다. 재부상은 서버 발화 없이 조회 시점 필터로 판정한다. | 본인 / 시스템 | P0 |
 | REQ-GLB-19 | 열람 감사 원장 | 타인 데이터의 집계 열람은 team_access_logs에 열람자·대상자·팀·범위(access_scope)·시각을 남긴다 — team_overview는 구성원 수만큼, member_summary·member_task_entries는 호출 1건당 1행이다. 감사 원장은 append-only이며 SELECT 정책은 대상자 본인 또는 관리자로 한정한다. 열람 사실을 남긴다는 점을 화면 문안으로 고지하고, 잘못된 입력(기간 역전 등)으로는 조회를 보내지 않아 무의미한 감사 행이 쌓이지 않게 한다. | 팀장 / 관리자 | P0 |
-| REQ-GLB-20 | 에러 코드 규약·정제 계층 | 에러 코드는 {namespace}.{snake_case} + HTTP 상태 형식이며 전수는 **56종 12네임스페이스**다(앱 소스 grep 55종 · 11네임스페이스 + DB 함수 RAISE 전용 1종). DB 트리거·RPC는 도메인 코드 문자열을 RAISE하고, 데이터 계층의 toApiError가 ① ApiError 통과 → ② RPC RAISE 정규식 → ③ 제약명 매핑 → ④ SQLSTATE 콜백 → ⑤ 기본 매핑 순으로 판정한다(순서 변경 금지 — RPC가 명시한 코드가 오버라이드보다 먼저 보호돼야 한다). 기본 SQLSTATE 매핑은 23505 → common.conflict(409) · 23514 → common.validation_failed(400) · 23503 → common.invalid_reference(422) · 42501 → auth.forbidden(403) · 그 외 common.unknown이다. toApiError는 상태 400·메시지=코드 문자열로 떨어뜨리므로 각 도메인 모듈이 refine 함수로 상태와 한국어 문안을 되돌린다 — 코드 문자열이 그대로 사용자 문안이 되는 경로를 남기지 않는다. Route Handler 실패 응답 포맷은 {code, message} 단일 규격이며 Supabase 원문 오류·키·내부 식별자를 싣지 않는다. | 서버 | P0 |
+| REQ-GLB-20 | 에러 코드 규약·정제 계층 | 에러 코드는 {namespace}.{snake_case} + HTTP 상태 형식이며 전수는 **61종 13네임스페이스**다(앱 소스 grep 59종 · 12네임스페이스 + DB 함수 RAISE 전용 2종). DB 트리거·RPC는 도메인 코드 문자열을 RAISE하고, 데이터 계층의 toApiError가 ① ApiError 통과 → ② RPC RAISE 정규식 → ③ 제약명 매핑 → ④ SQLSTATE 콜백 → ⑤ 기본 매핑 순으로 판정한다(순서 변경 금지 — RPC가 명시한 코드가 오버라이드보다 먼저 보호돼야 한다). 기본 SQLSTATE 매핑은 23505 → common.conflict(409) · 23514 → common.validation_failed(400) · 23503 → common.invalid_reference(422) · 42501 → auth.forbidden(403) · 그 외 common.unknown이다. toApiError는 상태 400·메시지=코드 문자열로 떨어뜨리므로 각 도메인 모듈이 refine 함수로 상태와 한국어 문안을 되돌린다 — 코드 문자열이 그대로 사용자 문안이 되는 경로를 남기지 않는다. Route Handler 실패 응답 포맷은 {code, message} 단일 규격이며 Supabase 원문 오류·키·내부 식별자를 싣지 않는다. | 서버 | P0 |
 | REQ-GLB-21 | 기간·소요 단위 | 기간값은 저장값·파생값을 통틀어 integer 분(minute)이다. numeric을 쓰는 것은 비율·계수뿐이다 — 동시 진행 밀도 · 효율 성분 3종 · 효율 점수 · tasks.sort_key. 화면 표기는 분을 "N시간 M분"으로 포맷하되 저장·전달 계약은 분 정수를 유지한다. | 시스템 | P0 |
 | REQ-GLB-22 | 입력 단위 이원화 | 시간 입력 단위는 하나가 아니며 강제 지점도 다르다. **① 업무 기록 슬롯은 30분 고정**이며 work_logs.logged_at의 UTC 30분 그리드 CHECK가 DB 계층에서 강제한다(REQ-GLB-05). **② 설정 계열 시간은 10분 단위**다 — 개인 근무시간·일별 근무시간·제외 시간대·출근 창이 대상이며 daylog/src/lib/time.ts의 TIME_STEP_MINUTES = 10과 isTimeStepBoundary가 **앱에서만** 검증한다(DB는 end > start 순서 CHECK만 본다). 종전의 설정 계열 30분 격자 강제는 폐지됐다. **③ 마감(tasks.due_at)은 정시 단위 timestamptz**이며 화면이 0~23시 셀렉트로 입력받고 기본값은 18시다(DEFAULT_DUE_HOUR) — DB에 시각 단위 CHECK는 없다. 세 축을 섞지 않는다: 근무시간을 10분 단위로 정해도 기록 슬롯은 30분 격자에 스냅되며, 효율 분모는 근무 window를 30분 격자로 내림·올림해 전개한다. ②·③은 앱 검증이라 서버가 최종 방어선이 아니라는 점을 설계에 반영한다. | 본인 / 관리자 | P0 |
-| REQ-GLB-23 | 선후행 의존관계 분리 | 태스크 간 **시간 선후 제약**은 tasks.parent_id(포함 관계 · WBS)와 축이 다르므로 별도 테이블 task_links로 둔다 — 한 태스크가 선행·후행을 여럿 가질 수 있어 컬럼으로 표현되지 않는다. 종류는 task_link_type 4값(FS·SS·FF·SF)이고 기본값은 FS이며 **지연(lag) 컬럼을 두지 않는다**(자동 스케줄링을 켜지 않아 소비처가 없다). 무결성은 DB가 최종 강제한다 — 자기참조는 CHECK(source_id <> target_id), 중복 쌍은 UNIQUE(source_id, target_id), 팀 경계와 순환은 task_links_guard 트리거(board.link_cross_team · board.link_cycle)가 막는다. 순환 탐색 트리거는 RLS로 가려진 링크까지 봐야 판정이 헐거워지지 않으므로 security definer다. **쓰기 권한은 기간 컬럼(start_date · due_at)과 같은 축**(팀장·관리자)이다 — 팀원에게 링크만 열면 기간은 못 바꾸면서 제약만 거는 모순이 생긴다. | 팀장 / 관리자 | P0 |
+| REQ-GLB-23 | 선후행 의존관계 분리 | 태스크 간 **시간 선후 제약**은 tasks.parent_id(포함 관계 · WBS)와 축이 다르므로 별도 테이블 task_links로 둔다 — 한 태스크가 선행·후행을 여럿 가질 수 있어 컬럼으로 표현되지 않는다. 종류는 task_link_type 4값(FS·SS·FF·SF)이고 기본값은 FS이며 **지연(lag) 컬럼을 두지 않는다**(자동 스케줄링을 켜지 않아 소비처가 없다). 무결성은 DB가 최종 강제한다 — 자기참조는 CHECK(source_id <> target_id), 중복 쌍은 UNIQUE(source_id, target_id), **프로젝트 경계**와 순환은 task_links_guard 트리거(**board.link_cross_project** · board.link_cycle)가 막고 링크 걸린 태스크의 프로젝트 이동은 tasks_project_link_guard가 차단한다(2026-08-02 · 0720 — 종전 팀 경계와 board.link_cross_team은 폐지됐다). 순환 탐색 트리거는 RLS로 가려진 링크까지 봐야 판정이 헐거워지지 않으므로 security definer다. **쓰기 권한은 기간 컬럼(start_date · due_at)과 같은 축**(팀장·관리자)이다 — 팀원에게 링크만 열면 기간은 못 바꾸면서 제약만 거는 모순이 생긴다. | 팀장 / 관리자 | P0 |
 | REQ-GLB-24 | 팀원 진행 상태 전용 편집 | 팀 태스크에서 담당자(팀원)가 바꿀 수 있는 메타 컬럼은 **진행 상태(status) 하나뿐**이다. tasks_column_guard가 리더 전용 **9컬럼**(담당자 · 팀 · 제목 · 설명 · 중요도 · 난이도 · 시작일 · 마감 시각 · 상위 태스크)의 변경을 team.field_locked(403)로 거부하며, 판정 기준은 **변경 전 팀(OLD.team_id)**이라 팀을 옮기며 권한을 만들어내는 우회가 불가능하다. 팀 이동(team_id)은 가시성 경계를 바꾸는 행위라 팀장으로도 부족하고 관리자 전용이다. **정렬 키(sort_key)는 의도적으로 잠그지 않는다** — 상태 변경과 같은 UPDATE에 실리므로 잠그면 팀원의 상태 변경 자체가 막힌다. 세션 사용자가 없는 신뢰 경로(마이그레이션 · service role)는 가드 첫 분기에서 통과시킨다. | 본인 / 팀장 | P0 |
 
 ---
@@ -112,7 +112,7 @@ notifications.kind는 enum이 아니라 text + CHECK(kind = upper(kind))이며 �
 | common.invalid_reference | 422 | FK 위반(23503) 기본 매핑 |
 | common.unknown | 500 | 미분류 실패 |
 | team.field_locked | 403 | 리더 전용 9컬럼 변경 시도(REQ-GLB-24) |
-| board.link_cross_team | 422 | 서로 다른 팀의 태스크 연결(REQ-GLB-23) |
+| board.link_cross_project | 400(현행) / 422(설계값) | 프로젝트 경계를 넘는 태스크 연결(REQ-GLB-23). 종전 board.link_cross_team은 폐지됐다 |
 | board.link_cycle | 422 | 선후행 링크 순환(REQ-GLB-23) |
 
 ---
@@ -120,7 +120,7 @@ notifications.kind는 enum이 아니라 text + CHECK(kind = upper(kind))이며 �
 ## 관련 문서
 
 - [../09_glossary/03_enums_state_machines.md](../09_glossary/03_enums_state_machines.md) — enum·상태 머신 정본
-- [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md) — 에러 코드 56종 정본
+- [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md) — 에러 코드 61종 정본
 - [../09_glossary/05_units_and_time.md](../09_glossary/05_units_and_time.md) — 입력 단위 3축·시간 축 2종 정본
 - [../05_database/README.md](../05_database/README.md) — 테이블·RLS·함수·트리거 정본
 - [../10_security/README.md](../10_security/README.md) — 인증·RLS·RBAC·시크릿·LLM 보안

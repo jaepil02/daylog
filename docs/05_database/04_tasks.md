@@ -2,12 +2,16 @@
 
 > **대상**: DayLog — 태스크 도메인 6테이블(tasks · task_issues · task_activities · task_comments · task_attachments · task_links)
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-02(2차) — 마일스톤 축(0770) 반영: tasks.milestone_id 신설(17 → **18컬럼** · FK 6 · 인덱스 7 · 트리거 8) · 컬럼 가드 잠금 10 → **11컬럼** · tasks_milestone_guard 신설(마일스톤·태스크 프로젝트 일치)
+> **개정일**: 2026-08-02 — 프로젝트 축(0720) 반영: tasks.project_id 신설(16 → **17컬럼** · FK 5 · 인덱스 6 · 트리거 7) · 컬럼 가드 잠금 9 → **10컬럼** + 프로젝트 분기 3항 · 링크 가드 경계를 팀 동일성 → **프로젝트 동일성**으로 교체(board.link_cross_team 폐지) · 링크 쓰기 권한에 프로젝트 PM/PL 축 추가
 > **개정일**: 2026-08-01 — task_links 신설(0680) 흡수 · due_date → due_at 전환과 estimated_minutes 삭제(0630) · 컬럼 가드 잠금 5 → 9컬럼(0650) · task_promotion_chain 신설(0660) 반영
 > **원천**: db_migration/0040_tasks.sql · db_migration/0040_tasks_team_required_fix.sql · db_migration/0045_task_collab.sql · db_migration/0110_indexes.sql · db_migration/0210_rls_policies.sql · db_migration/0210_tasks_insert_team_required_fix.sql · db_migration/0300_no_personal_tasks_guard_fix.sql · db_migration/0510_rpc_tasks.sql · db_migration/0540_handover_rpc.sql · db_migration/0600_notifications.sql · db_migration/0630_efficiency_v6_three_axes.sql · db_migration/0631_due_at_legacy_realign.sql · db_migration/0650_member_status_only_guard.sql · db_migration/0660_task_promotion_chain.sql · db_migration/0680_task_links.sql · 라이브 Supabase 실측(2026-08-01 — pg_attribute attnum 결번 · pg_constraint · pg_trigger · 가드 본문 prosrc · 역할별 UPDATE 실행 시험)
 
 칸반·간트·WBS 세 뷰가 같은 tasks 테이블 하나를 본다. 태스크에는 이슈 보고(task_issues)·변경 이력(task_activities)·댓글(task_comments)·첨부(task_attachments)·선후행 링크(task_links)가 딸리며, 부속 5종은 소유자 컬럼이 아니라 **대상 태스크의 가시성을 상속**한다.
 
-**tasks.team_id는 NOT NULL이다** — 개인(무팀) 태스크가 존재하지 않는다. 생성은 관할 리더·admin만 할 수 있고, 담당자(MEMBER)가 스스로 바꿀 수 있는 메타 컬럼은 **진행 상태(status) 하나뿐**이다 — 나머지 **9컬럼**은 관할 리더·admin에게만 열린다. 이 두 규칙이 "담당자가 자기 점수의 입력을 조작할 수 없다"는 성질의 근거다.
+**tasks.team_id는 NOT NULL이다** — 개인(무팀) 태스크가 존재하지 않는다. 생성은 관할 리더·admin(또는 프로젝트 PM/PL)만 할 수 있고, 담당자(MEMBER)가 스스로 바꿀 수 있는 메타 컬럼은 **진행 상태(status) 하나뿐**이다 — 나머지 **11컬럼**은 관할 리더·admin·관련 프로젝트 PM/PL에게만 열린다. 이 두 규칙이 "담당자가 자기 점수의 입력을 조작할 수 없다"는 성질의 근거다.
+
+**2026-08-02(D-30 Phase 1)**: tasks에 project_id가 더해져 **team_id(필수)·project_id(선택) 2축 귀속**이 됐다. 잠금이 9 → 10컬럼이 되고 링크 경계가 팀 동일성에서 **프로젝트 동일성**으로 교체됐다 — 프로젝트 축 자체의 정본은 [15_projects.md](./15_projects.md)다.
 
 ---
 
@@ -44,27 +48,33 @@ task_links는 0680에서 신설된 23번째 테이블이라 **번호를 맨 뒤�
 | start_date | date | Y | | 시작일(간트 축). **가드 잠금 컬럼** |
 | due_at | timestamptz | Y | | 마감 **시각**. **가드 잠금 컬럼**. v6 due_rate의 준수 판정 기준이자 difficulty_rate의 마감 도래 판정 입력 |
 | parent_id | uuid | Y | FK → tasks.id (**SET NULL**) | WBS 상위 태스크. 자기 참조. **가드 잠금 컬럼**(0650) |
+| **project_id** | uuid | Y | FK → projects.id (**RESTRICT**) | 실행 축 귀속(0720 · D-30). **NULL은 사내·간접 업무**다. **가드 잠금 컬럼**(변경은 admin 또는 이동 전후 프로젝트 양쪽의 PM/PL) |
 | sort_key | numeric | N | | fractional ordering 키. **DEFAULT가 없다** — 삽입 경로가 반드시 값을 계산해 넣는다. **의도적으로 잠그지 않는다** |
 | completed_at | timestamptz | Y | | 완료 시각. sync_completed_at 트리거가 관리한다 |
 | created_at | timestamptz | N | | DEFAULT now() |
 | updated_at | timestamptz | N | | DEFAULT now() + tasks_set_updated_at 트리거 |
 
-- **16컬럼이다.** due_date·estimated_minutes는 0630에서 삭제됐고 마감은 timestamptz due_at 하나로 통일됐다. 라이브 attnum에 10·12가 결번이고 due_at이 18을 받아 물리 컬럼 순서상 맨 뒤에 온다.
-- 제약: PK(id) · UQ(user_id, id) · CHECK **2종**(tasks_difficulty_chk 1~5 · tasks_title_len_chk 1~100) · FK 4종(user_id CASCADE · team_id **RESTRICT** · created_by SET NULL · parent_id SET NULL).
-- 인덱스 5종: tasks_pkey · tasks_user_id_id_key · tasks_parent_id_idx(부분, parent_id IS NOT NULL) · tasks_team_user_idx(team_id, user_id) · tasks_user_status_sort_idx(user_id, status, sort_key — 칸반 컬럼 정렬 축).
-- 트리거 **6종**: tasks_column_guard(BEFORE I/U) · tasks_hierarchy_guard(BEFORE I/U OF parent_id) · tasks_sync_completed_at(BEFORE I/U) · tasks_set_updated_at(BEFORE U) · tasks_activity_log_insert(AFTER I) · tasks_activity_log_update(**AFTER U OF status, user_id, due_at, difficulty**).
+- **18컬럼이다.** due_date·estimated_minutes는 0630에서 삭제됐고 마감은 timestamptz due_at 하나로 통일됐다. 라이브 attnum에 10·12가 결번이고 due_at이 18을, project_id가 19를, **milestone_id가 20을**(0770) 받아 물리 컬럼 순서상 맨 뒤에 온다.
+- 제약: PK(id) · UQ(user_id, id) · CHECK **2종**(tasks_difficulty_chk 1~5 · tasks_title_len_chk 1~100) · FK **6종**(user_id CASCADE · team_id **RESTRICT** · created_by SET NULL · parent_id SET NULL · **project_id RESTRICT** · **milestone_id SET NULL**).
+- 인덱스 **7종**: tasks_pkey · tasks_user_id_id_key · tasks_parent_id_idx(부분, parent_id IS NOT NULL) · tasks_team_user_idx(team_id, user_id) · tasks_user_status_sort_idx(user_id, status, sort_key — 칸반 컬럼 정렬 축) · **tasks_project_idx(project_id)** · **tasks_milestone_idx(milestone_id)**.
+- 트리거 **8종**: tasks_column_guard(BEFORE I/U) · tasks_hierarchy_guard(BEFORE I/U OF parent_id) · **tasks_project_link_guard(BEFORE U OF project_id · WHEN 값이 실제로 바뀔 때)** · **tasks_milestone_guard(BEFORE I/U OF milestone_id, project_id — 마일스톤·태스크 프로젝트 일치 강제, [16_documents.md](./16_documents.md))** · tasks_sync_completed_at(BEFORE I/U) · tasks_set_updated_at(BEFORE U) · tasks_activity_log_insert(AFTER I) · tasks_activity_log_update(**AFTER U OF status, user_id, due_at, difficulty**).
+- **project_id·milestone_id는 task_activity_log의 감시 컬럼이 아니다** — 프로젝트·마일스톤 재배정은 task_activities에 이력이 남지 않는다(status·user_id·due_at·difficulty 4컬럼만 감시한다).
 
-#### 컬럼 가드 — 9컬럼 잠금
+#### 컬럼 가드 — 11컬럼 잠금
 
 tasks_column_guard(invoker)가 강제한다. auth.uid()가 NULL이면(시드·service role) 우회한다.
 
 | 분기 | 검사 | 에러 |
 |------|------|------|
 | INSERT | 담당자(user_id)가 지정된 team_id에 실제로 소속돼 있는지 | team.not_member |
-| UPDATE | **difficulty · user_id · team_id · start_date · due_at · priority · title · description · parent_id** 9컬럼의 변경은 old.team_id를 리딩하는 리더 또는 admin만 | team.field_locked |
+| INSERT | project_id가 지정되면 발행자가 그 프로젝트의 PM/PL 또는 admin인지 | project.field_locked |
+| INSERT | project_id가 지정되면 담당자가 그 프로젝트의 현재 멤버인지 | project.not_member |
+| UPDATE | **difficulty · user_id · team_id · start_date · due_at · priority · title · description · parent_id · project_id · milestone_id** 11컬럼의 변경은 old.team_id를 리딩하는 리더 · admin · **old.project_id의 PM/PL**만 | team.field_locked |
 | UPDATE | 그중 **team_id 변경은 admin 전용** | team.field_locked |
+| UPDATE | 그중 **project_id 변경은 admin 또는 old·new 중 non-null인 프로젝트 전부의 PM/PL** | project.field_locked |
+| UPDATE | project_id 배정 시 담당자가 그 프로젝트의 현재 멤버인지 | project.not_member |
 
-- **담당자 본인이 바꿀 수 있는 것은 status와 그에 동반하는 sort_key뿐이다.** 0650이 priority · title · description · parent_id를 잠금 목록에 더해 5컬럼을 9컬럼으로 넓혔다 — 우선순위·난이도는 평가 축이고 제목·설명은 지시문이며 계층은 구조 편집이라 전부 리더 권한이라는 판단이다. 담당자의 작업 메모는 댓글·이슈가 받는다.
+- **담당자 본인이 바꿀 수 있는 것은 status와 그에 동반하는 sort_key뿐이다.** 0650이 priority · title · description · parent_id를 잠금 목록에 더해 5컬럼을 9컬럼으로 넓혔고, **0720이 project_id를 더해 10컬럼**(팀원이 태스크의 프로젝트를 바꿀 수 있으면 프로젝트 축 가시성을 스스로 넓힐 수 있다 — Phase 1 보안 핵심), **0770이 milestone_id를 더해 11컬럼이 됐다**(일정 마디 배정도 start_date·due_at와 같은 계획 축이다).
 - **sort_key를 잠그지 않는 것이 설계다**: 상태 변경은 대상 컬럼 맨 뒤로 보내기 위해 sort_key를 같은 UPDATE에 싣는다(daylog/src/lib/data/mutations/tasks.ts의 nextSortKey 경로 · public.move_task). sort_key를 잠그면 MEMBER의 상태 변경 자체가 막혀 이 가드가 지키려는 단 하나의 권한이 사라진다.
 - **판정 기준이 OLD.team_id다** — 팀을 옮기면서 권한을 만들어 내는 우회가 성립하지 않는다.
 - set_task_dates RPC는 권한 분기를 스스로 갖지 않는다 — start_date·due_at을 한 UPDATE로 반영하고 판정은 전부 이 가드가 한다. 판정처를 하나로 두기 위한 구조다. 0630이 시그니처를 set_task_dates(p_id uuid, p_start date, p_due **timestamptz**)로 바꿨다.
@@ -182,23 +192,25 @@ sync_completed_at(invoker, BEFORE I/U)이 completed_at을 전담한다 — DONE�
 - **UNIQUE(source_id, target_id)가 종류만 다른 중복 링크를 막는다** — 같은 쌍에 화살표가 겹치면 화면에서 구분되지 않는다.
 - **realtime publication에 등재돼 있다**(tasks · notifications와 함께 3종). 간트 화면이 다른 세션의 링크 변경을 즉시 반영한다.
 
-#### 링크 가드 — 교차 팀·순환 차단
+#### 링크 가드 — 교차 프로젝트·순환 차단
 
 task_links_guard(**security definer**)가 BEFORE INSERT / UPDATE OF source_id, target_id에서 판정한다.
 
 | 순 | 검사 | 에러 |
 |:--:|------|------|
-| ① | 양쪽 태스크 존재 | common.not_found (**P0002**) |
-| ② | src.team_id <> tgt.team_id | board.link_cross_team |
+| ① | 양쪽 태스크 존재(**0720이 별도 분기로 분리**) | common.not_found (**P0002**) |
+| ② | src.project_id **is distinct from** tgt.project_id — NULL-safe라 **양쪽 미배정이면 같다고 보아 허용**된다 | board.link_cross_project |
 | ③ | target에서 출발한 재귀 탐색(상한 64)이 source에 닿으면 순환 | board.link_cycle |
 
+- **2026-08-02 개정**: ②의 판정은 종전에 **src.team_id <> tgt.team_id → board.link_cross_team**이었다. 여러 팀이 한 프로젝트에 투입되는 매트릭스에서 팀 경계는 "개발팀이 끝나야 QA팀이 시작한다"는 가장 흔한 의존을 막으므로 0720이 프로젝트 경계로 교체했고 **board.link_cross_team은 폐지됐다**. ①이 별도 분기가 된 것도 같은 변경의 결과다 — 종전에는 team_id NOT NULL이 존재 검사를 겸했으나 project_id는 정당하게 NULL일 수 있다.
+- **태스크 쪽 이동 경로는 tasks_project_link_guard가 따로 막는다** — 이 가드는 링크 쓰기만 보므로 링크가 걸린 태스크 한쪽의 project_id를 바꾸는 경로에는 닿지 않는다([15_projects.md](./15_projects.md)).
 - **definer인 근거**: RLS로 가려진 링크를 못 보면 가드가 헐거워진다 — 보이지 않는 링크를 지나는 순환을 통과시킨다. 판정만 하고 쓰지 않으므로 권한 확대 위험이 없다.
 - 재귀 상한 64는 **폭주 방지값**이다. 실제 사슬이 이보다 길면 순환이 아니어도 거절된다(tasks_hierarchy_guard의 16과 같은 성격).
-- **task_links_guard만 search_path가 다르다** — 49개 함수 중 48개가 search_path = '' 인데 이 함수만 search_path = public, pg_temp다. 라이브가 0680 파일 원문과 일치하므로 드리프트가 아니라 작성 시점의 선택이며, 본문이 public. 스키마 한정을 쓰고 있어 실질 위험은 낮으나 **프로젝트 관행에서 벗어난 유일한 함수**다([09_functions_triggers.md](./09_functions_triggers.md)).
+- **task_links_guard만 search_path가 다르다** — 61개 함수 중 60개가 search_path = '' 인데 이 함수만 search_path = public, pg_temp다. 0680이 그렇게 만들었고 0720의 경계 교체에서도 그 선언이 그대로 옮겨졌다. 본문이 public. 스키마 한정을 쓰고 있어 실질 위험은 낮으나 **프로젝트 관행에서 벗어난 유일한 함수**다([09_functions_triggers.md](./09_functions_triggers.md)).
 
 #### 쓰기 권한 축 — 기간과 같다
 
-RLS 정책 4종(SELECT·INSERT·UPDATE·DELETE)이 붙는다. 읽기는 양쪽 태스크가 모두 보이면 되고, 쓰기는 **양쪽 태스크의 팀을 리딩하는 리더 또는 admin**이다.
+RLS 정책 4종(SELECT·INSERT·UPDATE·DELETE)이 붙는다. 읽기는 양쪽 태스크가 모두 보이면 되고, 쓰기는 **양쪽 태스크의 팀을 리딩하는 리더 · 그 태스크가 속한 프로젝트의 PM/PL · admin**이다(0720이 프로젝트 축을 OR로 더했다).
 
 | cmd | 조건 |
 |-----|------|
@@ -246,6 +258,7 @@ erDiagram
         date start_date "가드 잠금"
         timestamptz due_at "마감 시각, 가드 잠금"
         uuid parent_id FK "WBS, SET NULL, 가드 잠금"
+        uuid project_id FK "실행 축, RESTRICT, 가드 잠금"
         numeric sort_key "DEFAULT 없음, 잠그지 않음"
         timestamptz completed_at "sync_completed_at 관리"
     }

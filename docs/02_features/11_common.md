@@ -56,7 +56,7 @@
 | common.not_found | 404 | 소유·가시 자원 아님(RLS 0행 — 존재 노출 방지) |
 | common.unknown | 500 | 분류되지 않은 서버 오류 — 사용자에게는 일반 문안으로 통지한다 |
 
-이 도메인은 **SQLSTATE → 에러 코드 기본 매핑의 정의처**다. 23505·23514·23503·42501을 각각 common.conflict·common.validation_failed·common.invalid_reference·auth.forbidden으로 옮기고, 도메인은 제약 이름별 재정의로 더 좁은 코드를 얹는다. 에러 코드 전수(**56종 · 12 네임스페이스**)의 정본은 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md)다.
+이 도메인은 **SQLSTATE → 에러 코드 기본 매핑의 정의처**다. 23505·23514·23503·42501을 각각 common.conflict·common.validation_failed·common.invalid_reference·auth.forbidden으로 옮기고, 도메인은 제약 이름별 재정의로 더 좁은 코드를 얹는다. 에러 코드 전수(**61종 · 13 네임스페이스**)의 정본은 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md)다.
 
 ---
 

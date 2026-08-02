@@ -3,14 +3,16 @@
 > **대상**: DayLog 변이 함수(ApiError) · RPC · Route Handler의 에러 포맷·상태코드·네임스페이스별 코드 미러
 > **작성일**: 2026-07-25
 > **개정일**: 2026-07-26 — 협업 표면 신설로 board·task 도메인 코드 추가
+> **개정일**: 2026-08-02(2차) — Phase 2·3 미러 재동기화: **document 네임스페이스 8종** 등재 · project 5 → **7종**(milestone_mismatch · checklist_mismatch) · board.link_cross_project의 src 이동 반영으로 전수 61 → **71종 · 네임스페이스 14종**
+> **개정일**: 2026-08-02 — 프로젝트 축(D-30 Phase 1) 반영: **project 네임스페이스 5종 신설** · board.link_cross_project 신설 · **board.link_cross_team 폐지**로 전수 56 → **61종 · 네임스페이스 13종**
 > **개정일**: 2026-08-01 — **전면 재작성**. 구 미러(13도메인 72종)를 실측값 **56종 · 네임스페이스 12종**으로 교체한다. 앱 소스에 문자열이 없는 코드를 걷어내고 board.link 계열 5종을 반영한다
-> **원천**: daylog/src 전수 grep(namespace.snake_case 문자열 — 55종) · db_migration 함수 RAISE 전용 1종 · daylog/src/lib/data/session.ts(toApiError) · daylog/src/lib/data/mutations/ 12파일 · daylog/src/app/api/ 15본 · [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md)(정본)
+> **원천**: daylog/src 전수 grep(namespace.snake_case 문자열 — 70종) · db_migration 함수 RAISE 전용 1종 · daylog/src/lib/data/session.ts(toApiError) · daylog/src/lib/data/mutations/ 17파일 · daylog/src/app/api/ 16본 · [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md)(정본)
 
 에러는 {namespace}.{snake_case} 코드로 식별한다. 변이 함수는 실패 시 ApiError(code, status, message)를 throw하고 소비처가 잡아 통지하며, RPC는 같은 코드를 RAISE해 클라이언트 데이터 계층이 ApiError로 재구성하고, Route Handler는 code와 message를 담은 JSON을 HTTP 상태와 함께 반환한다. 세 경로가 같은 코드 공간을 쓴다 — 같은 사유에 두 코드를 두면 클라이언트 분기가 갈린다.
 
 > **본 문서는 미러다.** 아래 표는 **정본 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md)** 를 옮긴 것이다. 신규 코드는 정본에 먼저 등재한 뒤 이 문서에 반영한다 — 반대 순서로 진행하면 미러가 정본을 앞질러 두 문서가 갈린다. 정본 파일의 소유자와 본 문서의 소유자가 다르므로 **여기서 코드를 신설·개명·폐기하지 않는다.**
 
-**전수의 산식은 합집합이다** — 앱 소스에 문자열이 있는 **55종**에, 앱에는 문자열이 없고 DB 함수 RAISE로만 존재하되 앱이 실제로 도달시키는 **1종**(efficiency.invalid_period)을 더해 **56종**이다. 두 축을 나누는 기준은 "코드가 발화할 수 있는가"이지 "앱 소스에 문자열이 있는가"가 아니다. 그래서 다음 두 코드는 전수에서 **제외한다** — DB에 가드가 있어도 앱에 발화 경로가 없기 때문이다.
+**전수의 산식은 합집합이다** — 앱 소스에 문자열이 있는 **70종**에, 앱에는 문자열이 없고 DB 함수 RAISE로만 존재하되 앱이 실제로 도달시키는 **1종**(efficiency.invalid_period)을 더해 **71종**이다. 두 축을 나누는 기준은 "코드가 발화할 수 있는가"이지 "앱 소스에 문자열이 있는가"가 아니다. 그래서 다음 두 코드는 전수에서 **제외한다** — DB에 가드가 있어도 앱에 발화 경로가 없기 때문이다.
 
 | 제외 코드 | 제외 근거 |
 |-----------|----------|
@@ -123,7 +125,8 @@ UPDATE·DELETE는 RLS의 USING을 통과하지 못하면 오류가 아니라 **0
 | refineLeaveError | mutations/leaves.ts | log.leave_invalid_range · log.leave_range_too_long · auth.unauthenticated |
 | refineTaskDatesError | mutations/tasks.ts | board.invalid_date_range · common.not_found · auth.unauthenticated · team.field_locked |
 | refinePlanError | mutations/plan.ts | board.invalid_hierarchy(나머지는 refineTeamError에 위임) |
-| refineLinkError | mutations/taskLinks.ts | board.link_cycle · board.link_cross_team · common.not_found + 42501·제약명 오버라이드 |
+| refineLinkError | mutations/taskLinks.ts | board.link_cycle · ~~board.link_cross_team~~(폐지 — 대체 코드 board.link_cross_project는 이 표에 **없다**) · common.not_found + 42501·제약명 오버라이드 |
+| refineProjectError | mutations/projects.ts | project.field_locked · project.closed · project.manager_locked · project.not_member · team.not_admin · common.not_found + 42501 → project.forbidden |
 | refineCommentError | mutations/comments.ts | task.comment_forbidden · common 계열 · auth 계열 |
 | refineOnboardingError | mutations/auth.ts | onb.disclosure_required · auth.unauthenticated |
 
@@ -149,9 +152,9 @@ UPDATE·DELETE는 RLS의 USING을 통과하지 못하면 오류가 아니라 **0
 - **413·415를 쓰지 않는다.** 첨부 용량·형식 위반은 판정 지점이 요청 표면이 아니라 메타 행의 CHECK와 애플리케이션 2차 판정이라 **422**를 쓴다. 프로필 사진 업로드 표면 자체가 없다.
 - **cron.unauthorized 하나가 상태 두 개를 갖는다** — 시크릿 미설정은 503, 불일치는 401이다. 운영 로그에서 "서버 미구성"과 "인증 실패"를 분간하기 위한 구분이다.
 
-## 네임스페이스별 코드 (미러 — 56종 전량)
+## 네임스페이스별 코드 (미러 — 71종 전량)
 
-정본은 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md)다. 아래 12개 표가 **56종 전량을 미러링**한다(발췌가 아니다). 앱 소스에 문자열이 없는 코드는 **DB 전용**으로 표기한다.
+정본은 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md)다. 아래 14개 표가 **71종 전량을 미러링**한다(발췌가 아니다). 앱 소스에 문자열이 없는 코드는 **DB 전용**으로 표기한다.
 
 ### common (5)
 
@@ -199,10 +202,37 @@ UPDATE·DELETE는 RLS의 USING을 통과하지 못하면 오류가 아니라 **0
 | board.invalid_date_range | 422 | 마감일이 시작일보다 앞섬 |
 | board.invalid_hierarchy | 422 | 자기참조 · 순환 참조 · 3단계 초과 계층 조작 |
 | board.link_cycle | 422 | 의존관계가 순환됨 — 이미 반대 방향으로 이어져 있다 |
-| board.link_cross_team | 422 | 서로 다른 팀의 태스크를 연결 시도 |
+| board.link_cross_project | **400(현행)** | **DB 전용** — 프로젝트 경계를 넘는 연결·이동 시도. 양쪽 미배정이면 허용된다. 설계값은 422이나 정제 계층이 없어 코드 문자열이 그대로 나간다 |
 | board.link_self | 422 | 태스크를 자기 자신과 연결 시도 |
 | board.link_duplicate | 409 | 이미 연결된 두 태스크를 다시 연결 시도 |
 | board.link_forbidden | 403 | 팀원의 의존관계 편집 시도. 편집은 팀 리더·관리자 전용이다 |
+
+### project (7)
+
+| 코드 | HTTP | 상황 |
+|------|:----:|------|
+| project.field_locked | 403 | admin 전용 컬럼(code · manager_id · status · archived_at) 변경 시도 · 권한 없는 tasks.project_id 지정·변경 |
+| project.not_member | 422 | 담당자가 그 프로젝트의 현재 멤버가 아닌 상태로 태스크에 프로젝트를 지정 · 투입 중이 아닌 프로젝트를 기록 항목에 직접 지정(0780) |
+| project.closed | 422 | 종료·보관된 프로젝트에 인력 투입 또는 산출물 등록 시도 |
+| project.manager_locked | 422 | PM 본인 철수 시도 — 관리자가 PM을 먼저 바꿔야 한다 |
+| project.forbidden | 403 | **앱 전용** — 프로젝트·마일스톤·체크리스트 변이의 RLS 거부(42501)를 각 refine이 덮어쓴 코드. DB RAISE 지점이 없다 |
+| **project.milestone_mismatch** | 422 | 태스크와 다른 프로젝트의 마일스톤 연결 시도(Phase 2 · 0770) |
+| **project.checklist_mismatch** | 422 | 체크리스트 항목에 다른 프로젝트의 문서 연결 시도(Phase 3-W2 · 0790) |
+
+**정제가 전 경로에 갖춰졌다(2026-08-02)** — 태스크 생성·수정의 refineTeamError 매핑 표에 project.field_locked·project.not_member가, 간트 링크 경로에 board.link_cross_project가 등재돼 종전의 "보드 경로 정제 없음" 결함은 해소됐다.
+
+### document (8 · Phase 2 신설)
+
+| 코드 | HTTP | 상황 |
+|------|:----:|------|
+| document.field_locked | 403 | 문서번호·소속 프로젝트 변경 시도 · GUC 신호 없는 정본 포인터 변경 |
+| document.not_author | 403 | 작성 권한(VIEWER 제외 참여) 없는 버전 업로드 · 업로더 본인이 아닌 검토 요청 |
+| document.archived | 422 | 폐기된 문서에 버전 추가 시도 |
+| document.invalid_transition | 422 | DRAFT가 아닌 버전의 검토 요청 · IN_REVIEW가 아닌 버전의 승인·반려 |
+| document.comment_required | 422 | 사유 없는 반려 |
+| document.forbidden | 403 | **앱 전용** — 문서 변이의 RLS 거부(42501) 또는 UPDATE 0행 |
+| document.too_large | 422 | **앱 전용** — 업로드 선검증(50MB 초과) |
+| document.type_blocked | 422 | **앱 전용** — 업로드 선검증(허용 MIME 18종 밖) |
 
 ### task (7)
 
@@ -274,11 +304,12 @@ UPDATE·DELETE는 RLS의 USING을 통과하지 못하면 오류가 아니라 **0
 
 ### 네임스페이스별 종수
 
-| 네임스페이스 | common | auth | onb | log | board | task | ai | mail | cron | efficiency | settings | team | 합계 |
-|--------------|:------:|:----:|:---:|:---:|:-----:|:----:|:--:|:----:|:----:|:----------:|:--------:|:----:|:----:|
-| 종수 | 5 | 5 | 1 | 8 | 7 | 7 | 3 | 4 | 1 | 1 | 3 | 11 | **56** |
+| 네임스페이스 | common | auth | onb | log | board | task | ai | mail | cron | efficiency | settings | team | project | document | 합계 |
+|--------------|:------:|:----:|:---:|:---:|:-----:|:----:|:--:|:----:|:----:|:----------:|:--------:|:----:|:-------:|:--------:|:----:|
+| 종수 | 5 | 5 | 1 | 8 | 7 | 7 | 3 | 4 | 1 | 1 | 3 | 11 | 7 | 8 | **71** |
 
-- 앱 소스 문자열 **55종** + DB 전용 **1종**(efficiency) = **56종 · 12네임스페이스**다.
+- 앱 소스 문자열 **70종** + DB 전용 **1종**(efficiency.invalid_period) = **71종 · 14네임스페이스**다. board는 7종을 유지한다 — link_cross_team이 빠지고 link_cross_project가 들어왔으며, 후자는 2026-08-02 taskLinks.ts 정제 표에 등재돼 DB 전용에서 src 산출로 옮겨 갔다.
+- 검산: 5+5+1+8+7+7+3+4+1+1+3+11+7+8 = **71**.
 - **타임시트·빠른기록 전용 네임스페이스를 두지 않는다.** 타임시트 확정 기능이 없고, 빠른기록은 슬롯 기록과 같은 log 코드를 쓴다.
 - 관리자 경로의 가드 실패는 **team.not_admin으로 통일**한다. 같은 판정을 DB 계층에서도 team.not_admin으로 내고 있어 두 코드를 병행하면 클라이언트 분기가 갈린다.
 - **board.attachment_not_found는 존재하지 않는다.** 첨부 조회·삭제의 부재 응답은 common.not_found / 404다(daylog/src/lib/data/mutations/attachments.ts의 주석 한 곳이 board 접두로 적었으나 코드가 던지는 값이 아니다).

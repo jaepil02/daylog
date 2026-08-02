@@ -18,12 +18,12 @@ flowchart LR
   subgraph V["Vercel"]
     APP["Next.js 16.2 앱<br/>reactCompiler"]
     PROXY["proxy.ts"]
-    API["Route Handler 15본<br/>runtime nodejs"]
+    API["Route Handler 16본<br/>runtime nodejs"]
     CRON["Vercel Cron 3종"]
   end
 
   subgraph S["Supabase 프로젝트"]
-    PG["PostgreSQL 17.6<br/>테이블 23 · 정책 66 · 함수 49"]
+    PG["PostgreSQL 17.6<br/>테이블 30 · 정책 88 · 함수 71"]
     GT["Auth (GoTrue)"]
     RTM["Realtime<br/>tasks · notifications · task_links"]
     STG["Storage<br/>task-files"]
@@ -58,7 +58,7 @@ flowchart LR
 | 빌드 | next build. next.config.ts의 유일한 설정은 reactCompiler: true다 |
 | 폰트 | @fontsource-variable 패키지로 **셀프호스팅**한다 — 빌드 시점 외부 폰트 네트워크 의존이 없다 |
 | DB 플랫폼 | Supabase — PostgreSQL 17.6. 설치 확장은 Supabase 기본 5종뿐이며 프로젝트가 추가 설치한 확장은 없다 |
-| 런타임 | 전 Route Handler가 nodejs. maxDuration은 크론 3본 300 · 요약 1본 60이며 나머지 11본은 선언하지 않는다 |
+| 런타임 | 전 Route Handler가 nodejs. maxDuration은 크론 4본 300 · 요약 1본 60이며 나머지 11본은 선언하지 않는다 |
 | 세션 | @supabase/ssr 쿠키 세션. Auth Redirect URLs가 NEXT_PUBLIC_SITE_URL과 일치해야 한다 |
 | 롤 타임아웃 | Supabase 기본값 — anon 3초 · authenticated 8초 statement_timeout |
 
@@ -66,7 +66,7 @@ flowchart LR
 
 ## 크론 등록
 
-vercel.json이 크론 3종을 등록한다(스케줄과 환산은 [05_time_and_scheduling.md](./05_time_and_scheduling.md)의 표가 정본이다).
+vercel.json이 크론 4종을 등록한다(스케줄과 환산은 [05_time_and_scheduling.md](./05_time_and_scheduling.md)의 표가 정본이다).
 
 **크론 인증 계약**
 
@@ -144,9 +144,9 @@ vercel.json이 크론 3종을 등록한다(스케줄과 환산은 [05_time_and_s
 1. Vercel 환경변수 13종을 환경별로 설정한다 — NEXT_PUBLIC_ 넷 외에는 서버 전용으로 둔다(NODE_ENV는 프레임워크가 제공한다).
 2. Supabase Auth의 Redirect URLs에 NEXT_PUBLIC_SITE_URL 기반 /invite · /reset-password를 등록한다.
 3. db_migration을 적용 이력 순서대로 적용한다. 파일 없는 7건에 해당하는 보정(효율 래퍼 definer · 승격 이력·계보 · 상한 값 · GoTrue 토큰 컬럼 · 시드)을 별도로 확인한다.
-4. Storage 버킷 1종과 정책 3개, Realtime 등재 3건을 확인한다.
-5. CRON_SECRET을 설정한다 — 없으면 크론 3본이 전부 503으로 닫힌다.
-6. 크론 3종이 등록됐는지 Vercel 대시보드에서 확인하고 각 라우트를 dry 모드로 1회 호출해 판정 결과를 확인한다.
+4. Storage 버킷 2종과 정책 6개, Realtime 등재 3건을 확인한다.
+5. CRON_SECRET을 설정한다 — 없으면 크론 4본이 전부 503으로 닫힌다.
+6. 크론 4종이 등록됐는지 Vercel 대시보드에서 확인하고 각 라우트를 dry 모드로 1회 호출해 판정 결과를 확인한다.
 7. 관리자 계정 1개 이상이 존재하는지 확인한다 — 마지막 관리자 보호 가드가 걸려 있어 0명이 되면 관리 기능이 잠긴다.
 
 ---

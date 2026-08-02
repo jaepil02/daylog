@@ -56,9 +56,9 @@ Supabase Auth 쿠키 세션(@supabase/ssr)으로 인증을 판정한다. 미인�
 - **⚠ 실측 결함**: TASK-DETAIL의 "타인이 열면 메모 없이 일시·슬롯·카테고리·투입 분만 보인다"는 설계는 **반쪽만 구현돼 있다**. 타인 조회용 definer 함수(useMemberTaskEntries, 메모를 반환 타입에 담지 않음)가 코드에 존재하지만 TaskDetailView는 이를 import하지 않고 본인 전용 RLS 훅(useTaskLogs)만 쓴다 — 결과적으로 담당자 본인이 아니면 "연결 업무 기록" 탭이 항상 빈 상태다(정보 유출은 없으나 팀장·관리자에게 기능이 통째로 안 보이는 결손). 08_board_tasks.md TASK-DETAIL 절에 상세를 둔다.
 - 휴가 메모(leaves)는 사용자가 팀에 알리려고 쓴 값이므로 팀장·관리자 열람 대상이다. 기록 메모와 성격이 다르니 같은 제약으로 묶지 않는다.
 
-### 1-5. 화면 코드 없는 화면 내 요소 (24종)
+### 1-5. 화면 코드 없는 화면 내 요소 (31종)
 
-아래는 특정 화면에 속한 UI 요소이거나 전역 요소이며 독립 화면 코드를 두지 않는다. 오버레이(다이얼로그·드로어) 20종과 섹션·전역 요소 4종을 합쳐 **24종**이다.
+아래는 특정 화면에 속한 UI 요소이거나 전역 요소이며 독립 화면 코드를 두지 않는다. 오버레이(다이얼로그·드로어) 27종과 섹션·전역 요소 4종을 합쳐 **31종**이다(2026-08-02 프로젝트 3종 · 산출물·마일스톤 4종 신설 반영).
 
 | # | 요소 | 소속·노출 위치 | 상세 |
 |:--:|------|---------------|------|
@@ -82,19 +82,26 @@ Supabase Auth 쿠키 세션(@supabase/ssr)으로 인증을 판정한다. 미인�
 | 18 | TimesheetDayDialog(일자 상세) | TEAM-TIMESHEET 달력 셀 클릭 | [13_admin.md](./13_admin.md) |
 | 19 | 알림 상세 다이얼로그 | NOTIF-LIST 알림 행 클릭 | [14_notifications.md](./14_notifications.md) |
 | 20 | 모바일 드로어(NavDrawer) | 768px 미만 전 인증 화면 | 본 문서 §4 |
-| 21 | 이슈 스레드 섹션(TaskIssueSection) | TASK-DETAIL "이슈" 탭 | [08_board_tasks.md](./08_board_tasks.md) |
-| 22 | 댓글 섹션(CommentSection) | TASK-DETAIL "댓글" 탭 | [08_board_tasks.md](./08_board_tasks.md) |
-| 23 | 첨부 섹션(AttachmentSection) | TASK-DETAIL "첨부" 탭 | [08_board_tasks.md](./08_board_tasks.md) |
-| 24 | 좌측 2depth 네비게이션 바(Sidebar) | 전 인증 화면 좌측 고정 영역(≥768px) | 본 문서 §4 |
+| 21 | 프로젝트 등록 다이얼로그(ProjectCreateDialog) | PROJ-LIST 헤더 액션(관리자) | [15_projects.md](./15_projects.md) |
+| 22 | 프로젝트 수정 다이얼로그(ProjectEditDialog) | PROJ-DETAIL 헤더 액션(관리자) | [15_projects.md](./15_projects.md) |
+| 23 | 인력 투입 다이얼로그(ProjectMemberAssignDialog) | PROJ-MEMBERS 헤더 액션(PM·관리자) | [15_projects.md](./15_projects.md) |
+| 24 | 산출물 등록 다이얼로그(DocumentRegisterDialog) | PROJ-DOCS 헤더 액션(VIEWER 제외 참여자) | [16_documents.md](./16_documents.md) |
+| 25 | 버전 올리기 다이얼로그(DocumentVersionUploadDialog) | PROJ-DOCS 행 확장 영역 액션 | [16_documents.md](./16_documents.md) |
+| 26 | 문서 속성 수정 다이얼로그(DocumentEditDialog) | PROJ-DOCS 행 확장 영역 액션(PM·관리자) | [16_documents.md](./16_documents.md) |
+| 27 | 마일스톤 추가/수정 다이얼로그(MilestoneFormDialog) | PROJ-MILESTONE 헤더·행 액션(PM·PL·관리자) | [16_documents.md](./16_documents.md) |
+| 28 | 이슈 스레드 섹션(TaskIssueSection) | TASK-DETAIL "이슈" 탭 | [08_board_tasks.md](./08_board_tasks.md) |
+| 29 | 댓글 섹션(CommentSection) | TASK-DETAIL "댓글" 탭 | [08_board_tasks.md](./08_board_tasks.md) |
+| 30 | 첨부 섹션(AttachmentSection) | TASK-DETAIL "첨부" 탭 | [08_board_tasks.md](./08_board_tasks.md) |
+| 31 | 좌측 2depth 네비게이션 바(Sidebar) | 전 인증 화면 좌측 고정 영역(≥768px) | 본 문서 §4 |
 
-- 위 표는 **24종**이다(1~20 오버레이 · 21~24 섹션·전역 요소).
-- QUICK-MODAL·TASK-DETAIL·TEAM-MEMBER는 표면이 전역 오버레이·제자리 패널이라도 독립 기능군을 담아 **화면 코드를 유지**하므로 이 목록에 들지 않는다(README 참조).
-- **오버레이 축으로 세면 23종**이다 — 공용 Dialog 컴포넌트 기반 21종과 포털 드로어 2종(MemberDrilldown · NavDrawer)이다. 이 축은 위 24종과 **집합이 다르다**: 화면 코드를 가진 3종(TASK-DETAIL · QUICK-MODAL · TEAM-MEMBER)을 포함하는 대신 섹션·전역 요소 4종(21~24 중 NavDrawer 제외)을 빼기 때문이다. 두 수치를 섞어 쓰지 않는다.
-- **13종에서 24종으로 늘어난 이유**는 요소가 새로 생겨서가 아니라 세는 단위를 바로잡았기 때문이다. AdminUserDialogs 1종을 실제 다이얼로그 5종으로 분해했고(+4), 코드에는 있으나 목록에 없던 확인·관리 다이얼로그 8종(태스크 삭제 · 요약 재생성 · 카테고리 보관 · 팀 관리 4종 · 알림 상세)을 등재했으며(+8), 대응 컴포넌트가 없는 "태스크 이력 섹션"을 뺐다(−1). 13 + 4 + 8 − 1 = 24다.
+- 위 표는 **31종**이다(1~27 오버레이 · 28~31 섹션·전역 요소).
+- QUICK-MODAL·TASK-DETAIL·TEAM-MEMBER는 표면이 전역 오버레이·제자리 패널이라도 독립 기능군을 담아 **화면 코드를 유지**하므로 이 목록에 들지 않는다(README 참조). **제자리 전환 5종**(프로젝트 보관 확인 줄 · 철수 행 인라인 확인 · 반려 사유 입력 줄 · 문서 폐기 확인 줄 · 마일스톤 삭제 확인)은 오버레이가 아니라 화면 안 인라인 전환이라 역시 이 목록에 들지 않는다.
+- **오버레이 축으로 세면 30종**이다 — 공용 Dialog 컴포넌트 기반 28종과 포털 드로어 2종(MemberDrilldown · NavDrawer)이다. 이 축은 위 31종과 **집합이 다르다**: 화면 코드를 가진 3종(TASK-DETAIL · QUICK-MODAL · TEAM-MEMBER)을 포함하는 대신 섹션·전역 요소 4종(28~31 중 NavDrawer 제외)을 빼기 때문이다. 두 수치를 섞어 쓰지 않는다.
+- **13종에서 24종으로 늘어난 것**은 요소가 새로 생겨서가 아니라 세는 단위를 바로잡았기 때문이다 — AdminUserDialogs 1종을 실제 다이얼로그 5종으로 분해했고(+4), 코드에는 있으나 목록에 없던 확인·관리 다이얼로그 8종(태스크 삭제 · 요약 재생성 · 카테고리 보관 · 팀 관리 4종 · 알림 상세)을 등재했으며(+8), 대응 컴포넌트가 없는 "태스크 이력 섹션"을 뺐다(−1). 13 + 4 + 8 − 1 = 24. 이후는 실제 신설이다 — Phase 1(D-30)이 21~23을, Phase 2(D-31)가 24~27을 더해 24 + 3 + 4 = **31**이다.
 - **태스크 이력 섹션은 존재하지 않는다.** TASK-DETAIL 정보 탭의 생성·완료 시각은 별도 섹션이 아니라 캡션 한 줄이고, task_activities를 보여주는 UI는 없다.
 - **⚠ 실측 정정**: 구 설계는 "SET-MAIN 내 타임시트 섹션"이 TimesheetDayDialog를 읽기 전용으로 공유한다고 규정했으나, 그 섹션 자체가 코드에서 완전히 제거됐다(2026-07-28, 커밋 b5377a8 — 타임시트 확정 폐지). TimesheetDayDialog는 **TEAM-TIMESHEET 단독 소비**다.
 - 메일 리포트는 SET-MAIN 내 섹션이며 위 24종과 별도로 화면 코드를 두지 않는다(화면 요소가 아니라 설정 화면의 구성 섹션이므로 이 목록에 넣지 않는다 — 개념 축이 다르다).
-- 화면 코드 20본 밖의 코드를 새로 만들지 않는다. 위 요소는 소속 화면의 명세 안에서 UI 요소·액션으로 기술한다.
+- 화면 코드 25본 밖의 코드를 새로 만들지 않는다. 위 요소는 소속 화면의 명세 안에서 UI 요소·액션으로 기술한다.
 
 ---
 

@@ -39,7 +39,13 @@ import "./GanttView.css";
 const HOLIDAY_PAD_DAYS = 120;
 
 export function GanttView() {
-  const { assigneeFilter, setAssigneeFilter, openTask } = useBoardHub();
+  const {
+    assigneeFilter,
+    setAssigneeFilter,
+    projectFilter,
+    setProjectFilter,
+    openTask,
+  } = useBoardHub();
   const { isLeader } = useTeamRole();
   const profile = useProfile();
   const tasks = useTasks();
@@ -132,10 +138,12 @@ export function GanttView() {
       links,
       memberNames,
       assigneeFilter,
+      // 프로젝트 필터(D-30) — assigneeFilter와 AND로 결합해 gantt-adapter가 적용한다.
+      projectFilter,
       // 마감 초과 판정 기준 시각. deps가 바뀔 때만 다시 읽으므로 렌더마다 흔들리지 않는다.
       nowIso: new Date().toISOString(),
     });
-  }, [tasks, links, memberNames, assigneeFilter]);
+  }, [tasks, links, memberNames, assigneeFilter, projectFilter]);
 
   const taskIndex = useMemo(
     () => new Map((tasks ?? []).map((t) => [t.id, t])),
@@ -192,10 +200,16 @@ export function GanttView() {
     return (
       <EmptyState
         icon="filter_alt_off"
-        title="선택한 담당자의 태스크가 없습니다"
+        title="선택한 조건의 태스크가 없습니다"
         description="필터를 해제하면 전체 태스크를 볼 수 있습니다."
         action={
-          <Button variant="text" onClick={() => setAssigneeFilter(null)}>
+          <Button
+            variant="text"
+            onClick={() => {
+              setAssigneeFilter(null);
+              setProjectFilter(null);
+            }}
+          >
             필터 해제
           </Button>
         }

@@ -13,7 +13,7 @@
 |------|------|
 | **PostgreSQL 17.6** | 23개 테이블(+auth.users) · 컬럼 178 · enum 11종(라벨 42) · 함수 49(public 40 + private 9). 설치 확장 5종 — plpgsql · uuid-ossp · pgcrypto · pg_stat_statements · supabase_vault(전부 Supabase 기본 확장). 집계는 전부 DB에서 수행한다 |
 | **Auth** | 이메일·비밀번호 인증, 초대 발급(inviteUserByEmail), 비밀번호 재설정. auth.users는 Supabase 관리 테이블이며 profiles가 1:1로 확장한다 |
-| **RLS** | public **66**정책(SELECT 23 · INSERT 17 · UPDATE 16 · DELETE 10) + storage.objects **3**정책(전부 task-files). 전 23테이블 활성(FORCE는 0). 기본은 소유자 본인이며 확장은 명시 정책으로만 연다 |
+| **RLS** | public **88**정책(SELECT 30 · INSERT 22 · UPDATE 21 · DELETE 15) + storage.objects **6**정책(task-files 3 · project-docs 3). 전 30테이블 활성(FORCE는 0). 기본은 소유자 본인이며 확장은 명시 정책으로만 연다 |
 | **Realtime** | tasks · notifications · task_links **3종**. 구독에도 RLS가 적용되므로 권한 밖 행은 애초에 전달되지 않는다 |
 | **Storage** | 정본 **1버킷** — task-files(비공개 · 10MB · 15 MIME · 60초 서명 URL). avatars 버킷은 0640에서 카탈로그 행이 삭제됐다(프로필 사진 업로드는 범위 밖). task-attachments는 코드 미사용 잔재 버킷(정책 0 · 객체 2, 스토리지 백엔드에 고아로 남음)이다 |
 
@@ -43,7 +43,7 @@ RLS는 행 단위라 컬럼 권한을 표현하지 못한다. 컬럼 권한은 B
 | tasks | difficulty · user_id · team_id · start_date · due_at · priority · title · description · parent_id(**9컬럼**, 0650에서 5→9로 확대) | 팀 태스크에서 변경 주체가 그 팀 팀장·관리자가 아니면 거부한다(판정 기준은 OLD.team_id). team_id 변경은 팀장으로도 부족 — admin만 가능하다. 개인 태스크는 team_id가 NOT NULL 제약이라 애초에 존재하지 않는다 |
 | tasks | parent_id | 위 9컬럼 가드와 별도로 tasks_hierarchy_guard(definer)가 자기참조·순환·3단계 초과를 차단한다 |
 | **tasks** | **sort_key는 의도적으로 잠그지 않는다** | status 변경(칸반 드래그·간트 상태 변경)에 함께 실리므로 잠그면 MEMBER의 진행 상태 변경 자체가 막힌다. **MEMBER에게 남는 태스크 편집 권한은 status(+동반 sort_key) 하나뿐이다** — 0650의 설계 의도 |
-| task_links | source_id · target_id | task_links_guard(definer)가 팀 경계 이탈(board.link_cross_team)과 순환(board.link_cycle)을 차단한다. 종류(link_type) 교체는 RLS(task_links_update, 리더·admin)만 걸린다 |
+| task_links | source_id · target_id | task_links_guard(definer)가 **프로젝트 경계 이탈(board.link_cross_project)** 과 순환(board.link_cycle)을 차단한다(2026-08-02 · 종전 팀 경계는 폐지). 종류(link_type) 교체는 RLS(task_links_update, 팀 리더·프로젝트 PM/PL·admin)만 걸린다 |
 | task_issues | content · resolution | 해결 처리 UPDATE에서 본문 변경을 거부하고, 처리 내용은 NULL → 값 1회 기록만 허용한다 |
 | work_log_entries | 건너뜀 슬롯 | 건너뜀 슬롯 항목 추가를 INSERT 시점에 거부한다. 항목 수 상한은 두지 않는다(work_log_entries_limit_guard라는 이름과 달리 상한 강제가 없다 — 0432에서 폐지된 잔재) |
 | notifications | read_at·snooze_until 외 전 컬럼(**11컬럼**) | notifications_column_guard가 거부한다. 코얼레싱 upsert 시점만 트랜잭션 로컬 GUC(app.notify_writer)로 예외를 연다 |
@@ -57,9 +57,9 @@ RLS는 행 단위라 컬럼 권한을 표현하지 못한다. 컬럼 권한은 B
 | 조회 | 전 화면 읽기·집계 | TanStack Query + Supabase 브라우저 클라이언트 select / 집계 함수 호출 |
 | 변이(단순) | 단일 테이블 쓰기 | 브라우저 클라이언트 write. 무결성은 DB CHECK·RLS가 판정하고 클라이언트 검증은 UX 보조다 |
 | 변이(원자·복합) | 여러 테이블·여러 행을 한 트랜잭션으로 바꿔야 하는 연산 | RPC — **앱 호출 19종**(아래 표) |
-| 서버 전용 | LLM · 메일 · 크론 · 관리자 관리 행위 | Route Handler(Node.js 런타임) — **15본** |
+| 서버 전용 | LLM · 메일 · 크론 · 관리자 관리 행위 | Route Handler(Node.js 런타임) — **16본** |
 
-## 앱 호출 RPC 19종
+## 앱 호출 RPC 29종
 
 | RPC | security | 용도 |
 |---|---|---|
@@ -85,7 +85,7 @@ RLS는 행 단위라 컬럼 권한을 표현하지 못한다. 컬럼 권한은 B
 
 **DB 호출형 함수는 19종이며 앱이 전부 호출한다** — 앱 미사용 잔재 RPC는 0640에서 6종(dashboard_today · week_grid · wbs_tree · copy_previous_slot · set_daily_schedule · my_access_history)이 삭제돼 0건이다.
 
-## Route Handler 15본
+## Route Handler 16본
 
 | 경로 | 클라이언트 축 |
 |------|--------------|
@@ -98,7 +98,7 @@ RLS는 행 단위라 컬럼 권한을 표현하지 못한다. 컬럼 권한은 B
 | /api/mail/send | 판정·조회=세션 · mail_logs INSERT·전역 합산=**service role** |
 | /api/cron/daily-report · /log-reminder · /sync-holidays | **service role**(Authorization: Bearer CRON_SECRET) |
 
-전 라우트가 runtime=nodejs이며 크론 3본만 maxDuration=300이다(summary만 별도로 maxDuration=60). 공용 모듈 3개(_lib/guard.ts · respond.ts · seed.ts)는 라우트가 아니다.
+전 라우트가 runtime=nodejs이며 크론 4본만 maxDuration=300이다(summary만 별도로 maxDuration=60). 공용 모듈 3개(_lib/guard.ts · respond.ts · seed.ts)는 라우트가 아니다.
 
 ## 함수 구성
 
@@ -108,7 +108,7 @@ RLS는 행 단위라 컬럼 권한을 표현하지 못한다. 컬럼 권한은 B
 | private 함수 | 헬퍼 5 + calc_efficiency_core 1 + notify 계열 3 | 9 |
 | **합계** | | **49** |
 
-| security definer 전수 | 29종 |
+| security definer 전수 | 47종 |
 |---|---|
 | public | 21종(호출형 **7** + 트리거 **14**) |
 | private | 8종(private 9종 중 notify_status_label만 invoker) |

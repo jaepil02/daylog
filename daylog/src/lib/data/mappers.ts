@@ -32,7 +32,13 @@ import type {
   MailSettings,
   NotificationKind,
   NotificationSettings,
+  ChecklistItem,
+  DocumentVersion,
+  Milestone,
   Profile,
+  Project,
+  ProjectDocument,
+  ProjectMember,
   SnapshotCategory,
   SnapshotDay,
   SnapshotHolidayDate,
@@ -141,7 +147,7 @@ export type WorkLogRow = Tables<"work_logs"> & {
   work_log_entries:
     | Pick<
         Tables<"work_log_entries">,
-        "id" | "category_id" | "memo" | "task_id" | "sort_order"
+        "id" | "category_id" | "memo" | "task_id" | "sort_order" | "project_id"
       >[]
     | null;
 };
@@ -160,6 +166,7 @@ export function dbToWorkLog(row: WorkLogRow, tz: string): WorkLog {
       memo: e.memo,
       taskId: e.task_id,
       sortOrder: e.sort_order,
+      projectId: e.project_id,
     }));
   return {
     id: row.id,
@@ -196,6 +203,8 @@ export function dbToTask(row: Tables<"tasks">): Task {
       : 3) as TaskDifficulty,
     startDate: row.start_date,
     parentId: row.parent_id,
+    projectId: row.project_id,
+    milestoneId: row.milestone_id,
   };
 }
 
@@ -206,6 +215,155 @@ export function dbToTaskLink(row: Tables<"task_links">): TaskLink {
     sourceId: row.source_id,
     targetId: row.target_id,
     type: row.link_type,
+  };
+}
+
+export function dbToProject(row: Tables<"projects">): Project {
+  return {
+    id: row.id,
+    code: row.code,
+    name: row.name,
+    clientName: row.client_name,
+    status: row.status,
+    startDate: row.start_date,
+    endDate: row.end_date,
+    managerId: row.manager_id,
+    description: row.description,
+    archivedAt: row.archived_at,
+    createdAt: row.created_at,
+  };
+}
+
+/**
+ * project_members + profiles 임베드 행 → ProjectMember.
+ * FK 임베드가 없어(auth.users 참조) 조회부가 profiles를 별도 select 후 합쳐 넘긴다 —
+ * displayName·email이 비면 표에서 사람을 특정할 수 없으므로 폴백을 "-"로 둔다.
+ */
+/** 이름 해석용 최소 프로필 조각 — 조회부가 profiles를 별도 select 해 합쳐 넘긴다 */
+type NameSlice = Pick<Tables<"profiles">, "id" | "display_name"> | undefined;
+
+/**
+ * documents + current_version 임베드 행 → ProjectDocument.
+ * 정본 표시값(currentVersionNo·Status)은 임베드에서 파생한다 — 목록이 버전 테이블을
+ * 별도 질의하지 않게 하기 위함(N+1 금지).
+ */
+export function dbToProjectDocument(
+  row: Tables<"documents"> & {
+    current_version?: Pick<Tables<"document_versions">, "version_no" | "status"> | null;
+  },
+  owner: NameSlice,
+): ProjectDocument {
+  return {
+    id: row.id,
+    projectId: row.project_id,
+    docNo: row.doc_no,
+    title: row.title,
+    docType: row.doc_type,
+    ownerId: row.owner_id,
+    ownerName: owner?.display_name ?? "-",
+    requiresApproval: row.requires_approval,
+    isDeliverable: row.is_deliverable,
+    currentVersionId: row.current_version_id,
+    currentVersionNo: row.current_version?.version_no ?? null,
+    currentVersionStatus: row.current_version?.status ?? null,
+    archivedAt: row.archived_at,
+    createdAt: row.created_at,
+  };
+}
+
+export function dbToDocumentVersion(
+  row: Tables<"document_versions">,
+  uploader: NameSlice,
+  reviewer: NameSlice,
+): DocumentVersion {
+  return {
+    id: row.id,
+    documentId: row.document_id,
+    // 생성 컬럼이라 실제로는 항상 채워진다 — 타입상 null 허용이라 방어 폴백만 둔다
+    versionNo: row.version_no ?? `${row.major}.${row.minor}`,
+    fileName: row.file_name,
+    fileSize: row.file_size,
+    mimeType: row.mime_type,
+    changeNote: row.change_note,
+    uploaderId: row.uploader_id,
+    uploaderName: uploader?.display_name ?? "-",
+    status: row.status,
+    reviewerId: row.reviewer_id,
+    reviewerName: reviewer?.display_name ?? null,
+    reviewedAt: row.reviewed_at,
+    reviewComment: row.review_comment,
+    createdAt: row.created_at,
+  };
+}
+
+/** 진척(taskCount·doneTaskCount)은 조회부가 tasks 집계를 합쳐 넘긴다 */
+export function dbToMilestone(
+  row: Tables<"project_milestones">,
+  taskCount: number,
+  doneTaskCount: number,
+): Milestone {
+  return {
+    id: row.id,
+    projectId: row.project_id,
+    name: row.name,
+    phase: row.phase,
+    dueDate: row.due_date,
+    done: row.done,
+    sortOrder: row.sort_order,
+    taskCount,
+    doneTaskCount,
+  };
+}
+
+/**
+ * project_checklist_items + 연결 문서 임베드 → ChecklistItem(0790).
+ * done은 저장값이 아니라 **여기서 파생**한다 — 연결 문서가 있고, 승인 불필요면 정본 존재 ·
+ * 승인 필요면 정본 상태가 APPROVED일 때 완료다(조회부가 documents!inner가 아닌 left 임베드로
+ * current_version 상태까지 실어 넘긴다).
+ */
+export function dbToChecklistItem(
+  row: Tables<"project_checklist_items"> & {
+    document?:
+      | (Pick<Tables<"documents">, "doc_no" | "requires_approval"> & {
+          current_version?: Pick<Tables<"document_versions">, "status"> | null;
+        })
+      | null;
+  },
+): ChecklistItem {
+  const doc = row.document ?? null;
+  const done =
+    doc !== null &&
+    (doc.requires_approval
+      ? doc.current_version?.status === "APPROVED"
+      : doc.current_version != null);
+  return {
+    id: row.id,
+    projectId: row.project_id,
+    name: row.name,
+    docType: row.doc_type,
+    required: row.required,
+    documentId: row.document_id,
+    sortOrder: row.sort_order,
+    done,
+    docNo: doc?.doc_no ?? null,
+  };
+}
+
+export function dbToProjectMember(
+  row: Tables<"project_members">,
+  profile: Pick<Tables<"profiles">, "display_name" | "email"> | undefined,
+  totalAllocationPct: number,
+): ProjectMember {
+  return {
+    projectId: row.project_id,
+    userId: row.user_id,
+    role: row.role,
+    allocationPct: row.allocation_pct,
+    joinedAt: row.joined_at,
+    leftAt: row.left_at,
+    displayName: profile?.display_name ?? "-",
+    email: profile?.email ?? "-",
+    totalAllocationPct,
   };
 }
 

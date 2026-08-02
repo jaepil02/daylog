@@ -7,7 +7,7 @@
 
 DayLog는 **Next.js 16.2**(App Router) 단일 애플리케이션이 Vercel에서 실행되고, **Supabase**(PostgreSQL 17.6 · Auth · RLS · Realtime · Storage)가 데이터·인증·실시간·파일을 담당하는 구조다. 별도 백엔드 서버·컨테이너를 두지 않으며, 격리·무결성·집계의 최종 판정은 전부 DB 계층에서 이뤄진다. 외부 의존은 **Claude(LLM) · 네이버 SMTP · 공휴일 API** 셋이고 전부 서버 경유다.
 
-이 구조의 성격은 한 문장으로 요약된다 — **애플리케이션 코드는 판정하지 않고 표현한다.** 소유자 격리는 RLS 66정책이, 컬럼 권한은 BEFORE 트리거 가드 9종이, 산식과 집계는 DB 함수 49종이, 열람 감사는 security definer 팀 집계 3종이 판정하며, 클라이언트·프록시 가드는 사용성 장치다.
+이 구조의 성격은 한 문장으로 요약된다 — **애플리케이션 코드는 판정하지 않고 표현한다.** 소유자 격리는 RLS 88정책이, 컬럼 권한은 BEFORE 트리거 가드 14종이, 산식과 집계는 DB 함수 71종이, 열람 감사는 security definer 팀 집계 3종이 판정하며, 클라이언트·프록시 가드는 사용성 장치다.
 
 ---
 
@@ -17,8 +17,8 @@ DayLog는 **Next.js 16.2**(App Router) 단일 애플리케이션이 Vercel에서
 |------|-----------|-----------|
 | 클라이언트 | React 19.2 컴포넌트(App Router · 클라이언트 컴포넌트 중심) · TanStack Query 5 조회 캐시 · Tailwind v4 · dhtmlx 간트 · recharts · dnd-kit · material-symbols · fontsource 셀프호스팅 폰트 | daylog/package.json |
 | 프록시 | daylog/src/proxy.ts — Next 16 Proxy(구 middleware). 세션 갱신 + 공개 경로 4 · 온보딩 · 역할 게이트 판정 | proxy.ts:76-193 |
-| 서버 표면 | Route Handler **15본**(admin 9 · auth 1 · cron 3 · mail 1 · summary 1). 전부 runtime nodejs이며 크론 3본은 maxDuration 300 · 요약 1본은 60 | daylog/src/app/api/** |
-| 데이터 접근 | Supabase 클라이언트 **3종** — 브라우저 세션 · 서버 쿠키 세션 · service role. 조회는 직접 select, 변이는 직접 write와 RPC **19종** | lib/supabase/{client,server,service}.ts · lib/data/** |
+| 서버 표면 | Route Handler **16본**(admin 9 · auth 1 · cron 4 · mail 1 · summary 1). 전부 runtime nodejs이며 크론 4본은 maxDuration 300 · 요약 1본은 60 | daylog/src/app/api/** |
+| 데이터 접근 | Supabase 클라이언트 **3종** — 브라우저 세션 · 서버 쿠키 세션 · service role. 조회는 직접 select, 변이는 직접 write와 RPC **29종** | lib/supabase/{client,server,service}.ts · lib/data/** |
 | 데이터베이스 | 테이블 **23** + auth.users · RLS 정책 **66**(+storage.objects **3**) · 함수 **49**(public 40 + private 9, security definer 29) · 트리거 **39** · enum **11**(라벨 42) · 마이그레이션 파일 **51**(적용 **58**) | 라이브 실측 |
 | 실시간·파일 | Realtime 등재 **3종**(tasks · notifications · task_links) · Storage 버킷 **1종**(task-files 비공개 10MB · mime 15) | pg_publication_tables · storage.buckets |
 | 외부 | Claude(ai SDK + @ai-sdk/anthropic) · 네이버 SMTP(nodemailer) · 공공데이터포털 특일정보 → Nager.Date 폴백 | app/api/summary/route.ts · lib/cron/mailer.ts · lib/cron/sync-holidays.ts |
@@ -39,13 +39,13 @@ flowchart TB
 
   subgraph Vercel["Vercel — Next.js 16.2"]
     PX["proxy.ts — 세션 갱신 · fail-closed 가드"]
-    RH["Route Handler 15본 · runtime nodejs"]
+    RH["Route Handler 16본 · runtime nodejs"]
   end
 
   subgraph Supabase["Supabase — PostgreSQL 17.6"]
     AUTH["Auth (GoTrue)"]
-    PGRST["PostgREST — select · RPC 19종"]
-    RLS["RLS 66정책 + private 헬퍼 5"]
+    PGRST["PostgREST — select · RPC 29종"]
+    RLS["RLS 88정책 + private 헬퍼 12"]
     FN["함수 49종 · definer 29 · 트리거 39"]
     ST["Storage — task-files"]
     RTS["Realtime — tasks · notifications · task_links"]
@@ -94,7 +94,7 @@ flowchart TB
 3. **같은 사실의 정의처를 하나로 둔다.** 효율 분모·산식의 정의처는 private.calc_efficiency_core 하나이며, 세션이 없어 RPC를 부를 수 없는 크론 경로만 lib/work-slots.ts가 같은 규칙을 복제한다.
 4. **상한은 원자로 강제한다.** AI 20회/일과 메일 개인 5·전역 500건/일은 DB 함수가 판정하고 앱은 표시만 한다.
 5. **집계는 서버에서 한다.** 클라이언트 집계는 표시용 파생값에 한정한다.
-6. **좁은 표면이 1차 통제다.** Realtime 등재 3테이블 · Storage 버킷 1종 · 공개 경로 4개 · Route Handler 15본 · 앱 RPC 19종 — 넓히지 않는 것 자체가 방어다. 쓰지 않게 된 표면은 남겨 두지 않고 지운다(0640이 미사용 RPC 6종·버킷 2종·정책 4종을 회수했다).
+6. **좁은 표면이 1차 통제다.** Realtime 등재 3테이블 · Storage 버킷 2종 · 공개 경로 4개 · Route Handler 16본 · 앱 RPC 29종 — 넓히지 않는 것 자체가 방어다. 쓰지 않게 된 표면은 남겨 두지 않고 지운다(0640이 미사용 RPC 6종·버킷 2종·정책 4종을 회수했다).
 
 ---
 
@@ -104,7 +104,7 @@ flowchart TB
 |--------|-----------|------|
 | 인증 세션 | @supabase/ssr 쿠키 세션 · proxy.ts가 갱신·이월 | 리다이렉트도 갱신 쿠키를 이월한다(proxy.ts:61-74) |
 | 시간 | timestamptz UTC 저장 · profiles.timezone 표시 · 슬롯 30분 격자 · 시각 입력 10분 · 마감 정시 | 정본 [05_time_and_scheduling.md](./05_time_and_scheduling.md) |
-| 에러 | {namespace}.{snake_case} 56종 12네임스페이스 · toApiError 판정 5단 + 도메인별 정제 8종 | 정본 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md) |
+| 에러 | {namespace}.{snake_case} 71종 14네임스페이스 · toApiError 판정 5단 + 도메인별 정제 12종(2026-08-02 refineProjectError·refineDocError·refineMsError·체크리스트 정제 추가) | 정본 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md) |
 | 캐시 | TanStack Query staleTime 15초 · 포커스 리페치 없음 · 재시도 1회 · invalidateAll | 정본 [04_request_data_flow.md](./04_request_data_flow.md) |
 | 실시간 | 채널명당 refCount 레지스트리 · 첫 소비자만 bind · onReady에서 초기 select | 정본 [10_realtime_storage.md](./10_realtime_storage.md) |
 | 감사 | team_access_logs — definer 팀 집계 3종만 기록 | 정본 [../10_security/07_team_rbac.md](../10_security/07_team_rbac.md) |
@@ -117,7 +117,7 @@ flowchart TB
 - **서버 렌더 데이터 페칭을 쓰지 않는다.** 화면 데이터는 브라우저에서 TanStack Query로 가져오며, 서버 컴포넌트는 리다이렉트 스텁·레이아웃 골격에 한정한다.
 - **Server Actions를 채택하지 않는다.** 변이는 브라우저 write · RPC · Route Handler 셋으로만 간다.
 - **Edge 런타임을 쓰지 않는다.** 전 Route Handler가 nodejs 런타임이다(SMTP · service role · node:crypto 의존).
-- **Supabase Edge Function과 pg_cron을 쓰지 않는다.** 정기 실행은 Vercel 크론 3종이다.
+- **Supabase Edge Function과 pg_cron을 쓰지 않는다.** 정기 실행은 Vercel 크론 4종이다.
 - **자기 회원가입 경로를 두지 않는다.** 계정은 관리자 초대로만 생긴다.
 
 ---

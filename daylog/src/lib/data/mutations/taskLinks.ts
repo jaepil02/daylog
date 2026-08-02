@@ -25,9 +25,12 @@ const LINK_ERROR_TEXT: Record<string, { status: number; message: string }> = {
     status: 422,
     message: "선후 관계가 순환됩니다. 이미 반대 방향으로 이어져 있습니다.",
   },
-  "board.link_cross_team": {
+  // 0720에서 경계가 팀 → 프로젝트로 교체됐다(D-30). 종전 board.link_cross_team은
+  // DB가 더 던지지 않으므로 매핑에서 함께 폐지한다.
+  "board.link_cross_project": {
     status: 422,
-    message: "서로 다른 팀의 태스크는 연결할 수 없습니다.",
+    message:
+      "서로 다른 프로젝트의 태스크는 연결할 수 없습니다. 같은 프로젝트(또는 둘 다 미배정)끼리만 가능합니다.",
   },
   "common.not_found": {
     status: 404,
@@ -102,6 +105,17 @@ export async function createTaskLink(input: CreateTaskLinkInput): Promise<void> 
   }
 }
 
+/** UPDATE·DELETE 영향 행 확인 — RLS 불통과(0행)를 성공으로 처리하지 않는다(team.ts와 동일 계약) */
+function assertAffected(rows: unknown[] | null): void {
+  if (!rows || rows.length === 0) {
+    throw new ApiError(
+      "board.link_forbidden",
+      403,
+      "의존관계는 팀 리더·관리자만 편집할 수 있습니다.",
+    );
+  }
+}
+
 /** 종류만 교체 — 양 끝을 바꾸는 건 삭제 후 재생성이다(트리거 순환 판정 축이 달라진다) */
 export async function updateTaskLinkType(
   id: string,
@@ -110,11 +124,13 @@ export async function updateTaskLinkType(
   const supabase = getSupabaseBrowserClient();
   await requireUserId();
   try {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("task_links")
       .update({ link_type: type })
-      .eq("id", id);
+      .eq("id", id)
+      .select("id");
     if (error) throw refineLinkError(error);
+    assertAffected(data);
     await invalidateAll();
   } catch (e) {
     throw refineLinkError(e);
@@ -125,8 +141,13 @@ export async function deleteTaskLink(id: string): Promise<void> {
   const supabase = getSupabaseBrowserClient();
   await requireUserId();
   try {
-    const { error } = await supabase.from("task_links").delete().eq("id", id);
+    const { data, error } = await supabase
+      .from("task_links")
+      .delete()
+      .eq("id", id)
+      .select("id");
     if (error) throw refineLinkError(error);
+    assertAffected(data);
     await invalidateAll();
   } catch (e) {
     throw refineLinkError(e);

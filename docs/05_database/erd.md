@@ -1,9 +1,11 @@
 # erd — 전역 개체·관계 다이어그램
 
-> **대상**: DayLog — 전체 데이터베이스 ERD(업무 테이블 23개 + Supabase 관리 auth.users)
+> **대상**: DayLog — 전체 데이터베이스 ERD(업무 테이블 30개 + Supabase 관리 auth.users)
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-02(2차) — **project_checklist_items 등재**(Phase 3-W2 · 0790)로 29 → **30** · FK 55 → **57**(CASCADE 32 · SET NULL 21 · RESTRICT 3 · NO ACTION 1 — 0780 work_log_entries.project_id SET NULL 포함 재실측)
+> **개정일**: 2026-08-02 — **전역 ERD ③(실행·산출물 축) 신설**로 projects · project_members(D-30) · documents · document_versions · document_access_logs · project_milestones(D-31) 6테이블 등재(23 → **29**) · FK 39 → **54**(CASCADE 31 · SET NULL 19 · RESTRICT 3 · NO ACTION 1) · 링크 경계 서술 팀 → 프로젝트
 > **개정일**: 2026-08-01 — task_links 신설(0680) 등재 · FK 36 → 39(CASCADE 25 · SET NULL 12) · tasks의 due_date → due_at·estimated_minutes 삭제 · categories.productivity_weight 삭제 반영
-> **원천**: 라이브 Supabase 실측(2026-08-01 — pg_constraint FK 39건 전수 조회 · confdeltype 집계) · db_migration/ 테이블 DDL · db_migration/0630_efficiency_v6_three_axes.sql · db_migration/0640_drop_unused_objects.sql · db_migration/0680_task_links.sql · 본 폴더 도메인 명세(01~06 · 11~14)
+> **원천**: 라이브 Supabase 실측(2026-08-01 · **2026-08-02 Phase 3-W2 적용 직후 재실측** — pg_constraint FK 57건 confdeltype 집계) · db_migration/ 테이블 DDL · db_migration/0700_projects.sql · 0740_documents.sql · 0770_milestones.sql · 0790_project_checklist.sql · 본 폴더 도메인 명세(01~06 · 11~16)
 
 전체 스키마의 개체·관계를 한 장으로 담은 조감도다. 개별 테이블의 컬럼 전체 명세는 도메인 파일에 있고, 본 문서는 **관계와 핵심 컬럼만** 싣는다.
 
@@ -280,6 +282,86 @@ holidays와 app_settings는 관계선이 없는 독립 엔티티다.
 
 ---
 
+## 전역 ERD ③ — 실행·산출물 축 (7테이블)
+
+projects · project_members(D-30) · documents · document_versions · document_access_logs · project_milestones(D-31) · project_checklist_items(Phase 3-W2). 팀 축(②)과 이 축은 서로를 참조하지 않고 **tasks에서만 만난다** — 그것이 병존(매트릭스) 설계의 요점이다.
+
+```mermaid
+erDiagram
+    projects ||--o{ project_members : "staffed by (CASCADE)"
+    auth_users ||--o{ project_members : "assigned (CASCADE)"
+    auth_users |o..o{ projects : "manages (manager_id, SET NULL)"
+    projects |o..o{ tasks : "owns (project_id, RESTRICT)"
+    projects ||--o{ documents : "owns (RESTRICT)"
+    documents ||--o{ document_versions : "versioned (CASCADE)"
+    documents |o..o| document_versions : "current (SET NULL)"
+    document_versions ||--o{ document_access_logs : "audited (CASCADE)"
+    projects ||--o{ project_milestones : "scheduled (CASCADE)"
+    projects ||--o{ project_checklist_items : "tracked (CASCADE)"
+    documents |o..o{ project_checklist_items : "checks (SET NULL)"
+    project_milestones |o..o{ tasks : "groups (milestone_id, SET NULL)"
+    auth_users |o..o{ documents : "owner (SET NULL)"
+    auth_users |o..o{ document_versions : "uploader/reviewer (SET NULL)"
+    auth_users ||--o{ document_access_logs : "accessed (CASCADE)"
+    auth_users {
+        uuid id PK "Supabase Auth"
+    }
+    projects {
+        uuid id PK
+        text code UK "P{YY}-{NNN}"
+        project_status status "4값"
+        uuid manager_id FK "PM, SET NULL"
+        timestamptz archived_at "soft delete"
+    }
+    project_members {
+        uuid project_id PK "복합 PK"
+        uuid user_id PK "복합 PK"
+        project_role role "PM PL MEMBER VIEWER"
+        smallint allocation_pct "0-100"
+        timestamptz left_at "철수(행 보존)"
+    }
+    documents {
+        uuid id PK
+        text doc_no UK "코드-분류-NNN"
+        document_type doc_type "8값"
+        boolean requires_approval
+        uuid current_version_id FK "정본, RPC만 갱신"
+    }
+    document_versions {
+        uuid id PK
+        integer major "UQ(doc,maj,min)"
+        integer minor
+        text storage_path UK
+        document_version_status status "5값"
+        text change_note "필수"
+    }
+    document_access_logs {
+        uuid id PK
+        text action "VIEW DOWNLOAD"
+    }
+    project_milestones {
+        uuid id PK
+        milestone_phase phase "6값"
+        date due_date
+        boolean done
+    }
+    project_checklist_items {
+        uuid id PK
+        text name "1-100자"
+        boolean required
+        uuid document_id FK "연결이 곧 체크, SET NULL"
+    }
+    tasks {
+        uuid id PK "블록 ① 참조"
+        uuid project_id FK "nullable"
+        uuid milestone_id FK "nullable"
+    }
+```
+
+상세 컬럼·논증은 [15_projects.md](./15_projects.md) · [16_documents.md](./16_documents.md)가 담는다.
+
+---
+
 ## 관계 요약
 
 ### 소유권 척추 (auth.users → 소유자 자원)
@@ -291,9 +373,9 @@ holidays와 app_settings는 관계선이 없는 독립 엔티티다.
 | tasks(user_id 담당자) · task_issues(reporter_id) | 1 : N | CASCADE |
 | team_members · team_access_logs(viewer_id · target_user_id) | 1 : N | CASCADE |
 
-**CASCADE 25건**이 여기 대부분 모인다. 계정과 생명주기를 같이하는 참조라는 뜻이다. 계정 축이 아닌 CASCADE는 태스크 부속 6종(task_activities · task_attachments · task_comments · task_issues · task_links의 source·target)과 notifications.task_id · work_log_entries의 슬롯 복합 FK · team_members.team_id다.
+**CASCADE 32건**이 여기 대부분 모인다. 계정과 생명주기를 같이하는 참조라는 뜻이다. 계정 축이 아닌 CASCADE는 태스크 부속 6종(task_activities · task_attachments · task_comments · task_issues · task_links의 source·target)과 notifications.task_id · work_log_entries의 슬롯 복합 FK · team_members.team_id · **project_members 2축 · document_versions.document_id · document_access_logs 2축 · project_milestones.project_id · project_checklist_items.project_id**다.
 
-### 존속 분리 참조 (SET NULL 12건)
+### 존속 분리 참조 (SET NULL 21건)
 
 | 컬럼 | 존속시키는 것 |
 |------|--------------|
@@ -308,14 +390,22 @@ holidays와 app_settings는 관계선이 없는 독립 엔티티다.
 | team_access_logs.team_id | **감사 사실**(팀 삭제로 은폐 불가) |
 | notifications.actor_id | 알림 문면(스냅샷) |
 | work_log_entries.task_id | **업무 기록**(연결만 끊긴다 · 컬럼 지정 SET NULL) |
+| projects.manager_id · created_by | 프로젝트(PM 계정이 사라져도 존속 — 공백은 handover가 막는다) |
+| documents.owner_id · documents.current_version_fk | 문서(담당자·정본 버전이 사라져도 존속) |
+| document_versions.uploader_id · reviewer_id | 버전 이력 |
+| tasks.milestone_id | 태스크(마일스톤 삭제 시 연결만 풀린다) |
+| work_log_entries.project_id | **업무 기록 스냅샷**(프로젝트가 사라져도 기록 존속 · 0780) |
+| project_checklist_items.document_id | 체크리스트 항목(문서 하드 삭제 시 미완으로 복귀 · 0790) |
 
-task_issues가 두 컬럼(resolved_by · promoted_task_id)을 갖고 나머지가 한 컬럼씩이라 행 11개 · 컬럼 **12개**다.
+task_issues·projects·documents·document_versions가 두 컬럼씩을 갖고 나머지가 한 컬럼씩이라 컬럼 **21개**다.
 
-### 특수 정책 2건
+### 특수 정책 4건
 
 | FK | 정책 | 이유 |
 |----|------|------|
 | tasks.team_id → teams | **RESTRICT** | 태스크가 걸린 팀은 지워지지 않는다 |
+| tasks.project_id → projects | **RESTRICT** | 태스크가 걸린 프로젝트는 지워지지 않는다 — 귀속을 먼저 푼다 |
+| documents.project_id → projects | **RESTRICT** | 산출물이 있는 프로젝트는 지워지지 않는다 — 납품 자산 보존 |
 | work_log_entries.category_id → categories | **NO ACTION** | 참조 중인 카테고리는 물리 삭제 차단 — 정리는 보관으로만 |
 
 ### 자원 간 관계
@@ -326,9 +416,13 @@ task_issues가 두 컬럼(resolved_by · promoted_task_id)을 갖고 나머지�
 | tasks → task_issues · task_activities · task_comments · task_attachments · task_links | 태스크 부속 5종. 넷은 가시성을 상속하고 task_issues만 자기 축을 갖는다 |
 | task_issues → task_comments | 이슈 스레드. 복합 FK (task_id, issue_id)로 교차 태스크를 막는다 |
 | tasks → tasks (parent_id) | WBS 3단계 **포함 관계**. 상한·순환 판정은 definer 트리거가 한다 |
-| tasks → task_links (source_id · target_id) | 간트 **선후행 관계**. 포함 관계와 축이 다르며 교차 팀·순환 판정은 definer 트리거가 한다 |
+| tasks → task_links (source_id · target_id) | 간트 **선후행 관계**. 포함 관계와 축이 다르며 **교차 프로젝트**·순환 판정은 definer 트리거가 한다(2026-08-02 경계 교체) |
 | teams → team_members | 팀 소속. 역할은 여기 있고 teams에는 없다 |
 | tasks → notifications | 태스크 축 알림. 태스크를 지우면 알림도 사라진다 |
+| projects → project_members | 프로젝트 투입. 역할·투입률·투입/철수 이력이 여기 있다 |
+| projects → documents → document_versions | 산출물 2계층. 정본은 documents.current_version_id 역참조(순환 FK) |
+| projects → project_milestones → tasks | 일정 마디. 진척은 연결 태스크 완료율로 파생한다 |
+| projects → project_checklist_items → documents | 산출물 대조표. 문서 연결이 곧 체크이고 완료는 조회 시 파생한다 |
 
 ---
 
@@ -348,8 +442,10 @@ task_issues가 두 컬럼(resolved_by · promoted_task_id)을 갖고 나머지�
 | 팀 | [12_teams.md](./12_teams.md) | teams · team_members · team_access_logs |
 | 알림 | [13_notifications.md](./13_notifications.md) | notifications |
 | 근무 정책 | [14_work_schedules_policy.md](./14_work_schedules_policy.md) | daily_work_schedules · app_settings |
+| 프로젝트 | [15_projects.md](./15_projects.md) | projects · project_members |
+| 산출물·마일스톤·체크리스트 | [16_documents.md](./16_documents.md) | documents · document_versions · document_access_logs · project_milestones · project_checklist_items |
 
-3 + 1 + 2 + 6 + 2 + 1 + 2 + 3 + 1 + 2 = **23**.
+3 + 1 + 2 + 6 + 2 + 1 + 2 + 3 + 1 + 2 + 2 + 5 = **30**.
 
 ---
 

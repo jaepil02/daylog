@@ -9,7 +9,11 @@
 //  - 효율 본인 경로는 calc_efficiency(p_from, p_to) 2인자 래퍼이고, 팀원 대상 조회는
 //    member_summary(p_user_id, …) jsonb 경로다. 대상 지정 인자를 가진 효율 함수는 없다.
 
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useQuery,
+  type UseQueryResult,
+} from "@tanstack/react-query";
 import { useMemo } from "react";
 import { formatInTimeZone } from "date-fns-tz";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -18,6 +22,7 @@ import type {
   AiSummary,
   AppNotification,
   Category,
+  ChecklistItem,
   CategoryMinutes,
   EfficiencyGrade,
   EfficiencySummary,
@@ -27,7 +32,12 @@ import type {
   NotificationGroup,
   NotificationSettings,
   NotificationTab,
+  DocumentVersion,
+  Milestone,
   Profile,
+  Project,
+  ProjectDocument,
+  ProjectMember,
   Task,
   TaskIssue,
   TaskMinutes,
@@ -44,12 +54,18 @@ import { LEAVE_TYPE_WEIGHT, NOTIFICATION_GROUP_KINDS } from "@/lib/types";
 import {
   dbToAiSummary,
   dbToCategory,
+  dbToChecklistItem,
   dbToLeave,
   dbToMailLog,
   dbToMailSettings,
   dbToNotification,
   dbToNotificationSettings,
+  dbToDocumentVersion,
+  dbToMilestone,
   dbToProfile,
+  dbToProject,
+  dbToProjectDocument,
+  dbToProjectMember,
   dbToTask,
   dbToTaskIssue,
   dbToTeam,
@@ -228,6 +244,258 @@ export function useTask(id: string): Task | null | undefined {
     },
   });
   return query.data; // undefined=로딩, null=없음, Task=존재
+}
+
+// ── 프로젝트 (D-30 실행 축) ──────────────────────────────────────────────────
+// 이 3개 훅만 `T | null` 계약이 아니라 UseQueryResult를 그대로 반환한다 — 프로젝트 화면은
+// 5상태(로딩·빈·오류·권한없음·정상)를 구분 렌더해야 해서(품질 기준), null 하나로 로딩과
+// 오류를 뭉개면 "재시도" 표면을 만들 수 없다. 기존 훅 계약을 소급 변경하지 않기 위해
+// 신규 도메인에만 새 계약을 적용한다.
+
+/**
+ * 내 활성 투입 프로젝트(D6 · 0780) — 공수 직접 지정 셀렉트의 후보 축.
+ * useProjects(가시 전체 — 팀장은 팀원 참여분까지 보인다)와 다르다: 직접 지정의 서버
+ * 검증이 my_project_ids(본인 활성 투입)이므로 후보도 그 집합과 일치해야 한다.
+ * uid 확정 전에는 질의를 보류한다(useNotificationSettings 선례).
+ */
+export function useMyProjects(): UseQueryResult<Project[]> {
+  const profile = useProfile();
+  const uid = profile?.id ?? "";
+  return useQuery({
+    queryKey: qk.myProjects(uid),
+    enabled: uid.length > 0,
+    queryFn: async () => {
+      const { data: rows, error } = await sb()
+        .from("project_members")
+        .select("project_id")
+        .eq("user_id", uid)
+        .is("left_at", null);
+      if (error) throw error;
+      const ids = rows.map((r) => r.project_id);
+      if (ids.length === 0) return [];
+      const { data: projects, error: pErr } = await sb()
+        .from("projects")
+        .select("*")
+        .in("id", ids)
+        .is("archived_at", null)
+        .order("code", { ascending: false });
+      if (pErr) throw pErr;
+      return projects.map(dbToProject);
+    },
+  });
+}
+
+/**
+ * 프로젝트 공수 집계(가동률 축 · 0780) — project_workload RPC(definer · 수치만).
+ * 반환은 인원별 투입 분 Map이다. 이름 해석은 소비처가 이미 든 멤버 목록으로 한다(왕복 불증).
+ */
+export function useProjectWorkload(
+  projectId: string,
+): UseQueryResult<Map<string, number>> {
+  return useQuery({
+    queryKey: qk.projectWorkload(projectId),
+    queryFn: async () => {
+      const { data, error } = await sb().rpc("project_workload", {
+        p_project_id: projectId,
+      });
+      if (error) throw error;
+      return new Map((data ?? []).map((r) => [r.user_id, r.minutes]));
+    },
+  });
+}
+
+export function useProjects(): UseQueryResult<Project[]> {
+  return useQuery({
+    queryKey: qk.projects,
+    queryFn: async () => {
+      const { data, error } = await sb()
+        .from("projects")
+        .select("*")
+        .is("archived_at", null)
+        .order("code", { ascending: false });
+      if (error) throw error;
+      return data.map(dbToProject);
+    },
+  });
+}
+
+export function useProject(id: string): UseQueryResult<Project | null> {
+  return useQuery({
+    queryKey: qk.project(id),
+    queryFn: async () => {
+      const { data, error } = await sb()
+        .from("projects")
+        .select("*")
+        .eq("id", id)
+        .maybeSingle();
+      if (error) throw error;
+      return data ? dbToProject(data) : null;
+    },
+  });
+}
+
+export function useProjectMembers(
+  projectId: string,
+): UseQueryResult<ProjectMember[]> {
+  return useQuery({
+    queryKey: qk.projectMembers(projectId),
+    queryFn: async () => {
+      // project_members.user_id는 auth.users 참조라 PostgREST 임베드가 없다 —
+      // profiles를 별도 조회해 클라이언트에서 합친다(displayNames 선례).
+      const { data: rows, error } = await sb()
+        .from("project_members")
+        .select("*")
+        .eq("project_id", projectId)
+        .order("joined_at");
+      if (error) throw error;
+      const ids = [...new Set(rows.map((r) => r.user_id))];
+      if (ids.length === 0) return [];
+      // 과투입 합계는 definer RPC(0731)로 받는다 — 비admin PM은 RLS상 타 프로젝트
+      // 행이 안 보여 클라이언트 합산이 부분값이 되고, 부분값 경고는 오판을 만든다.
+      const [profilesRes, totalsRes] = await Promise.all([
+        sb().from("profiles").select("id, display_name, email").in("id", ids),
+        sb().rpc("user_allocation_totals", { p_user_ids: ids }),
+      ]);
+      if (profilesRes.error) throw profilesRes.error;
+      if (totalsRes.error) throw totalsRes.error;
+      const byId = new Map((profilesRes.data ?? []).map((p) => [p.id, p]));
+      const totals = new Map(
+        (totalsRes.data ?? []).map((t) => [t.user_id, t.total_pct]),
+      );
+      return rows.map((r) =>
+        dbToProjectMember(r, byId.get(r.user_id), totals.get(r.user_id) ?? 0),
+      );
+    },
+  });
+}
+
+export function useProjectDocuments(
+  projectId: string,
+): UseQueryResult<ProjectDocument[]> {
+  return useQuery({
+    queryKey: qk.projectDocuments(projectId),
+    queryFn: async () => {
+      // 정본 버전은 FK 임베드로 함께 받는다(N+1 금지). owner는 auth.users 참조라
+      // 임베드가 없어 profiles를 별도 조회해 합친다(useProjectMembers 선례).
+      const { data: rows, error } = await sb()
+        .from("documents")
+        .select("*, current_version:document_versions!documents_current_version_fk(version_no, status)")
+        .eq("project_id", projectId)
+        .is("archived_at", null)
+        .order("doc_no");
+      if (error) throw error;
+      const ids = [...new Set(rows.map((r) => r.owner_id).filter((v): v is string => v !== null))];
+      const { data: profiles, error: pErr } = ids.length
+        ? await sb().from("profiles").select("id, display_name").in("id", ids)
+        : { data: [], error: null };
+      if (pErr) throw pErr;
+      const byId = new Map((profiles ?? []).map((p) => [p.id, p]));
+      return rows.map((r) =>
+        dbToProjectDocument(r, r.owner_id ? byId.get(r.owner_id) : undefined),
+      );
+    },
+  });
+}
+
+export function useDocumentVersions(
+  documentId: string,
+): UseQueryResult<DocumentVersion[]> {
+  return useQuery({
+    queryKey: qk.documentVersions(documentId),
+    queryFn: async () => {
+      const { data: rows, error } = await sb()
+        .from("document_versions")
+        .select("*")
+        .eq("document_id", documentId)
+        .order("major", { ascending: false })
+        .order("minor", { ascending: false });
+      if (error) throw error;
+      const ids = [
+        ...new Set(
+          rows
+            .flatMap((r) => [r.uploader_id, r.reviewer_id])
+            .filter((v): v is string => v !== null),
+        ),
+      ];
+      const { data: profiles, error: pErr } = ids.length
+        ? await sb().from("profiles").select("id, display_name").in("id", ids)
+        : { data: [], error: null };
+      if (pErr) throw pErr;
+      const byId = new Map((profiles ?? []).map((p) => [p.id, p]));
+      return rows.map((r) =>
+        dbToDocumentVersion(
+          r,
+          r.uploader_id ? byId.get(r.uploader_id) : undefined,
+          r.reviewer_id ? byId.get(r.reviewer_id) : undefined,
+        ),
+      );
+    },
+  });
+}
+
+export function useMilestones(projectId: string): UseQueryResult<Milestone[]> {
+  return useQuery({
+    queryKey: qk.milestones(projectId),
+    // 태스크 다이얼로그가 프로젝트 미선택 상태에서 ""로 부른다(훅 규칙상 조건부 호출 불가)
+    // — uuid 컬럼에 빈 문자열 필터는 400을 내므로 질의를 보류한다.
+    enabled: projectId.length > 0,
+    queryFn: async () => {
+      // 진척은 연결 태스크에서 파생한다 — 마일스톤 수가 작으므로(프로젝트당 수 개)
+      // tasks를 한 번 더 읽어 클라이언트 집계한다(마일스톤별 질의 반복 = N+1 금지).
+      const [msRes, taskRes] = await Promise.all([
+        sb()
+          .from("project_milestones")
+          .select("*")
+          .eq("project_id", projectId)
+          .order("sort_order")
+          .order("due_date", { ascending: true, nullsFirst: false }),
+        sb()
+          .from("tasks")
+          .select("milestone_id, status")
+          .eq("project_id", projectId)
+          .not("milestone_id", "is", null),
+      ]);
+      if (msRes.error) throw msRes.error;
+      if (taskRes.error) throw taskRes.error;
+      const counts = new Map<string, { total: number; done: number }>();
+      for (const t of taskRes.data) {
+        if (!t.milestone_id) continue;
+        const c = counts.get(t.milestone_id) ?? { total: 0, done: 0 };
+        c.total += 1;
+        if (t.status === "DONE") c.done += 1;
+        counts.set(t.milestone_id, c);
+      }
+      return msRes.data.map((r) => {
+        const c = counts.get(r.id) ?? { total: 0, done: 0 };
+        return dbToMilestone(r, c.total, c.done);
+      });
+    },
+  });
+}
+
+/**
+ * 산출물 체크리스트(0790) — 연결 문서(정본 상태 포함)를 임베드해 done을 파생한다.
+ * 문서 임베드는 FK 자동 해석(단일 FK)이고, 그 안의 정본은 이름 지정 임베드다(순환 FK).
+ */
+export function useChecklist(projectId: string): UseQueryResult<ChecklistItem[]> {
+  return useQuery({
+    queryKey: qk.checklist(projectId),
+    queryFn: async () => {
+      const { data, error } = await sb()
+        .from("project_checklist_items")
+        .select(
+          "*, document:documents(doc_no, requires_approval, current_version:document_versions!documents_current_version_fk(status))",
+        )
+        .eq("project_id", projectId)
+        .order("sort_order")
+        .order("created_at");
+      if (error) throw error;
+      // 중첩 이름 지정 임베드는 타입 추론이 unknown으로 떨어진다 — 매퍼 인자 형태로 확정한다
+      return (data as Parameters<typeof dbToChecklistItem>[0][]).map(
+        dbToChecklistItem,
+      );
+    },
+  });
 }
 
 export function useAiSummaries(): AiSummary[] | null {

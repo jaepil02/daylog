@@ -2,6 +2,7 @@
 
 > **대상**: docs/06_api 전 문서가 공유하는 규약 — 표면 3계층 · Supabase 클라이언트 3종 · 인증 · 에러 응답 규격 · toApiError 판정 순서 · refine 정제 계층 · 쿼리 키 · 캐시·낙관적 갱신 · 페이지네이션 · 시간·직렬화
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-02 — 앱 RPC 19 → **23종**(프로젝트 축 4종) · definer 7 → **10** · refine 계층 8 → **9종**(refineProjectError) · RLS 정책 수 62 → **74** 정정
 > **개정일**: 2026-08-01 — 앱 RPC 18종 → 19종(task_promotion_chain 반영) · 폐지 함수 절 정정 · Realtime 등재 테이블 3종 · 시간 축 2종(배분 투입 분 폐지) · refine 계층 8종
 > **원천**: daylog/src/lib/supabase/client.ts · server.ts · service.ts · daylog/src/lib/data/session.ts · keys.ts · mappers.ts · daylog/src/lib/query/provider.tsx · daylog/src/lib/data/mutations/ 12파일 · daylog/src/app/api/admin/_lib/guard.ts · respond.ts · seed.ts · daylog/src/lib/cron/auth.ts · daylog/src/lib/realtime/ 5파일 · daylog/src/proxy.ts
 
@@ -11,9 +12,9 @@ DayLog는 별도의 애플리케이션 서버를 두지 않는다. 브라우저�
 
 | 계층 | 방식 | 무결성 강제 | 규모 |
 |---|---|---|---|
-| ① 직접 쿼리 | 브라우저 Supabase 클라이언트의 select · insert · update · upsert · delete. 조회는 TanStack Query 훅, 변이는 lib/data/mutations 아래의 async 함수 | RLS 62정책 + DB CHECK + BEFORE 트리거 컬럼 가드 | 조회 대부분 · 단순 변이 대부분 |
-| ② RPC | .rpc() — 단일 Postgres 함수 한 트랜잭션 | 함수 초입 검증 + RLS(invoker) 또는 함수 내부 권한 검사(definer) | **19종** |
-| ③ Route Handler | app/api 아래 route.ts — 전부 Node.js 런타임 | 세션 검증 · 관리자 가드 · Bearer 크론 시크릿 | **15본** |
+| ① 직접 쿼리 | 브라우저 Supabase 클라이언트의 select · insert · update · upsert · delete. 조회는 TanStack Query 훅, 변이는 lib/data/mutations 아래의 async 함수 | RLS 74정책 + DB CHECK + BEFORE 트리거 컬럼 가드 | 조회 대부분 · 단순 변이 대부분 |
+| ② RPC | .rpc() — 단일 Postgres 함수 한 트랜잭션 | 함수 초입 검증 + RLS(invoker) 또는 함수 내부 권한 검사(definer) | **23종** |
+| ③ Route Handler | app/api 아래 route.ts — 전부 Node.js 런타임 | 세션 검증 · 관리자 가드 · Bearer 크론 시크릿 | **16본** |
 
 **Server Actions는 쓰지 않는다.** 클라이언트 번들에 LLM API 키와 Supabase service role 키를 포함하지 않는다.
 
@@ -21,14 +22,16 @@ DayLog는 별도의 애플리케이션 서버를 두지 않는다. 브라우저�
 
 **팀원 기록 열람은 ①이 성립하지 않는다.** work_logs · work_log_entries에 팀 읽기 확장 정책이 없어 직접 select는 0행을 돌려준다. 여는 수단은 security definer 집계 함수 3종(team_overview · member_summary · member_task_entries)뿐이고, 셋 다 반환 타입에 memo가 없으며 호출이 곧 team_access_logs 감사 행이다.
 
-### RPC 19종 · security 구분
+### RPC 29종 · security 구분
 
 | security | 수 | 함수 |
 |---|---|---|
-| definer | **7** | calc_efficiency · team_overview · member_summary · member_task_entries · reassign_task · complete_onboarding · handover_user |
-| invoker | **12** | upsert_work_log · move_task · set_task_dates · add_subtask · promote_issue_to_task · **task_promotion_chain** · stats_category_minutes · stats_task_minutes · set_leave · delete_leave · claim_ai_usage · claim_mail_send |
+| definer | **15** | calc_efficiency · team_overview · member_summary · member_task_entries · reassign_task · complete_onboarding · handover_user · **assign_project_member** · **remove_project_member** · **user_allocation_totals** · **add_document_version** · **request_document_review** · **review_document_version** · **log_document_access** · **project_workload** |
+| invoker | **14** | upsert_work_log · move_task · set_task_dates · add_subtask · promote_issue_to_task · **task_promotion_chain** · stats_category_minutes · stats_task_minutes · set_leave · delete_leave · claim_ai_usage · claim_mail_send · **create_project** · **register_document** |
 
-definer 7종은 전부 함수 본문이 스스로 권한을 판정한다 — 효율·팀 집계 4종은 본인 또는 private.is_my_member로, reassign_task와 handover_user는 리더·관리자 검증으로, complete_onboarding은 auth.uid()가 NULL이면 즉시 거부한다. **definer라서 무방비인 함수는 없다.**
+definer 15종 중 14종은 함수 본문이 스스로 권한을 판정한다 — 효율·팀 집계 4종은 본인 또는 private.is_my_member로, reassign_task와 handover_user는 리더·관리자 검증으로, assign·remove는 private.can_write_project로, 문서 4종은 can_author_project·업로더 본인·led_project_ids·가시성 EXISTS로, complete_onboarding은 auth.uid()가 NULL이면 즉시 거부한다. **나머지 하나인 user_allocation_totals에는 권한 검사가 없다** — 반환이 집계 수치 2컬럼(user_id · 합계)뿐이라 열람 경계 침해로 보지 않았다는 판단이며, 그래서 이 함수만 "definer지만 권한 검사가 없는" 예외다([17_projects.md](./17_projects.md)).
+
+**create_project·register_document는 invoker다** — 최종 강제를 각 INSERT 정책(admin 전용 · VIEWER 제외 참여자)에 맡기고 RPC는 번호 원자 채번만 보탠다.
 
 task_promotion_chain은 invoker라 **보이는 태스크·이슈만** 사슬에 들어온다. 권한 밖 구간은 오류가 아니라 조용히 빠지므로 화면은 "보이는 범위의 계보"를 그린다.
 
@@ -55,7 +58,7 @@ service role 모듈에는 "use client"가 없고 Route Handler에서만 import�
 | 직접 쿼리 · RPC | 변이 함수는 requireUserId()로 세션을 먼저 확인하고(없으면 auth.unauthenticated 401), 최종 강제는 RLS·트리거가 한다 |
 | Route Handler(일반) | 세션 getUser() 확인 |
 | Route Handler(관리자 9본) | requireAdmin() — ① 세션 getUser() 실패 시 auth.unauthenticated 401 → ② **같은 세션 클라이언트로** profiles.is_admin 조회, 아니면 team.not_admin 403 |
-| Route Handler(크론 3본) | Authorization 헤더의 Bearer 크론 시크릿을 상수 시간 비교 |
+| Route Handler(크론 4본) | Authorization 헤더의 Bearer 크론 시크릿을 상수 시간 비교 |
 | 라우트 접근 | proxy.ts가 인증·온보딩·역할을 fail-closed로 가드한다 |
 
 - 관리자 판정 축은 team_members.role이 아니라 **profiles.is_admin**이다. 팀에 속하지 않은 관리자도 통과해야 하기 때문이다.
@@ -95,7 +98,7 @@ Postgres·PostgREST 오류를 도메인 ApiError로 바꾸는 단일 함수다. 
 
 제약명은 supabase-js의 PostgrestError에 독립 필드가 없어 message → details 순으로 정규식 추출한다.
 
-### refine 정제 계층 8종
+### refine 정제 계층 9종
 
 ②경로가 코드를 승격할 때 **상태는 400 고정이고 message가 코드 문자열 그대로**다. 그대로 두면 토스트에 코드가 샌다. 그래서 각 도메인 모듈이 상태와 한국어 문안을 되돌린다. toApiError는 동결하고 정제를 도메인 쪽에 두는 구조다.
 
@@ -107,7 +110,8 @@ Postgres·PostgREST 오류를 도메인 ApiError로 바꾸는 단일 함수다. 
 | refinePlanError | mutations/plan.ts | board.invalid_hierarchy(나머지는 refineTeamError에 위임) |
 | refineCommentError | mutations/comments.ts | task.comment_forbidden · common 계열 · auth 계열 |
 | refineTaskDatesError | mutations/tasks.ts | board.invalid_date_range · common.not_found · auth.unauthenticated · team.field_locked |
-| refineLinkError | mutations/taskLinks.ts | board.link_cycle · board.link_cross_team · common.not_found + 42501·제약명 오버라이드 |
+| refineLinkError | mutations/taskLinks.ts | board.link_cycle · ~~board.link_cross_team~~(폐지) · common.not_found + 42501·제약명 오버라이드. **대체 코드 board.link_cross_project는 이 표에 없다**(잔여) |
+| refineProjectError | mutations/projects.ts | project.field_locked · project.closed · project.manager_locked · project.not_member · team.not_admin · common.not_found + 42501 → project.forbidden |
 | refineOnboardingError | mutations/auth.ts | onb.disclosure_required · auth.unauthenticated |
 
 정제 공통 규칙은 하나다 — **message가 code와 같을 때만 덮어쓴다.** 호출부가 이미 지정한 문안은 보존한다. Storage 오류는 SQLSTATE가 없어 toApiError의 분기에 걸리지 않으므로 별도 매퍼(toStorageApiError · mutations/attachments.ts)가 상태코드와 메시지 정규식으로 판정한다.

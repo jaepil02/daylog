@@ -3,6 +3,7 @@
   "crons": [
     { "path": "/api/cron/daily-report", "schedule": "0 8 * * *" },
     { "path": "/api/cron/log-reminder", "schedule": "0 12 * * *" },
-    { "path": "/api/cron/sync-holidays", "schedule": "0 8 * * 0" }
+    { "path": "/api/cron/sync-holidays", "schedule": "0 8 * * 0" },
+    { "path": "/api/cron/daily-notify", "schedule": "0 0 * * *" }
   ]
 }

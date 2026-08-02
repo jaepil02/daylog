@@ -22,8 +22,8 @@
 | 결정 | 근거 |
 |------|------|
 | Supabase 채택 | PostgreSQL·Auth·RLS·Realtime·Storage를 단일 서비스로 제공한다. "기본 소유자 격리 + 팀 예외" 모델을 RLS 정책과 security definer 헬퍼만으로 표현한다(D-02) |
-| RLS를 처음부터 활성화 | 나중에 켜면 이미 작성된 모든 쿼리가 정책 소급 작성 대상이 된다. 전 23테이블이 활성 상태다 |
-| 판정을 DB 계층에 둔다 | 애플리케이션 코드에 권한 분기를 두면 새 화면·새 쿼리마다 같은 분기를 다시 써야 한다. RLS + private definer 헬퍼 5종 + BEFORE 트리거 가드 9종으로 진입 경로와 무관하게 같은 판정을 적용한다 |
+| RLS를 처음부터 활성화 | 나중에 켜면 이미 작성된 모든 쿼리가 정책 소급 작성 대상이 된다. 전 30테이블이 활성 상태다 |
+| 판정을 DB 계층에 둔다 | 애플리케이션 코드에 권한 분기를 두면 새 화면·새 쿼리마다 같은 분기를 다시 써야 한다. RLS + private definer 헬퍼 12종 + BEFORE 트리거 가드 14종으로 진입 경로와 무관하게 같은 판정을 적용한다 |
 | 역할 판정을 private definer 헬퍼로 격리 | RLS 정책이 team_members를 직접 서브쿼리하면 무한 재귀에 빠진다. led_team_ids·my_team_ids·is_admin·is_my_member·shares_team 5종은 팀 멤버십만 반환하는 최소 권한 definer이며 authenticated에만 EXECUTE를 준다(D-02) |
 | 효율 산식은 함수 3계층 | 코어를 invoker 하나로 두면 타인 조회가 거부가 아니라 성분 0을 반환해 조용히 틀린 값이 그려진다. private.calc_efficiency_core(definer·세션 EXECUTE 없음) 하나가 유일 정의처이고, 공개 표면은 대상 인자가 없는 본인 전용 definer 래퍼(calc_efficiency)와 초입 검증·감사를 진 definer 팀 집계(team_overview·member_summary)뿐이다 |
 | 팀 조회만 definer 예외 | 팀장에게 팀원 집계를 보여주려면 소유자 RLS를 넘어야 한다. **반환 타입에 memo를 넣지 않아** 구조적으로 메모가 나올 수 없게 한다(D-04) |

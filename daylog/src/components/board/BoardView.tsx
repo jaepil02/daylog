@@ -143,8 +143,15 @@ export function BoardView() {
   /**
    * 담당자 필터·상세 열림은 허브 3뷰 공통 상태다
    * (F-TEAM-06, (views)/layout의 BoardHubProvider 소유).
+   * 프로젝트 필터(D-30)도 같은 컨텍스트 소유 — 담당자 필터와 AND로 결합해 적용한다.
    */
-  const { assigneeFilter, setAssigneeFilter, openTask } = useBoardHub();
+  const {
+    assigneeFilter,
+    setAssigneeFilter,
+    projectFilter,
+    setProjectFilter,
+    openTask,
+  } = useBoardHub();
   /** 빠른 추가의 team_id — 고를 팀이 없으면(팀원 세션) 추가 표면 자체를 내지 않는다 */
   const { defaultTeamId, canCreate } = useTaskCreateTeams();
 
@@ -170,11 +177,21 @@ export function BoardView() {
     return map;
   }, [tasks]);
 
-  // 담당자 필터는 이미 로드된 tasks의 클라이언트 필터링이다(추가 쿼리 없음)
+  // 담당자·프로젝트 필터는 이미 로드된 tasks의 클라이언트 필터링이다(추가 쿼리 없음).
+  // "none" 센티널은 project_id가 NULL인(사내·간접 업무) 태스크만 남긴다.
   const visibleTasks = useMemo(() => {
-    if (!assigneeFilter) return tasks ?? [];
-    return (tasks ?? []).filter((t) => t.userId === assigneeFilter);
-  }, [tasks, assigneeFilter]);
+    let result = tasks ?? [];
+    if (assigneeFilter) {
+      result = result.filter((t) => t.userId === assigneeFilter);
+    }
+    if (projectFilter) {
+      result =
+        projectFilter === "none"
+          ? result.filter((t) => t.projectId === null)
+          : result.filter((t) => t.projectId === projectFilter);
+    }
+    return result;
+  }, [tasks, assigneeFilter, projectFilter]);
 
   /** 화면에 그리는 컬럼(필터 반영) */
   const storeCols = useMemo<ColumnMap>(
@@ -519,14 +536,22 @@ export function BoardView() {
     <div className="board-page">
       {tasks === null ? (
         <BoardSkeleton />
-      ) : assigneeFilter !== null && visibleTasks.length === 0 ? (
-        // 데이터 부재와 필터 결과 부재를 구분해 사유를 병기한다(07_screen/08 빈 상태 행)
+      ) : (assigneeFilter !== null || projectFilter !== null) &&
+        visibleTasks.length === 0 ? (
+        // 데이터 부재와 필터 결과 부재를 구분해 사유를 병기한다(07_screen/08 빈 상태 행).
+        // 담당자·프로젝트 두 축이 생겨 문구를 "조건"으로 일반화하고, 해제도 두 축 모두 되돌린다.
         <EmptyState
           icon="filter_alt_off"
-          title="선택한 담당자의 태스크가 없습니다"
+          title="선택한 조건의 태스크가 없습니다"
           description="필터를 해제하면 전체 태스크를 볼 수 있습니다."
           action={
-            <Button variant="text" onClick={() => setAssigneeFilter(null)}>
+            <Button
+              variant="text"
+              onClick={() => {
+                setAssigneeFilter(null);
+                setProjectFilter(null);
+              }}
+            >
               필터 해제
             </Button>
           }

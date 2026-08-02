@@ -24,7 +24,7 @@ import {
   type WorkLogEntryInput,
 } from "@/lib/data/mutations/worklog";
 import { createTask } from "@/lib/data/mutations/tasks";
-import { useProfile } from "@/lib/data/queries";
+import { useMyProjects, useProfile } from "@/lib/data/queries";
 import { useTaskCreateTeams } from "@/components/board/useTaskCreateTeams";
 import { formatMinutes, slotEndHm, slotIso } from "@/lib/time";
 import { cn } from "@/lib/utils";
@@ -45,9 +45,16 @@ interface EntryDraft {
   categoryId: string;
   memo: string;
   taskId: string;
+  /** 프로젝트 직접 지정(D6) — taskId가 있으면 서버가 태스크에서 강제 상속해 무시된다 */
+  projectId: string;
 }
 
-const EMPTY_DRAFT: EntryDraft = { categoryId: "", memo: "", taskId: "" };
+const EMPTY_DRAFT: EntryDraft = {
+  categoryId: "",
+  memo: "",
+  taskId: "",
+  projectId: "",
+};
 
 interface SlotEditDialogProps {
   date: string;
@@ -82,6 +89,9 @@ export function SlotEditDialog({
 }: SlotEditDialogProps) {
   const toast = useToast();
   const myId = useProfile()?.id ?? null;
+  // D6 — 프로젝트 직접 지정 후보(내 활성 투입). 0건이면 셀렉트 자체를 내지 않는다.
+  const { data: myProjectsData } = useMyProjects();
+  const myProjects = myProjectsData ?? [];
 
   // 보관된 카테고리를 가리키던 항목은 카테고리 미선택으로 떨어뜨린다(재선택 유도)
   const toDraft = (e: WorkLogEntry): EntryDraft => ({
@@ -90,6 +100,7 @@ export function SlotEditDialog({
       : "",
     memo: e.memo ?? "",
     taskId: e.taskId ?? "",
+    projectId: e.projectId ?? "",
   });
 
   const [drafts, setDrafts] = useState<EntryDraft[]>(() =>
@@ -236,6 +247,8 @@ export function SlotEditDialog({
       categoryId: d.categoryId,
       memo: d.memo.trim() || null,
       taskId: d.taskId || null,
+      // D6 — 태스크가 있으면 서버가 그 태스크에서 강제 상속하므로 값을 실어도 무시된다
+      projectId: d.projectId || null,
     }));
     // 낙관적 UI — 즉시 닫고 백그라운드 반영, 실패 시 토스트
     onClose();
@@ -369,6 +382,24 @@ export function SlotEditDialog({
           placeholder="무엇을 했나요? (선택)"
           supportingText={`${active.memo.length}/${MEMO_MAX}`}
         />
+
+        {/* D6 — 태스크를 고른 항목은 프로젝트를 서버가 그 태스크에서 자동 상속하므로
+            셀렉트를 아예 내지 않는다. 후보(내 활성 투입) 0건이어도 무의미한 컨트롤이라 미노출. */}
+        {!active.taskId && myProjects.length > 0 && (
+          <Select
+            label="프로젝트"
+            value={active.projectId}
+            supportingText="선택하지 않으면 간접 업무로 기록됩니다."
+            onChange={(e) => updateActive({ projectId: e.target.value })}
+          >
+            <option value="">선택 안 함(간접 업무)</option>
+            {myProjects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.code} · {p.name}
+              </option>
+            ))}
+          </Select>
+        )}
 
         <div className="slot-edit__task">
           <Select

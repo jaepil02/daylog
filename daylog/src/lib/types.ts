@@ -124,6 +124,12 @@ export interface WorkLogEntry {
   memo: string | null;
   taskId: string | null;
   sortOrder: number;
+  /**
+   * 공수의 프로젝트 귀속(D6 · 0780 — **기록 시점 스냅샷**). taskId가 있으면 서버가
+   * 태스크에서 강제 상속하므로 클라이언트 값은 무시되고, 없을 때만 직접 지정이
+   * 유효하다(본인 활성 투입 프로젝트만). NULL = 사내·간접 업무.
+   */
+  projectId: string | null;
 }
 
 /**
@@ -174,6 +180,17 @@ export interface Task {
   startDate: string | null;
   /** WBS 상위 태스크 */
   parentId: string | null;
+  /**
+   * 실행 축 귀속(D-30) — NULL은 사내·간접 업무다. teamId(조직 축)와 병존하는 매트릭스이며
+   * 변경은 admin·관련 프로젝트 PM/PL 전용(tasks_column_guard ④-2)이다.
+   */
+  projectId: string | null;
+  /**
+   * 마일스톤 연결(D-31 · 0770). 태스크와 같은 프로젝트의 마일스톤만 허용되며
+   * (tasks_milestone_guard — project.milestone_mismatch), 잠금 11번째 컬럼이라
+   * 변경은 리더·admin·관련 프로젝트 PM/PL 전용이다. NULL = 마일스톤 없음.
+   */
+  milestoneId: string | null;
 }
 
 /**
@@ -201,6 +218,190 @@ export interface TaskLink {
   /** 후행 태스크 — 화살표가 들어오는 쪽 */
   targetId: string;
   type: TaskLinkType;
+}
+
+/**
+ * 산출물 체크리스트 항목(0790 · 항목 기반 — 2026-08-02 확정).
+ * **문서 연결이 곧 체크다** — 수동 체크 축이 없고, 완료 판정(done)은 조회 계층이
+ * 연결 문서의 정본 상태에서 파생한다(승인 필요 문서는 APPROVED여야 완료).
+ */
+export interface ChecklistItem {
+  id: string;
+  projectId: string;
+  name: string;
+  /** 참고 분류(선택) — 완료 판정에는 쓰지 않는다 */
+  docType: DocumentType | null;
+  required: boolean;
+  /** 연결 문서 — SET NULL이라 문서가 사라지면 미완으로 복귀한다 */
+  documentId: string | null;
+  sortOrder: number;
+  /** 파생 — 연결 문서의 정본 상태로 조회 계층이 계산한다(저장 안 함) */
+  done: boolean;
+  /** 파생 — 연결 문서의 문서번호(표시용). 미연결이면 null */
+  docNo: string | null;
+}
+
+/** 프로젝트 상태 (project_status · db_migration/0700_projects.sql) */
+export type ProjectStatus = "PLANNED" | "ACTIVE" | "ON_HOLD" | "CLOSED";
+
+export const PROJECT_STATUS_LABEL: Record<ProjectStatus, string> = {
+  PLANNED: "준비",
+  ACTIVE: "수행 중",
+  ON_HOLD: "중단",
+  CLOSED: "종료",
+};
+
+/**
+ * 프로젝트 역할 — 조직 역할(UserRole)과 **독립 축**이다(D-30 매트릭스).
+ * PM(관리·투입·승인) · PL(태스크·일정) · MEMBER(수행) · VIEWER(열람 전용).
+ */
+export type ProjectRole = "PM" | "PL" | "MEMBER" | "VIEWER";
+
+export const PROJECT_ROLE_LABEL: Record<ProjectRole, string> = {
+  PM: "PM",
+  PL: "PL",
+  MEMBER: "멤버",
+  VIEWER: "열람",
+};
+
+/**
+ * 프로젝트(수주 건) — 팀과 병존하는 실행 축(D-30).
+ * 생성·종료·PM 지정은 admin, 정보 수정은 PM도 가능(projects_column_guard가 컬럼을 가른다).
+ */
+export interface Project {
+  id: string;
+  /** P{YY}-{NNN} — 회사 차원 식별자. create_project RPC가 원자 채번한다 */
+  code: string;
+  name: string;
+  clientName: string | null;
+  status: ProjectStatus;
+  /** YYYY-MM-DD — 계약 기간 */
+  startDate: string | null;
+  endDate: string | null;
+  /** PM 계정. 지정·변경은 admin 전용 */
+  managerId: string | null;
+  description: string | null;
+  /** soft delete 축 — 채워지면 목록 기본 뷰에서 숨긴다(하드 삭제는 admin 예외 경로) */
+  archivedAt: string | null;
+  createdAt: string;
+}
+
+/**
+ * 프로젝트 투입 1건 — 철수는 행 삭제가 아니라 leftAt 기록이다(이력 보존).
+ * displayName·email은 profiles 임베드로 채운다(mappers.dbToProjectMember).
+ */
+export interface ProjectMember {
+  projectId: string;
+  userId: string;
+  role: ProjectRole;
+  /** 투입률 0~100%. 인당 합계 100 초과는 DB가 막지 않는다 — 표시 계층이 경고한다 */
+  allocationPct: number;
+  joinedAt: string;
+  /** 철수 시각 — null이면 현재 투입 중 */
+  leftAt: string | null;
+  displayName: string;
+  email: string;
+  /**
+   * 이 사람의 **전 프로젝트 활성 투입률 합계**(user_allocation_totals RPC · 0731).
+   * 프로젝트 내 값(allocationPct)은 CHECK로 100 이하가 강제되지만 교차 프로젝트 합계는
+   * 100을 넘을 수 있다 — >100이면 과투입 경고 배지를 띄운다(차단은 하지 않는다, D-30).
+   */
+  totalAllocationPct: number;
+}
+
+/** 산출물 분류 (document_type · db_migration/0740_documents.sql) — 문서번호의 분류 축 */
+export type DocumentType =
+  | "REQ" | "DESIGN" | "DEV" | "TEST" | "MINUTES" | "REPORT" | "CONTRACT" | "ETC";
+
+export const DOCUMENT_TYPE_LABEL: Record<DocumentType, string> = {
+  REQ: "요구사항",
+  DESIGN: "설계",
+  DEV: "개발",
+  TEST: "테스트",
+  MINUTES: "회의록",
+  REPORT: "보고서",
+  CONTRACT: "계약·검수",
+  ETC: "기타",
+};
+
+/** 버전 상태 — 전이는 전부 RPC(0760)가 수행한다. APPROVED가 곧 정본이다 */
+export type DocumentVersionStatus =
+  | "DRAFT" | "IN_REVIEW" | "APPROVED" | "REJECTED" | "OBSOLETE";
+
+export const DOCUMENT_VERSION_STATUS_LABEL: Record<DocumentVersionStatus, string> = {
+  DRAFT: "작성",
+  IN_REVIEW: "검토중",
+  APPROVED: "승인",
+  REJECTED: "반려",
+  OBSOLETE: "구버전",
+};
+
+/**
+ * 산출물 논리 문서(D-31) — 파일은 버전(DocumentVersion)이 갖는다.
+ * currentVersion*는 documents.current_version_id 임베드의 파생 표시값이다.
+ */
+export interface ProjectDocument {
+  id: string;
+  projectId: string;
+  /** {프로젝트코드}-{분류}-{NNN} — register_document RPC가 원자 채번 */
+  docNo: string;
+  title: string;
+  docType: DocumentType;
+  ownerId: string | null;
+  ownerName: string;
+  /** 승인 필요 여부 — 문서 단위 지정. 납품 대상은 DB CHECK로 승인 필수가 강제된다 */
+  requiresApproval: boolean;
+  isDeliverable: boolean;
+  currentVersionId: string | null;
+  currentVersionNo: string | null;
+  currentVersionStatus: DocumentVersionStatus | null;
+  archivedAt: string | null;
+  createdAt: string;
+}
+
+/** 산출물 버전 1건 — append-only. 폐기·교체 대신 상태(OBSOLETE)로 표현한다 */
+export interface DocumentVersion {
+  id: string;
+  documentId: string;
+  /** "2.1" — DB 생성 컬럼(major.minor)이라 어긋날 수 없다 */
+  versionNo: string;
+  fileName: string;
+  fileSize: number;
+  mimeType: string;
+  changeNote: string;
+  uploaderId: string | null;
+  uploaderName: string;
+  status: DocumentVersionStatus;
+  reviewerId: string | null;
+  reviewerName: string | null;
+  reviewedAt: string | null;
+  reviewComment: string | null;
+  createdAt: string;
+}
+
+/** 마일스톤 단계 (milestone_phase · 0770) — SI 표준 공정 6단계 */
+export type MilestonePhase = "REQ" | "DESIGN" | "DEV" | "TEST" | "DEPLOY" | "ACCEPT";
+
+export const MILESTONE_PHASE_LABEL: Record<MilestonePhase, string> = {
+  REQ: "요구분석",
+  DESIGN: "설계",
+  DEV: "개발",
+  TEST: "테스트",
+  DEPLOY: "이행",
+  ACCEPT: "검수",
+};
+
+/** 마일스톤 — 진척(taskCount·doneTaskCount)은 연결 태스크에서 파생한 표시값이다 */
+export interface Milestone {
+  id: string;
+  projectId: string;
+  name: string;
+  phase: MilestonePhase;
+  dueDate: string | null;
+  done: boolean;
+  sortOrder: number;
+  taskCount: number;
+  doneTaskCount: number;
 }
 
 export interface SummaryItem {
@@ -591,7 +792,19 @@ export type NotificationKind =
   | "MEMBER_ONBOARDED"
   | "ACCOUNT_REACTIVATED"
   | "LEAVE_REGISTERED"
-  | "LEAVE_CANCELED";
+  | "LEAVE_CANCELED"
+  // 프로젝트 축(D-30 · 0730_rpc_projects) — 투입·철수. 대상자와 admin(감시)에게 발송된다
+  | "PROJECT_ASSIGNED"
+  | "PROJECT_REMOVED"
+  // 산출물 축(D-31 · 0760_rpc_documents) — 검토 요청은 PM·PL에게, 승인·반려는 업로더에게
+  | "DOC_REVIEW_REQUESTED"
+  | "DOC_APPROVED"
+  | "DOC_REJECTED"
+  // 크론형 4종(Phase 3-W2 · /api/cron/daily-notify — service role 직접 INSERT 발화)
+  | "TASK_DUE_SOON"
+  | "TEAM_DIGEST"
+  | "INVITE_EXPIRING"
+  | "MAIL_SEND_FAILED";
 
 /** 알림 그룹 — 화면 필터 칩 축(전체/업무/이슈·댓글/팀·계정/휴가) */
 export type NotificationGroup = "task" | "issue_comment" | "team_account" | "leave";
@@ -607,12 +820,17 @@ export const NOTIFICATION_GROUP_KINDS: Record<NotificationGroup, NotificationKin
     "TASK_DUE_CHANGED",
     "TASK_STATUS_CHANGED",
     "HANDOVER_RECEIVED",
+    // 크론형 — 태스크 딥링크 전제를 충족한다(task_id를 싣는다)
+    "TASK_DUE_SOON",
   ],
   issue_comment: [
     "ISSUE_REPORTED",
     "ISSUE_RESOLVED",
     "COMMENT_ADDED",
     "ATTACHMENT_ADDED",
+    "DOC_REVIEW_REQUESTED",
+    "DOC_APPROVED",
+    "DOC_REJECTED",
   ],
   team_account: [
     "TEAM_ASSIGNED",
@@ -621,16 +839,28 @@ export const NOTIFICATION_GROUP_KINDS: Record<NotificationGroup, NotificationKin
     "ROLE_CHANGED",
     "MEMBER_ONBOARDED",
     "ACCOUNT_REACTIVATED",
+    // 프로젝트 투입·철수는 "소속이 바뀌는 사건"이라 팀·계정 그룹에 둔다(별도 그룹 신설은
+    // 필터 칩 5개 초과로 무스크롤 칩 행을 압박한다 — Phase 2에서도 유지)
+    "PROJECT_ASSIGNED",
+    "PROJECT_REMOVED",
+    // 크론형 3종 — 다이제스트·초대·메일은 전부 운영(팀·계정) 축 사건이다
+    "TEAM_DIGEST",
+    "INVITE_EXPIRING",
+    "MAIL_SEND_FAILED",
   ],
+  // 산출물 검토·승인·반려는 "업무 진행 사건"이라 업무 그룹이 자연스러우나, task 그룹의
+  // kind는 전부 태스크 딥링크 전제라 산출물(프로젝트 딥링크)을 섞으면 링크 축이 갈린다 —
+  // 이슈·댓글 그룹(협업 표면 사건)에 둔다.
   leave: ["LEAVE_REGISTERED", "LEAVE_CANCELED"],
 };
 
-/** 스누즈 가능 kind 4종(계약 §1 표의 O — 행동 요구형만) */
+/** 스누즈 가능 kind 5종(계약 §1 표의 O — 행동 요구형만. TASK_DUE_SOON은 Phase 3-W2 추가) */
 export const SNOOZABLE_KINDS: ReadonlySet<NotificationKind> = new Set<NotificationKind>([
   "TASK_ASSIGNED",
   "TASK_DUE_CHANGED",
   "HANDOVER_RECEIVED",
   "ISSUE_REPORTED",
+  "TASK_DUE_SOON",
 ]);
 
 /**

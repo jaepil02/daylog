@@ -62,6 +62,23 @@ const TEAM_ERROR_TEXT: Record<string, { status: number; message: string }> = {
     message:
       "연결된 업무 기록이 있어 담당자를 직접 바꿀 수 없습니다. 담당자 재지정 기능을 사용해 주세요.",
   },
+  // 프로젝트 축(0720) — 보드의 태스크 변이(createTask·updateTask)도 이 정제를 타므로
+  // project 코드 2종을 여기서도 매핑한다. 프로젝트 화면 경로(mutations/projects.ts)와
+  // 문안을 같게 유지한다 — 같은 코드가 화면에 따라 다른 문안이면 사용자가 다른 오류로 오인한다.
+  "project.field_locked": {
+    status: 403,
+    message: "프로젝트 배정은 해당 프로젝트 PM·PL 또는 관리자만 변경할 수 있습니다.",
+  },
+  "project.not_member": {
+    status: 422,
+    message: "담당자가 해당 프로젝트에 투입되어 있지 않습니다.",
+  },
+  // 마일스톤 연결 축(F-MS-06) — 태스크와 다른 프로젝트의 마일스톤에는 연결할 수 없다
+  // (tasks_milestone_guard). 보드 경로(createTask·updateTask)도 이 정제를 타므로 여기서 매핑한다.
+  "project.milestone_mismatch": {
+    status: 422,
+    message: "다른 프로젝트의 마일스톤에는 연결할 수 없습니다.",
+  },
   // 제명 가드(team_members_delete_guard, 0300_no_personal_tasks_guard_fix.sql).
   // 개인 태스크가 폐지되면서 제명 시 team_id를 NULL로 회수하던 경로가 사라지고,
   // 대신 미완료 태스크(status <> DONE)가 남아 있으면 제명 자체를 거부한다.

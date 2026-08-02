@@ -47,7 +47,7 @@ export const NOTIFICATION_GROUP_ICON: Record<NotificationGroup, string> = {
 
 /**
  * kind → group 역인덱스. NOTIFICATION_GROUP_KINDS(정본)를 뒤집어 만든다.
- * 모듈 로드 1회만 돈다(18항목).
+ * 모듈 로드 1회만 돈다(26항목).
  */
 const KIND_TO_GROUP: Map<NotificationKind, NotificationGroup> = new Map(
   (Object.entries(NOTIFICATION_GROUP_KINDS) as [
@@ -90,6 +90,15 @@ export const NOTIFICATION_KIND_ICON: Record<NotificationKind, string> = {
   ACCOUNT_REACTIVATED: "lock_open",
   LEAVE_REGISTERED: "beach_access",
   LEAVE_CANCELED: "event_busy",
+  PROJECT_ASSIGNED: "folder_shared",
+  PROJECT_REMOVED: "folder_off",
+  DOC_REVIEW_REQUESTED: "rate_review",
+  DOC_APPROVED: "task_alt",
+  DOC_REJECTED: "unpublished",
+  TASK_DUE_SOON: "alarm",
+  TEAM_DIGEST: "summarize",
+  INVITE_EXPIRING: "schedule_send",
+  MAIL_SEND_FAILED: "mail_off",
 };
 
 /** kind → 짧은 분류 라벨. 제목이 이미 문장이라 이 값은 보조 표기(스크린리더·툴팁)로 쓴다 */
@@ -111,6 +120,15 @@ export const NOTIFICATION_KIND_LABEL: Record<NotificationKind, string> = {
   ACCOUNT_REACTIVATED: "계정 재활성화",
   LEAVE_REGISTERED: "휴가 등록",
   LEAVE_CANCELED: "휴가 취소",
+  PROJECT_ASSIGNED: "프로젝트 투입",
+  PROJECT_REMOVED: "프로젝트 철수",
+  DOC_REVIEW_REQUESTED: "산출물 검토 요청",
+  DOC_APPROVED: "산출물 승인",
+  DOC_REJECTED: "산출물 반려",
+  TASK_DUE_SOON: "마감 임박",
+  TEAM_DIGEST: "팀 다이제스트",
+  INVITE_EXPIRING: "초대 만료 임박",
+  MAIL_SEND_FAILED: "메일 발송 실패",
 };
 
 export function notificationIcon(kind: NotificationKind): string {

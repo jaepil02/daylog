@@ -1,11 +1,11 @@
 # 04 요청·데이터 흐름 (Request & Data Flow)
 
-> **대상**: 하이브리드 데이터 접근 — 조회(TanStack Query + select) · 변이(브라우저 write + RPC 19종) · Route Handler 15본 · 낙관적 갱신과 캐시 무효화 · 팀 집계 열람 · 실시간 반영
+> **대상**: 하이브리드 데이터 접근 — 조회(TanStack Query + select) · 변이(브라우저 write + RPC 29종) · Route Handler 16본 · 낙관적 갱신과 캐시 무효화 · 팀 집계 열람 · 실시간 반영
 > **작성일**: 2026-07-29
 > **개정일**: 2026-08-01 — 앱 호출 RPC를 19종으로 정정하고(member_task_entries·upsert_work_log 누락 보정 + task_promotion_chain 신설), 0640이 지운 미사용 RPC 6종 서술을 걷어내며, 간트 dhtmlx 전환으로 생긴 링크 낙관적 갱신·롤백 경로를 등재한다
 > **원천**: daylog/src/lib/data/**(queries.ts · keys.ts · session.ts · mappers.ts · taskLinks.ts · task-logs.ts · mutations/ 12파일) · daylog/src/lib/query/provider.tsx · daylog/src/lib/realtime/* · daylog/src/app/api/** · db_migration/0410·0420·0500~0560·0600·0620·0640·0660·0670·0680 · 라이브 함수 실측(2026-08-01)
 
-DayLog의 데이터 접근은 네 경로다 — **조회**는 TanStack Query + Supabase select, **단순 변이**는 브라우저 클라이언트 write, **원자·복합 연산**은 RPC **19종**, **서버 시크릿·관리 행위**는 Route Handler **15본**이다. **Server Actions는 채택하지 않는다.** 어느 경로를 타든 최종 격리는 RLS가 강제한다.
+DayLog의 데이터 접근은 네 경로다 — **조회**는 TanStack Query + Supabase select, **단순 변이**는 브라우저 클라이언트 write, **원자·복합 연산**은 RPC **29종**, **서버 시크릿·관리 행위**는 Route Handler **16본**이다. **Server Actions는 채택하지 않는다.** 어느 경로를 타든 최종 격리는 RLS가 강제한다.
 
 여기에 경로가 하나 더 있다 — **팀원 집계 열람**이다. 이것만 security definer 함수를 통하며 열람과 감사 기록이 같은 트랜잭션에 묶인다.
 
@@ -35,11 +35,11 @@ DayLog의 데이터 접근은 네 경로다 — **조회**는 TanStack Query + S
 
 ---
 
-## 변이 흐름 — 브라우저 write와 RPC 19종
+## 변이 흐름 — 브라우저 write와 RPC 29종
 
 **브라우저 클라이언트 write**를 쓰는 것은 무결성이 RLS + CHECK + 트리거 가드로 이미 강제되는 단순 변이다 — 태스크 필드 인라인 편집 · 계층 재부모(reparent) · **의존관계 링크 생성·종류 변경·삭제** · 이슈 보고·해결 · 댓글 · 첨부 메타 · 설정 저장 · 카테고리 관리 · 팀원 역할 변경 따위다.
 
-**RPC 19종**은 원자성·서버 판정·다행 연산이 필요한 지점이다.
+**RPC 29종**은 원자성·서버 판정·다행 연산이 필요한 지점이다.
 
 | 분류 | RPC | 호출부 |
 |------|-----|--------|
@@ -80,7 +80,7 @@ DB RAISE 'team.not_admin'
 - 기본 SQLSTATE 매핑: 23505 → common.conflict(409) · 23514 → common.validation_failed(400) · 23503 → common.invalid_reference(422) · 42501 → auth.forbidden(403) · 그 외 common.unknown.
 - 정제 함수 **8종**: refineTeamError · refineLogError · refineLeaveError · refinePlanError · refineCommentError · refineTaskDatesError · refineLinkError · refineOnboardingError.
 - 정제 계층이 필요한 이유는 판정 2단이 status를 400 고정, message를 **코드 문자열 그대로** 두기 때문이다. 정제가 없으면 team.not_admin 같은 코드가 그대로 토스트에 뜬다. 공통 규칙은 **메시지가 코드와 같을 때만 덮어쓰는 것**이라 호출부가 지정한 문안은 보존된다.
-- 에러 코드는 현재 **56종 · 12네임스페이스**이며 전수 정본은 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md)다. 앱 소스에서 문자열로 잡히는 것이 55종이고 **efficiency.invalid_period 1종은 DB RAISE에만 존재**해 정제 계층을 거치지 않는다 — 두 값은 어긋난 것이 아니라 산출 범위가 다르다. 링크 도메인의 board.link_* 5종(link_cross_team · link_cycle · link_duplicate · link_forbidden · link_self)이 0680과 함께 신설됐다.
+- 에러 코드는 현재 **61종 · 13네임스페이스**이며 전수 정본은 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md)다. 앱 소스에서 문자열로 잡히는 것이 59종이고 **2종(efficiency.invalid_period · board.link_cross_project)은 DB RAISE에만 존재**해 정제 계층을 거치지 않는다 — 두 값은 어긋난 것이 아니라 산출 범위가 다르다. 링크 도메인의 board.link_* 5종이 0680과 함께 신설됐고, 그중 link_cross_team은 0720이 **link_cross_project**로 교체하며 폐지됐다. 같은 날 project 네임스페이스 5종이 신설됐다.
 
 ---
 
@@ -121,7 +121,7 @@ DB RAISE 'team.not_admin'
 
 ---
 
-## 서버 전용 파이프라인 (Route Handler 15본)
+## 서버 전용 파이프라인 (Route Handler 16본)
 
 | 그룹 | 라우트 | 성격 |
 |------|--------|------|

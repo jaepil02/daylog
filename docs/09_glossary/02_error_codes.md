@@ -2,30 +2,33 @@
 
 > **대상**: DayLog 변이·RPC·Route Handler·집계 함수가 반환하는 도메인 에러 코드 전수
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-02(3차) — 산출물 체크리스트(Phase 3-W2 · 0790) 반영: **project.checklist_mismatch 신설**(project 6 → **7종**)로 전수 70 → **71종**(네임스페이스는 14 그대로) · project.milestone_mismatch의 "연결 표면 없음" 단서를 Phase 3-W1 구현으로 해소
+> **개정일**: 2026-08-02(2차) — 산출물 축(D-31 Phase 2) 반영: **document 네임스페이스 8종 신설** · project.milestone_mismatch 추가(5 → 6종) · **board.link_cross_project가 taskLinks.ts 정제 표에 등재돼 DB 전용에서 src 산출로 이동**(같은 날 결함 수정)으로 전수 61 → **70종 · 14네임스페이스**
+> **개정일**: 2026-08-02 — 프로젝트 축(D-30 Phase 1) 반영: **project 네임스페이스 5종 신설** · board.link_cross_project 신설 · **board.link_cross_team 폐지**(DB에 발화 지점이 사라졌다)로 전수 56 → **61종 · 13네임스페이스**
 > **개정일**: 2026-08-01 — 간트 선후행 링크(db_migration/0680_task_links.sql) 신설로 board 네임스페이스가 2종에서 7종으로 늘고 DB 전용 코드 판정으로 전수를 51종에서 **56종**으로 재확정. 라이브 pg_proc RAISE 전수(29종) 대조로 DB 전용 등재 기준(발화 가능성)을 명문화
-> **원천**: daylog/src 전수 grep(따옴표로 감싼 소문자 점 표기 리터럴 전수 · 확장자 형태 제외) · daylog/src/lib/data/session.ts(toApiError 판정 순서) · daylog/src/lib/data/mutations/taskLinks.ts(refineLinkError) · 라이브 pg_proc.prosrc RAISE 전수(29종) · .omc/handoffs/asbuilt/db_facts.md §9-1 · app_facts.md §4
+> **원천**: daylog/src 전수 grep(따옴표로 감싼 소문자 점 표기 리터럴 전수 · 확장자 형태 제외) · daylog/src/lib/data/session.ts(toApiError 판정 순서) · daylog/src/lib/data/mutations/taskLinks.ts(refineLinkError) · **daylog/src/lib/data/mutations/projects.ts(refineProjectError · PROJECT_ERROR_TEXT)** · db_migration/0710·0720·0730 RAISE 전수 · 라이브 pg_proc.prosrc RAISE 전수 · .omc/handoffs/asbuilt/db_facts.md §9-1 · app_facts.md §4
 
 에러는 **{namespace}.{snake_case} 코드 + HTTP 상태**로 반환한다. 로그인 실패는 계정 존재 여부를 구분하지 않는 통일 응답을 쓰고 비소유 자원은 404로 존재를 감춘다. 클라이언트 검증은 UX 보조이며 **서버 검증(RLS·CHECK·트리거·RPC)이 최종 판단**이다. 본 표는 DayLog 전 문서에 등장하는 명시 에러 코드의 **유일 정본**이며, 새 코드는 여기서만 채번한다 — [06_api/02_errors.md](../06_api/02_errors.md)는 미러다.
 
-전수는 **56종 · 12네임스페이스**다: auth · common · cron · team · task · log · board · mail · ai · settings · onb · efficiency.
+전수는 **71종 · 14네임스페이스**다: auth · common · cron · team · task · log · board · mail · ai · settings · onb · efficiency · project · **document**.
 
 ## 정본 산식
 
-**앱 소스 전수 grep 55종 + 앱에 문자열이 없고 DB 함수 RAISE로만 존재하는 1종의 합집합으로 56종**이다. 종수와 네임스페이스 수 모두 두 산출을 더한다.
+**앱 소스 전수 grep 70종 + 앱에 문자열이 없고 DB 함수 RAISE로만 존재하는 1종의 합집합으로 71종**이다. 종수는 두 산출을 더하고, 네임스페이스는 src 13(project·document 포함) + DB 전용에서만 등장하는 efficiency 1 = 14다.
 
 | 산출 | 종수 | 네임스페이스 | 근거 |
 |------|:----:|:----:|------|
-| daylog/src 전수 grep | 55 | 11 | 앱 실사용 코드. 문자열 리터럴 기준이며 컬럼 참조(tasks.team_id)는 제외한다 |
-| DB 전용(앱 소스에 문자열 없음) | 1 | 1 | efficiency.invalid_period — efficiency 네임스페이스는 **앱 소스에 등장하지 않는다** |
-| **합집합** | **56** | **12** | |
+| daylog/src 전수 grep | 70 | 13 | 앱 실사용 코드. 문자열 리터럴 기준이며 컬럼 참조(tasks.team_id)는 제외한다. **폐지된 board.link_cross_team은 2026-08-02 taskLinks.ts 매핑에서 리터럴이 제거됐다**(주석 언급만 남음 — 아래 폐지 절). board.link_cross_project는 같은 날 정제 표에 등재돼 **이 산출로 이동**했고, project.checklist_mismatch는 Phase 3-W2에 checklist.ts 정제 표(CHECKLIST_ERROR_TEXT)와 함께 신설됐다 |
+| DB 전용(앱 소스에 문자열 없음) | 1 | 1 | efficiency.invalid_period — efficiency 네임스페이스는 앱 소스에 등장하지 않는다 |
+| **합집합** | **71** | **14** | |
 
-**세는 기준을 밝히는 이유**: 앱 소스만 grep하면 55종 · 11네임스페이스가 나오고(.omc/handoffs/asbuilt/app_facts.md §5의 독립 측정과 네임스페이스별 종수까지 일치한다), 여기에 DB 전용 1종을 더해야 56종 · 12네임스페이스가 된다. **두 값은 어긋난 것이 아니라 산출 범위가 다르다** — 앱 계약만 볼 때는 55종 · 11네임스페이스, DB RAISE까지 포함한 전수는 56종 · 12네임스페이스다. 본 문서는 사용자에게 도달하는 코드의 전수를 다루므로 **후자를 정본으로 삼는다**.
+**세는 기준을 밝히는 이유**: 앱 소스만 grep하면 70종 · 13네임스페이스가 나오고, 여기에 DB 전용 1종을 더해야 71종 · 14네임스페이스가 된다. **두 값은 어긋난 것이 아니라 산출 범위가 다르다** — 앱 계약만 볼 때는 70종 · 13네임스페이스, DB RAISE까지 포함한 전수는 71종 · 14네임스페이스다. 본 문서는 사용자에게 도달하는 코드의 전수를 다루므로 **후자를 정본으로 삼는다**.
 
-앱 기준 네임스페이스별 종수: ai 3 · auth 5 · board 7 · common 5 · cron 1 · log 8 · mail 4 · onb 1 · settings 3 · task 7 · team 11 = **55**.
+앱 기준 네임스페이스별 종수: ai 3 · auth 5 · board **7** · common 5 · cron 1 · **document 8** · log 8 · mail 4 · onb 1 · **project 7** · settings 3 · task 7 · team 11 = **70**.
 
 ### DB 전용 코드의 등재 기준 — 발화 가능성
 
-라이브 pg_proc의 RAISE 문자열은 **29종**이며(2026-08-01 실측) 그중 26종은 src grep 결과에 이미 포함된다. 앱 소스에 없는 나머지 **3종** 중 **1종만 등재한다**.
+라이브 pg_proc의 RAISE 문자열은 2026-08-01 실측 시점에 **29종**이었고 그중 26종이 src grep 결과에 포함됐다. 앱 소스에 없는 나머지 3종 중 1종(efficiency.invalid_period)만 등재했다. 2026-08-02 프로젝트 축이 board.link_cross_project를 더해 DB 전용 등재가 한때 2종이 됐으나, **같은 날 taskLinks.ts의 정제 표(LINK_ERROR_TEXT)에 등재돼 src 산출로 이동해 DB 전용은 다시 1종이다.** Phase 2 마이그레이션(0740~0770)의 RAISE는 전부 앱 매핑에 문자열이 있어 DB 전용을 늘리지 않았다(2026-08-02 대조).
 
 등재 기준은 **앱 경로에서 실제로 발화할 수 있는가**다. 발화할 수 없는 코드를 계약에 올리면 구현자가 없는 분기를 만들고 검증자는 재현되지 않는 항목을 붙들게 된다.
 
@@ -34,6 +37,7 @@
 | efficiency.invalid_period | public.calc_efficiency · public.member_summary · public.team_overview의 기간 검증 | **등재** | 앱이 사용자 선택 기간으로 이 셋을 호출한다 — 366/365일 초과 입력이 실제로 도달한다 |
 | team.last_admin_protected | public.profiles_last_admin_guard(BEFORE UPDATE OF is_admin) | 미등재 | **앱에 profiles.is_admin을 UPDATE하는 경로가 없다.** profiles UPDATE는 표시명·근무시각뿐이고(mutations/team.ts · settings.ts), 계정 발급은 INSERT라 BEFORE UPDATE 가드가 발화하지 않으며, /api/admin/users는 GET만 있다. 마지막 관리자 보호의 앱 표면은 api/admin/deactivate/route.ts의 자체 검사가 내는 **team.not_admin(403)**이다 |
 | notification.field_locked | public.notifications_column_guard | 미등재 | 앱의 notifications 갱신 경로는 read_at·snooze_until 두 컬럼뿐이며 가드가 허용하는 컬럼과 정확히 일치한다 — 앱에서 발화시킬 수 없는 내부 무결성 가드다 |
+| **board.link_cross_project** | public.task_links_guard · public.tasks_project_link_guard | **등재(→ src 이동)** | 간트에서 프로젝트 경계를 넘는 링크를 긋거나 링크 걸린 태스크의 프로젝트를 옮기면 실제로 도달한다. **2026-08-02 taskLinks.ts LINK_ERROR_TEXT에 등재돼 이제 앱 소스에 문자열이 있다** — 이 표에는 이력으로만 남긴다 |
 
 두 미등재 코드는 **DB 계층에는 살아 있다** — 서버 롤·마이그레이션·향후 관리 화면이 해당 컬럼을 건드리면 발화한다. 앱에 그 경로가 생기면 그때 전수에 편입한다.
 
@@ -55,7 +59,7 @@
 
 ### 호출부 정제(refine) — 2단계 400 고정의 예외
 
-2단계의 400 고정은 **toApiError가 반환한 직후의 값**이며, 호출부가 그 위에서 상태·문안을 다시 지정할 수 있다. 링크 축이 이 경로를 쓴다 — daylog/src/lib/data/mutations/taskLinks.ts의 refineLinkError가 RAISE 원문(message가 code와 같은 경우)만 골라 상태와 한국어 문안으로 교체한다. 그래서 board.link_cycle·board.link_cross_team은 400이 아니라 **422**로 나간다. mutations/tasks.ts의 refineTaskDatesError가 같은 계약이다.
+2단계의 400 고정은 **toApiError가 반환한 직후의 값**이며, 호출부가 그 위에서 상태·문안을 다시 지정할 수 있다. 링크 축이 이 경로를 쓴다 — daylog/src/lib/data/mutations/taskLinks.ts의 refineLinkError가 RAISE 원문(message가 code와 같은 경우)만 골라 상태와 한국어 문안으로 교체한다. 그래서 board.link_cycle·**board.link_cross_project**는 400이 아니라 **422**로 나간다(후자는 2026-08-02 등재). mutations/tasks.ts의 refineTaskDatesError · mutations/projects.ts의 refineProjectError · **mutations/documents.ts의 refineDocError · mutations/milestones.ts의 refineMsError**가 같은 계약이다.
 
 정제 대상 판정은 **message === code**일 때로 한정한다 — 이미 문안이 붙은 오류를 덮어쓰지 않기 위해서다.
 
@@ -89,14 +93,16 @@
 | team | 팀 역할 판정·할당·재지정·제명·인수인계·이슈 승격 | 타임시트 전용 네임스페이스를 두지 않는다 — TEAM-TIMESHEET는 조회 전용 화면으로 축소돼 확정 관련 에러가 없다 |
 | task | 이슈 본문·처리 내용 불변 · 댓글 · 첨부 | 태스크에 종속한 자원의 권한·상태 판정 |
 | log | 슬롯·기록 항목·휴가 입력 검증 | 빠른 기록은 전용 네임스페이스가 없다 — 자동 30분 경계 루프가 폐지되면서 quick 네임스페이스가 소멸했고 슬롯 형식 위반은 log를 그대로 쓴다 |
-| board | 계층·기간 조작 검증 | 태스크 생성·삭제 권한 위반은 board 전용 코드가 아니라 auth.forbidden(RLS 기본 매핑)으로 나간다 |
+| board | 계층·기간 조작·선후행 링크 검증 | 태스크 생성·삭제 권한 위반은 board 전용 코드가 아니라 auth.forbidden(RLS 기본 매핑)으로 나간다. 링크 경계 코드는 2026-08-02에 팀 축에서 프로젝트 축으로 교체됐다 |
 | ai | 요약 생성·기간·상한 | LLM 경로 고유 |
 | efficiency | 조회 기간 검증 | DB RAISE 전용 — 앱이 문안을 정제하지 않는다 |
 | settings | 근무시간·근무 정책 검증·관리자 전용 판정 | 카테고리·프로필 사진 관련 코드는 없다(해당 검증 표면 미구현) |
 | mail | 발송 가능 여부·상한·SMTP 결과 | 발송 경로 고유 |
 | onb | 온보딩 완료 절차 | 열람 범위 고지 미수락 1종만 남는다 |
+| **project** | 프로젝트 컬럼 잠금·투입/철수 상태 판정·마일스톤 경계·프로젝트 변이 권한 | 투입·철수의 **권한 실패는 team.not_admin을 재사용**한다 — project 전용 권한 코드를 새로 만들지 않았다. 마일스톤은 프로젝트 하위 개체라 전용 네임스페이스 없이 project를 쓴다 |
+| **document** | 산출물 문서·버전의 번호/정본 잠금·작성 권한·상태 전이·업로드 검증 | 승인·반려의 권한 실패는 **team.not_admin을 재사용**한다(project 선례). 폐기 문서·검토 전이·반려 사유는 전용 코드를 갖는다 |
 
-**설계에 없는 표면에는 네임스페이스를 만들지 않는다.** 12종은 실제로 코드를 발생시키는 표면의 전수다.
+**설계에 없는 표면에는 네임스페이스를 만들지 않는다.** 14종은 실제로 코드를 발생시키는 표면의 전수다.
 
 ## 에러 코드 전수
 
@@ -133,7 +139,7 @@
 | team.not_admin | 403 | api/admin/_lib/guard.ts · deactivate/route.ts · invite/cancel/route.ts · handover/route.ts · mutations/team.ts · lib/data/session.ts · components/team/errors.ts | 관리자 권한 필요(마지막 관리자 보호 포함) |
 | team.not_leader | 403 | mutations/team.ts | 팀장 권한 필요 |
 | team.not_member | 403 | mutations/team.ts | 대상 사용자가 그 팀 소속이 아님 |
-| team.field_locked | 403 | mutations/team.ts · tasks_column_guard · task_issues_guard 트리거 | 리더 전용 **9컬럼**(담당자·팀·제목·설명·중요도·난이도·시작일·마감 시각·상위 태스크) 변경 시도. 팀 이동(team_id)은 리더로도 부족하고 관리자 전용이다 |
+| team.field_locked | 403 | mutations/team.ts · tasks_column_guard · task_issues_guard 트리거 | 리더·PM/PL 전용 **11컬럼**(담당자·팀·제목·설명·중요도·난이도·시작일·마감 시각·상위 태스크·프로젝트·마일스톤 — 0650·0720·0770) 변경 시도. 팀 이동(team_id)은 리더로도 부족하고 관리자 전용이다 |
 | team.reassign_blocked | 409 | mutations/team.ts · mutations/tasks.ts | 연결 기록이 있어 담당자 직접 UPDATE 불가 — reassign_task RPC를 써야 한다 |
 | team.member_has_tasks | 409 | mutations/team.ts | 미완료 태스크가 남아 제명 불가 |
 | team.team_has_tasks | 409 | mutations/team.ts | tasks_team_fk ON DELETE RESTRICT — 태스크가 남은 팀은 삭제 불가 |
@@ -176,10 +182,17 @@
 | board.link_self | 422 | mutations/taskLinks.ts — 클라이언트 선검증 + 제약 task_links_no_self(23514) | 태스크를 자기 자신과 연결 |
 | board.link_duplicate | 409 | mutations/taskLinks.ts — 제약 task_links_pair_uniq(23505) | 이미 연결된 (선행, 후행) 쌍의 재등록 |
 | board.link_cycle | 422 | task_links_guard 트리거 RAISE → refineLinkError 정제 | 후행에서 링크를 따라가 선행에 닿는 순환 |
-| board.link_cross_team | 422 | task_links_guard 트리거 RAISE → refineLinkError 정제 | 서로 다른 팀의 태스크 연결 |
-| board.link_forbidden | 403 | mutations/taskLinks.ts — RLS task_links_insert/update/delete 위반(42501) | 의존관계 편집 권한 없음(리더·관리자 전용) |
+| board.link_cross_project | 422 | task_links_guard · tasks_project_link_guard 트리거 RAISE → refineLinkError 정제(**2026-08-02 등재**) | 프로젝트 경계를 넘는 연결, 또는 링크가 걸린 태스크 한쪽만의 project_id 변경. **양쪽 미배정이면 같다고 보아 허용된다**(NULL-safe 비교) |
+| board.link_forbidden | 403 | mutations/taskLinks.ts — RLS task_links_insert/update/delete 위반(42501) | 의존관계 편집 권한 없음(팀 리더·프로젝트 PM/PL·관리자 전용) |
 
-- 링크 5종은 **db_migration/0680_task_links.sql**이 도입한 간트 선후행 의존관계 축이다. 무결성은 제약 2종(task_links_no_self · task_links_pair_uniq)과 트리거 task_links_guard가, 권한은 RLS가 강제하며 앱은 문안만 정제한다.
+**폐지 — board.link_cross_team**
+
+| 코드 | 종전 계약 | 폐지 사유 |
+|------|-----------|-----------|
+| ~~board.link_cross_team~~ | 422 · task_links_guard RAISE → refineLinkError가 "서로 다른 팀의 태스크는 연결할 수 없습니다."로 정제 | **2026-08-02(0720)** 링크 경계가 팀 동일성에서 프로젝트 동일성으로 교체돼 **DB에 RAISE 지점이 사라졌다**. 여러 팀이 한 프로젝트에 투입되는 매트릭스에서 팀 경계는 "개발팀이 끝나야 QA팀이 시작한다"는 가장 흔한 의존을 막기 때문이다. **같은 날 앱 매핑(LINK_ERROR_TEXT)에서도 리터럴이 제거돼**(link_cross_project로 대체) 앱 소스에 주석 언급만 남는다 — 미등재 2종(team.last_admin_protected · notification.field_locked)에 적용한 "발화 가능성" 기준을 앱 쪽 죽은 코드에도 같게 적용한 결과다 |
+
+- 링크 5종은 **db_migration/0680_task_links.sql**이 도입한 간트 선후행 의존관계 축이고 그중 하나(경계 코드)가 0720에서 교체됐다. 무결성은 제약 2종(task_links_no_self · task_links_pair_uniq)과 트리거 task_links_guard·tasks_project_link_guard가, 권한은 RLS가 강제한다.
+- **board.link_cross_project의 정제는 2026-08-02에 갖춰졌다** — taskLinks.ts LINK_ERROR_TEXT가 422·한국어 문안("서로 다른 프로젝트의 태스크는 연결할 수 없습니다…")으로 교체하며, 종전의 폐지 문안(link_cross_team)을 대체했다.
 - **board.link_forbidden이 auth.forbidden이 아닌 이유**: 링크 편집 권한은 기간 컬럼(start_date · due_at)과 같은 축이라 도메인 문안을 붙여야 사용자가 무엇을 못 하는지 안다. 42501 기본 매핑을 on42501 훅으로 덮어쓴다.
 - 링크 대상 태스크가 보이지 않으면 common.not_found(404)다 — 트리거가 P0002로 RAISE하고 refineLinkError가 404로 정제한다.
 - 팀원의 태스크 생성·삭제 시도는 board 전용 코드가 아니라 RLS 위반의 기본 매핑인 auth.forbidden(403)으로 나간다.
@@ -216,6 +229,39 @@
 |------|:----:|-----------|------|
 | onb.disclosure_required | 403 | mutations/auth.ts | 열람 범위 고지를 확인하지 않은 상태의 온보딩 완료 시도 |
 
+### project — 프로젝트·투입 인력·마일스톤·체크리스트 (7종)
+
+| 코드 | HTTP | 발생 위치(대표) | 의미 |
+|------|:----:|-----------|------|
+| project.field_locked | 403 | projects_column_guard · tasks_column_guard 트리거 RAISE → refineProjectError 정제 | admin 전용 컬럼(code · manager_id · status · archived_at) 변경, 또는 권한 없는 tasks.project_id 지정·변경 |
+| project.not_member | 422 | tasks_column_guard 트리거 RAISE → refineProjectError 정제 | 태스크 담당자가 지정한 프로젝트의 현재 멤버가 아님 |
+| project.closed | 422 | assign_project_member · register_document RPC RAISE → refineProjectError·refineDocError 정제 | 종료(CLOSED)·보관된 프로젝트에 인력 투입 또는 산출물 등록 시도 |
+| project.manager_locked | 422 | remove_project_member RPC RAISE → refineProjectError 정제 | PM(projects.manager_id) 본인 철수 시도. 관리자가 PM을 먼저 바꿔야 한다 |
+| project.forbidden | 403 | mutations/projects.ts · milestones.ts · checklist.ts — RLS 위반(42501)의 on42501 오버라이드 + 0행(assertAffected) | 프로젝트·마일스톤·체크리스트 변이 권한 없음. **DB RAISE 지점이 없는 앱 전용 코드**다 |
+| **project.milestone_mismatch** | 422 | tasks_milestone_guard 트리거 RAISE → refineMsError 정제(**Phase 2 · 0770**) | 태스크와 다른 프로젝트의 마일스톤에 연결 시도(마일스톤이 걸린 태스크의 프로젝트 이동 포함). **2026-08-02 Phase 3-W1이 연결 지정 표면(태스크 생성·상세의 마일스톤 셀렉트 · F-MS-06)을 붙여 두 축 모두로 발화 가능하다** — 종전의 "연결 표면 없음" 단서는 해소됐다 |
+| **project.checklist_mismatch** | 422 | checklist_document_guard 트리거 RAISE → CHECKLIST_ERROR_TEXT 정제(**Phase 3-W2 · 0790**) | 체크리스트 항목에 다른 프로젝트의 문서를 연결 시도. 앱 문안은 "다른 프로젝트의 문서는 연결할 수 없습니다." **milestone_mismatch를 재사용하지 않고 신설한 이유는 문안이 갈려야 사용자가 원인을 특정하기 때문**이다. 가드 발화는 실측 확인(2026-08-02 — 임시 프로젝트·문서로 교차 연결 시도 → 예외 후 전체 롤백) |
+
+- 6종 전부 앱 소스(mutations/projects.ts의 PROJECT_ERROR_TEXT · milestones.ts의 MS_ERROR_TEXT)에 문자열이 있으므로 **src 산출**에 든다.
+- **정제가 전 경로에 갖춰졌다(2026-08-02)**: mutations/projects.ts 경로에 더해 태스크 생성·수정 경로(refineTeamError의 TEAM_ERROR_TEXT)에도 project.field_locked·project.not_member가 등재돼, 같은 코드가 보드 화면에서도 한국어 문안 403/422로 나간다 — 종전의 "경로마다 다른 정제" 결함은 해소됐다.
+- **권한 코드로 team.not_admin을 재사용한다** — assign·remove RPC와 문서 승인·반려 RPC의 권한 불통과는 전용 코드를 새로 만들지 않고 기존 team.not_admin(403)을 던진다.
+
+### document — 산출물 문서·버전 (8종 · Phase 2 신설)
+
+| 코드 | HTTP | 발생 위치(대표) | 의미 |
+|------|:----:|-----------|------|
+| document.field_locked | 403 | documents_column_guard 트리거 RAISE → refineDocError 정제 | 문서번호(doc_no)·소속 프로젝트 변경 시도, 또는 GUC 신호 없는 정본 포인터(current_version_id) 직접 변경 |
+| document.not_author | 403 | add_document_version · request_document_review RPC RAISE → refineDocError 정제 | 작성 권한 없음 — VIEWER 참여자의 버전 업로드, 또는 업로더 아닌 사용자의 검토 요청 |
+| document.archived | 422 | add_document_version RPC RAISE → refineDocError 정제 | 폐기(archived_at)된 문서에 버전 추가 시도 |
+| document.invalid_transition | 422 | request_document_review · review_document_version RPC RAISE → refineDocError 정제 | 허용되지 않는 상태 전이 — DRAFT 아닌 버전의 검토 요청, IN_REVIEW 아닌 버전의 승인·반려 |
+| document.comment_required | 422 | review_document_version RPC RAISE → refineDocError 정제 | 사유 없는 반려 시도 — 반려 사유는 필수다 |
+| document.forbidden | 403 | mutations/documents.ts — RLS 위반(42501)의 on42501 오버라이드 + 0행(assertAffected) | 산출물 관리 권한 없음(속성 수정·폐기는 PM·admin). **DB RAISE 지점이 없는 앱 전용 코드**다(project.forbidden 선례) |
+| document.too_large | 422 | mutations/documents.ts — 업로드 선검증 | 50MB 초과(버킷 file_size_limit·document_versions_size_chk와 같은 값) |
+| document.type_blocked | 422 | mutations/documents.ts — 업로드 선검증 | 허용 MIME 18종(project-docs 버킷) 밖. HWP는 브라우저가 MIME을 못 채우는 일이 잦아 확장자로 보정 후 판정한다 |
+
+- 발생 위치가 셋으로 갈린다 — **트리거 1종**(field_locked) · **RPC 4종**(not_author · archived · invalid_transition · comment_required) · **앱 전용 3종**(forbidden · too_large · type_blocked). 앱 전용 3종은 DB RAISE 지점이 없다.
+- 승인·반려의 권한 실패(PM·PL·admin 아님)는 document 코드가 아니라 **team.not_admin**으로 나간다 — refineDocError가 "승인·반려는 PM·PL·관리자만 할 수 있습니다."로 정제한다.
+- 문서 부재·가시 범위 밖은 common.not_found(404)로 통일한다(존재 노출 방지 규약 그대로).
+
 ### efficiency — 효율 지표 (1종)
 
 | 코드 | HTTP | 발생 위치(대표) | 의미 |
@@ -230,20 +276,23 @@ RAISE 지점은 라이브 pg_proc.prosrc 전수 조회로 확인한 셋이다 �
 |--------|:-------:|------|
 | ai | 3 | src |
 | auth | 5 | src |
-| board | **7** | src(링크 5종 신설 포함) |
+| board | **7** | src(link_cross_project는 2026-08-02 DB 전용 → src 이동) |
 | common | 5 | src |
 | cron | 1 | src |
+| **document** | **8** | src |
 | efficiency | 1 | DB 전용 |
 | log | 8 | src |
 | mail | 4 | src |
 | onb | 1 | src |
+| **project** | **7** | src(checklist_mismatch는 2026-08-02 Phase 3-W2 신설) |
 | settings | 3 | src |
 | task | 7 | src |
 | team | 11 | src |
-| **합계** | **56** | src 55 + DB 전용 1 |
+| **합계** | **71** | src 70 + DB 전용 1 |
 
-검산: 3+5+7+5+1+1+8+4+1+3+7+11 = **56**.
-산출별 검산 — src 3+5+7+5+1+8+4+1+3+7+11 = **55**, DB 전용 efficiency.invalid_period **1**, 합 **56**.
+검산: 3+5+7+5+1+8+1+8+4+1+7+3+7+11 = **71**.
+산출별 검산 — src 3+5+7+5+1+8+8+4+1+7+3+7+11 = **70**, DB 전용 1종(efficiency.invalid_period), 합 **71**.
+**폐지 1종**(board.link_cross_team)은 어느 쪽에도 세지 않는다 — board는 link_cross_team이 빠지고 link_cross_project가 들어와 **7종을 유지**한다.
 
 ## 관련 문서
 

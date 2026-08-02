@@ -1,11 +1,11 @@
 # 03 RLS 기본 소유·명시 확장 (RLS Owner Isolation)
 
-> **대상**: RLS 66정책의 접근 모델 — 기본 소유(auth.uid()) · 읽기 확장 4종 · 쓰기 예외 · 기록 비확장 · private definer 헬퍼 5종 · BEFORE 트리거 가드 9종 · storage 정책 3 · service role 표면
+> **대상**: RLS 88정책의 접근 모델 — 기본 소유(auth.uid()) · 읽기 확장 4종 · 쓰기 예외 · 기록 비확장 · private definer 헬퍼 12종 · BEFORE 트리거 가드 14종 · storage 정책 3 · service role 표면
 > **작성일**: 2026-07-29
 > **개정일**: 2026-08-01 — task_links 신설(0680)로 정책 4·가드 1이 늘고, avatars 정책 4종 제거(0640)로 storage 정책이 3으로 줄었으며, tasks_column_guard 잠금 컬럼이 0650에서 9로 넓어졌다
 > **원천**: db_migration/0200_rls_helpers.sql · 0210_rls_policies.sql · 0210_tasks_insert_team_required_fix.sql · 0300_no_personal_tasks_guard_fix.sql · 0600_notifications.sql · 0640_drop_unused_objects.sql · 0650_member_status_only_guard.sql · 0680_task_links.sql · 라이브 pg_policies·pg_proc·pg_trigger 전수 실측(2026-08-01)
 
-DayLog의 격리는 애플리케이션 코드가 아니라 **DB 계층의 RLS**로 강제한다. 23테이블 전부 ROW LEVEL SECURITY가 ENABLE이고(FORCE는 0), 정책은 **public 66개**(SELECT 23 · INSERT 17 · UPDATE 16 · DELETE 10)와 **storage.objects 3개**뿐이다. 기본은 소유자 본인 접근이며 확장은 명시 정책으로만 연다. 정책 표현식의 전수 정본은 [../05_database/08_rls_policies.md](../05_database/08_rls_policies.md)이며, 둘이 어긋나면 그쪽이 우선한다.
+DayLog의 격리는 애플리케이션 코드가 아니라 **DB 계층의 RLS**로 강제한다. 30테이블 전부 ROW LEVEL SECURITY가 ENABLE이고(FORCE는 0), 정책은 **public 88개**(SELECT 30 · INSERT 22 · UPDATE 21 · DELETE 15)와 **storage.objects 6개**뿐이다. 기본은 소유자 본인 접근이며 확장은 명시 정책으로만 연다. 정책 표현식의 전수 정본은 [../05_database/08_rls_policies.md](../05_database/08_rls_policies.md)이며, 둘이 어긋나면 그쪽이 우선한다.
 
 이 모델의 특징은 확장의 폭이 아니라 **확장하지 않은 것**에 있다. 업무 기록 2테이블은 어떤 확장 정책도 갖지 않으며, 그 배제를 "정책 부재"로 표현한 것이 격리의 구조적 강제 지점이다.
 
@@ -17,7 +17,7 @@ DayLog의 격리는 애플리케이션 코드가 아니라 **DB 계층의 RLS**�
 |------|------|-----------|
 | 행 접근 | RLS 정책 66개(전 정책 대상 롤 authenticated) | 어떤 행을 읽고 쓰는가 |
 | 판정 보조 | private security definer 헬퍼 5종 | 관리자 여부 · 소속 팀 · 리딩 팀 · 팀 공유 · 관할 팀원 여부 |
-| 컬럼·무결성 | BEFORE 트리거 가드 9종 | 어떤 컬럼을 바꿀 수 있는가 · 어떤 전이가 허용되는가 |
+| 컬럼·무결성 | BEFORE 트리거 가드 14종 | 어떤 컬럼을 바꿀 수 있는가 · 어떤 전이가 허용되는가 |
 
 전 정책이 (select auth.uid()) initPlan 캐싱 관용구를 쓴다 — 행마다 함수를 재평가하지 않게 하는 표준 패턴이며 66개 전부 예외가 없다. 대상 롤도 전부 authenticated 단일이며 anon·service_role용 정책은 하나도 없다.
 
@@ -86,7 +86,7 @@ DayLog의 격리는 애플리케이션 코드가 아니라 **DB 계층의 RLS**�
 
 ---
 
-## private definer 헬퍼 5종
+## private definer 헬퍼 12종
 
 | 헬퍼 | 반환 | 정의 |
 |------|------|------|
@@ -101,11 +101,11 @@ DayLog의 격리는 애플리케이션 코드가 아니라 **DB 계층의 RLS**�
 - 정책이 team_members를 직접 서브쿼리하면 정책 평가가 재귀한다 — 헬퍼가 그 재귀를 끊는다.
 - is_my_member는 **LEADER 또는 admin에게만** true다. 일반 MEMBER에게는 자기 자신에 대해서도 false이며, 정책이 user_id = uid OR is_my_member(...) 형태라 본인 행은 앞항으로 통과한다.
 
-security definer 함수는 전체 **29종**(public 21 + private 8)이며 49개 함수 중 48개가 search_path = ''를 선언한다. **예외는 public.task_links_guard 하나로 search_path = public, pg_temp다** — 라이브가 0680 파일 원문과 일치하므로 드리프트가 아니라 작성 시점의 선택이고, 본문이 public. 스키마 한정을 쓰고 있어 실질 위험은 낮으나 **프로젝트 관행에서 벗어난 유일한 함수**다.
+security definer 함수는 전체 **47종**(public 32 + private 15)이며 71개 함수 중 70개가 search_path = ''를 선언한다. **예외는 public.task_links_guard 하나로 search_path = public, pg_temp다** — 라이브가 0680 파일 원문과 일치하므로 드리프트가 아니라 작성 시점의 선택이고, 본문이 public. 스키마 한정을 쓰고 있어 실질 위험은 낮으나 **프로젝트 관행에서 벗어난 유일한 함수**다.
 
 ---
 
-## BEFORE 트리거 가드 9종
+## BEFORE 트리거 가드 14종
 
 RLS는 행 단위라 "이 컬럼만 리더가 바꿀 수 있다"를 표현하지 못한다. 컬럼·전이 권한은 트리거가 강제한다.
 
@@ -113,7 +113,7 @@ RLS는 행 단위라 "이 컬럼만 리더가 바꿀 수 있다"를 표현하지
 |------|------|-----------|-----------|
 | tasks_column_guard | tasks BEFORE I/U | INSERT는 담당자의 team_id 소속 검증. UPDATE는 **9컬럼**(difficulty · user_id · team_id · start_date · due_at · priority · title · description · parent_id)을 관할 리더·admin으로 한정하고 **team_id 변경은 admin 전용**. 판정 기준이 OLD.team_id라 팀을 옮기며 권한을 만드는 우회가 불가능하다 | team.not_member · team.field_locked |
 | tasks_hierarchy_guard | tasks BEFORE I/U OF parent_id | 자기참조 거부 · 순환 판정 · 조상+후손 깊이 합으로 **3단계 상한** 강제 | board.invalid_hierarchy |
-| task_links_guard | task_links BEFORE INSERT/U OF source_id, target_id | 양쪽 태스크 존재 확인 · **팀 경계 교차 거부** · WITH RECURSIVE 역추적으로 **순환 거부**(깊이 상한 64) | common.not_found · board.link_cross_team · board.link_cycle |
+| task_links_guard | task_links BEFORE INSERT/U OF source_id, target_id | 양쪽 태스크 존재 확인 · **프로젝트 경계 교차 거부**(양쪽 미배정이면 허용) · WITH RECURSIVE 역추적으로 **순환 거부**(깊이 상한 64) | common.not_found · **board.link_cross_project** · board.link_cycle |
 | task_issues_guard | task_issues BEFORE U | content 불변 · resolution 1회 기록 · 재오픈 거부 · resolved_by 강제 · user_id 이관은 관할 리더·admin | task.issue_content_immutable · task.issue_resolution_immutable · team.field_locked |
 | profiles_admin_guard | profiles BEFORE U OF is_admin | admin 세션이 아니면 is_admin 변경 거부(자기 승격 차단) | team.not_admin |
 | profiles_last_admin_guard | profiles BEFORE U OF is_admin | 전역 admin이 1명뿐일 때 강등 거부 | team.last_admin_protected |

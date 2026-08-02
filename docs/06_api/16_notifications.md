@@ -2,6 +2,7 @@
 
 > **대상**: NTF 도메인의 데이터 표면 — 알림 목록·미읽음 카운트 조회, 읽음·스누즈·삭제 변이 6종, realtime 채널, 기록(발화) 경로
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-02 — Phase 1·2·3-W2 알림 축 일괄 반영: kind 17 → **26종**(프로젝트 2 · 산출물 3 · 크론형 4) · 그룹 소계 업무 6·이슈댓글 7·팀계정 11 · 스누즈 가능 4 → **5종**(+TASK_DUE_SOON) · RPC 발화 2 → **6** · Route Handler 발화 1 → **2**(크론 daily-notify) · "크론형 알림 없음" 서술 해소
 > **개정일**: 2026-08-01 — realtime 구독 테이블을 2종에서 **3종**으로 정정(task_links 추가) · 알림 kind 17종과 사용자 갱신 가능 컬럼 2종을 재확인 · 행 선택 동작이 딥링크 이동에서 상세 팝업으로 바뀐 사실 반영
 > **원천**: daylog/src/lib/data/queries.ts(useNotifications · useUnreadNotificationCount) · daylog/src/lib/data/mutations/notifications.ts · daylog/src/lib/data/keys.ts · daylog/src/lib/realtime/{notifications,channel,teamTasks}.ts · daylog/src/lib/notifications/meta.ts · daylog/src/lib/types.ts · daylog/src/app/api/admin/reactivate/route.ts · db_migration/0600_notifications.sql · db_migration/0601_notifications_hardening.sql (.omc/handoffs/asbuilt/app_facts.md §7.4 · component_facts.md §5 · screen_verify_20260801.md §2.6)
 
@@ -92,7 +93,7 @@ head: true · count: exact 조회 한 번으로 수만 받는다. 판정식은 *
 
 프리셋은 4종(30분 뒤 · 1시간 뒤 · 3시간 뒤 · 내일 아침)이고 화면이 untilIso를 계산해 넘긴다. **내일 아침**은 수신자 시간대로 다음 날부터 시작해 토·일을 건너뛴 첫 영업일의 근무 시작 시각이다. 근무 시작 시각의 소스는 profiles.work_start(없으면 09:00)이며 daily_work_schedules는 참조하지 않는다. 공휴일도 건너뛰지 않는다 — 스누즈는 언제든 다시 미룰 수 있는 조작이라 하루 오차의 비용이 조회 왕복 비용보다 작다는 판단이다.
 
-**스누즈 가능 kind는 4종**(TASK_ASSIGNED · TASK_DUE_CHANGED · HANDOVER_RECEIVED · ISSUE_REPORTED)뿐이다. 정보성 알림에는 스누즈 항목이 렌더되지 않는다.
+**스누즈 가능 kind는 5종**(TASK_ASSIGNED · TASK_DUE_CHANGED · HANDOVER_RECEIVED · ISSUE_REPORTED · **TASK_DUE_SOON**)이다 — 행동 요구형만이며 TASK_DUE_SOON은 2026-08-02 Phase 3-W2에 더해졌다. 정보성 알림에는 스누즈 항목이 렌더되지 않는다.
 
 **재부상은 서버 발화 없이 조회 시점 필터로 판정한다.** 만료된 스누즈는 다음 조회에서 unread 축에 다시 걸린다. 화면을 켜 둔 채 만료 시각을 지나도 자동 재조회 타이머는 없다 — 1분 tick은 상대 시각·배지 표기만 갱신하며, 실제 재조회는 realtime 이벤트·탭 전환·라우트 재진입 때 일어난다.
 
@@ -121,15 +122,17 @@ notifications에는 **INSERT 정책이 없다.** 기록 경로는 둘뿐이다.
 | 경로 | 수 | 내용 |
 |---|---|---|
 | private.push_notification(definer) | — | 단일 진입점. authenticated · anon · public 모두 EXECUTE가 회수돼 세션이 직접 부를 수 없다 |
-| service role | 1 | Route Handler POST /api/admin/reactivate가 notifications에 직접 INSERT해 ACCOUNT_REACTIVATED를 만든다(push_notification 미경유) |
+| service role | **2** | Route Handler POST /api/admin/reactivate가 ACCOUNT_REACTIVATED를, **GET /api/cron/daily-notify가 크론형 4종**을 notifications에 직접 INSERT한다(둘 다 push_notification 미경유) |
 
-push_notification을 호출하는 축은 셋이다.
+push_notification을 호출하는 축은 둘이고, service role 직접 INSERT 축이 하나 더 있다.
 
 | 축 | 수 | 목록 |
 |---|---|---|
 | DB 트리거 | **11** | task_activities_notify_insert · task_issues_notify_insert · task_issues_notify_update · task_comments_notify_insert · task_attachments_notify_insert · team_members_notify_insert · team_members_notify_update · team_members_notify_delete · leaves_notify_insert · leaves_notify_update · leaves_notify_delete |
-| RPC 본문 | **2** | handover_user(HANDOVER_RECEIVED 1건) · complete_onboarding(MEMBER_ONBOARDED) |
-| Route Handler | **1** | POST /api/admin/reactivate(service role 직접 INSERT) |
+| RPC 본문 | **6** | handover_user(HANDOVER_RECEIVED 1건) · complete_onboarding(MEMBER_ONBOARDED) · **assign_project_member**(PROJECT_ASSIGNED) · **remove_project_member**(PROJECT_REMOVED) · **request_document_review**(DOC_REVIEW_REQUESTED) · **review_document_version**(DOC_APPROVED·DOC_REJECTED) |
+| Route Handler | **2** | POST /api/admin/reactivate · **GET /api/cron/daily-notify**(둘 다 service role 직접 INSERT — push_notification 미경유) |
+
+**service role 직접 INSERT 경로는 push_notification의 억제·코얼레싱 계약을 타지 않는다.** 크론형 4종의 중복 억제는 코얼레싱 UPDATE가 아니라 **부분 유니크 인덱스**(user_id, dedupe_key WHERE read_at IS NULL)의 삽입 차단이며, 충돌(23505)을 건별로 무시하고 진행한다 — 미읽음 알림이 다시 쌓이지 않지만 item_count가 오르지도 않는다는 점이 트리거 경로와 다르다([11_cron_jobs.md](./11_cron_jobs.md) #4).
 
 **push_notification의 억제·코얼레싱 계약**
 
@@ -143,25 +146,26 @@ push_notification을 호출하는 축은 셋이다.
 
 인수인계는 태스크 축 알림을 GUC로 억제한 채 재배정하고 **HANDOVER_RECEIVED 1건으로 집약**한다. 재배정 건수만큼 배정·이관 알림이 쏟아지는 것을 막기 위해서다.
 
-### 8. 알림 종류 17종 · 그룹 4종
+### 8. 알림 종류 26종 · 그룹 4종
 
 | 그룹 | 그룹 라벨 | kind |
 |---|---|---|
-| task | 업무 | TASK_ASSIGNED · TASK_UNASSIGNED · TASK_DUE_CHANGED · TASK_STATUS_CHANGED · HANDOVER_RECEIVED (5) |
-| issue_comment | 이슈·댓글 | ISSUE_REPORTED · ISSUE_RESOLVED · COMMENT_ADDED · ATTACHMENT_ADDED (4) |
-| team_account | 팀·계정 | TEAM_ASSIGNED · TEAM_MEMBER_JOINED · TEAM_REMOVED · ROLE_CHANGED · MEMBER_ONBOARDED · ACCOUNT_REACTIVATED (6) |
+| task | 업무 | TASK_ASSIGNED · TASK_UNASSIGNED · TASK_DUE_CHANGED · TASK_STATUS_CHANGED · HANDOVER_RECEIVED · **TASK_DUE_SOON** (6) |
+| issue_comment | 이슈·댓글 | ISSUE_REPORTED · ISSUE_RESOLVED · COMMENT_ADDED · ATTACHMENT_ADDED · **DOC_REVIEW_REQUESTED · DOC_APPROVED · DOC_REJECTED** (7) |
+| team_account | 팀·계정 | TEAM_ASSIGNED · TEAM_MEMBER_JOINED · TEAM_REMOVED · ROLE_CHANGED · MEMBER_ONBOARDED · ACCOUNT_REACTIVATED · **PROJECT_ASSIGNED · PROJECT_REMOVED · TEAM_DIGEST · INVITE_EXPIRING · MAIL_SEND_FAILED** (11) |
 | leave | 휴가 | LEAVE_REGISTERED · LEAVE_CANCELED (2) |
 
-5 + 4 + 6 + 2 = **17**. kind는 enum이 아니라 text이고 대문자 CHECK만 있다. 앱이 모르는 kind가 도착하면 그룹 task · 기본 아이콘 · 라벨 알림으로 떨어뜨려 행이 사라지지 않게 한다.
+6 + 7 + 11 + 2 = **26**. kind는 enum이 아니라 text이고 대문자 CHECK만 있다. 앱이 모르는 kind가 도착하면 그룹 task · 기본 아이콘 · 라벨 알림으로 떨어뜨려 행이 사라지지 않게 한다. **그룹은 4종 그대로다** — 축이 늘어도 칩을 늘리지 않는 이유는 무스크롤 칩 행을 압박하기 때문이다(정본 [../02_features/15_notifications.md](../02_features/15_notifications.md)).
 
-딥링크는 발화 시점에 **수신자가 실제로 열 수 있는 목적지**만 기록한다. 태스크 축은 /board?task={id}, MEMBER_ONBOARDED는 리더축·관리자축 모두 /team?member={uid}, ACCOUNT_REACTIVATED는 /dashboard다.
+딥링크는 발화 시점에 **수신자가 실제로 열 수 있는 목적지**만 기록한다. 태스크 축은 /board?task={id}(TASK_DUE_SOON 포함), MEMBER_ONBOARDED는 리더축·관리자축 모두 /team?member={uid}, ACCOUNT_REACTIVATED는 /dashboard, 프로젝트 2종은 /projects/{id}, 산출물 3종은 /projects/{id}/documents, 크론 요약 3종은 각각 /team · /admin/users · /settings다.
 
 ### 9. 이 도메인이 갖지 않는 표면
 
-- **크론형 알림이 없다** — 마감 임박·다이제스트·초대 만료·발송 실패·타임시트 리마인드 어느 것도 구현되어 있지 않다. 크론 3종은 알림 테이블을 건드리지 않는다.
 - **활동별 알림 설정이 없다** — notification_settings에 그룹별 토글 컬럼이 없고 설정 화면에도 없다. 발화에 사용자 설정 게이트가 걸리지 않는다.
-- **메일 병행이 없다** — 인앱 단일 채널이다. 어떤 kind도 메일 발송에 연결되어 있지 않다.
+- **메일 병행이 없다** — 인앱 단일 채널이다. 어떤 kind도 메일 발송에 연결되어 있지 않다(크론형 MAIL_SEND_FAILED는 mail_logs를 **읽어** 만드는 인앱 알림이지 메일 발송이 아니다).
 - **보존 정리 크론이 없다** — 읽은 알림의 자동 삭제 경로가 없다.
+
+**크론형 알림은 2026-08-02 Phase 3-W2에 구현됐다**(daily-notify — 마감 임박·팀 다이제스트·초대 만료·발송 실패 4종). 종전 "크론형 알림이 없다"는 그때 해소됐다. 다만 **로컬 실발화는 미검증**이며(service role 키 부재) 대상 선정 SQL 동형 검증까지만 수행했다.
 
 ## 에러 코드
 
