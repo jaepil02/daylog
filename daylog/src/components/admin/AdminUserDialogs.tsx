@@ -13,7 +13,6 @@ import { Dialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Select } from "@/components/ui/Select";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { Switch } from "@/components/ui/Switch";
 import { TextField } from "@/components/ui/TextField";
 import { useToast } from "@/components/ui/Toast";
 import { Icon } from "@/components/ui/Icon";
@@ -52,7 +51,6 @@ function InviteForm({ onClose }: { onClose: () => void }) {
   const [displayName, setDisplayName] = useState("");
   const [teamId, setTeamId] = useState("");
   const [role, setRole] = useState<IssuableRole>("MEMBER");
-  const [isAdmin, setIsAdmin] = useState(false);
   const [emailError, setEmailError] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   const [teamError, setTeamError] = useState<string | null>(null);
@@ -86,7 +84,6 @@ function InviteForm({ onClose }: { onClose: () => void }) {
         displayName: displayName.trim(),
         teamId,
         role,
-        isAdmin,
       });
       toast.success("초대 메일을 보냈습니다.");
       onClose();
@@ -195,20 +192,10 @@ function InviteForm({ onClose }: { onClose: () => void }) {
             <option value="MEMBER">{USER_ROLE_LABEL.MEMBER}</option>
             <option value="LEADER">{USER_ROLE_LABEL.LEADER}</option>
           </Select>
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-body-md">관리자 권한 부여</p>
-              <p className="text-body-sm text-on-surface-variant">
-                직원·팀·타임시트 관리 등 전사 권한을 갖습니다.
-              </p>
-            </div>
-            <Switch
-              checked={isAdmin}
-              disabled={saving}
-              label="관리자 권한 부여"
-              onChange={setIsAdmin}
-            />
-          </div>
+          {/* '관리자 권한 부여' 스위치는 2026-08-06(D-32)에 제거됐다 — 계정 계층이
+              sys_admin → admin → 팀장·팀원으로 확정되면서 관리자 발급은 admin의 일이 아니라
+              sys_admin의 '관리자 관리' 화면이 맡는다. 서버도 같은 규칙이라 이 경로로 isAdmin을
+              보내면 403이다(api/admin/invite/route.ts). */}
           <p className="admin-dialog__hint">
             <Icon name="info" size={16} />
             비밀번호는 수신자가 초대 메일 링크에서 직접 설정합니다. 이름·팀·역할은

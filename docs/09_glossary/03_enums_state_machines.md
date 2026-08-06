@@ -1,15 +1,16 @@
 # Enum·상태머신 사전
 
-> **대상**: DayLog enum 16종 전값 + 주요 상태전이
+> **대상**: DayLog enum 17종 전값 + 주요 상태전이
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-06 — 버그리포트 축(db_migration/0800) 반영: **bug_report_status 신설**로 enum 16종·라벨 69에서 **17종·라벨 72**로 재확정(라이브 pg_enum 실측 2026-08-06 — 타입 17 · 라벨 72). 버그리포트 상태머신 추가 · **notifications.kind 유니온을 17종 → 29종으로 정정**(종전 서술이 크론형 4종·프로젝트 2종·문서 3종·버그리포트 3종을 반영하지 못한 낡은 값이었다)
 > **개정일**: 2026-08-02(2차) — document_type·document_version_status(db_migration/0740) · milestone_phase(0770) 신설로 enum 13종·라벨 50에서 **16종·라벨 69**로 재확정. 문서 버전 상태머신 추가 · VIEWER 권한 차이가 can_author_project(0750)로 DB 강제가 됐음을 정정
 > **개정일**: 2026-08-02 — project_status·project_role(db_migration/0700) 신설로 enum 11종·라벨 42에서 **13종·라벨 50**으로 재확정
 > **개정일**: 2026-08-01 — task_link_type(db_migration/0680) 신설로 enum 10종·라벨 38에서 **11종·라벨 42**로 재확정. task_activity_kind의 죽은 라벨과 효율 v6 3축 반영
-> **원천**: db_migration/0002(enum 정의) · 0680_task_links.sql(task_link_type) · **0700_projects.sql(project_status · project_role)** · 라이브 Supabase 실측(pg_enum 전수 대조 2026-08-01 · 2026-08-02) · daylog/src/lib/types.ts · daylog/src/lib/data/mappers.ts
+> **원천**: db_migration/0002(enum 정의) · 0680_task_links.sql(task_link_type) · **0700_projects.sql(project_status · project_role)** · **0800_bug_reports.sql(bug_report_status) · 0820_rpc_bug_reports.sql(전이 RPC)** · 라이브 Supabase 실측(pg_enum 전수 대조 2026-08-01 · 2026-08-02 · **2026-08-06**) · daylog/src/lib/types.ts · daylog/src/lib/data/mappers.ts
 
 상태·분류는 PostgreSQL native enum으로 정의해 전 도메인이 공유한다. 상태 전이는 DB 트리거와 서버 검증(RLS + CHECK, 복합 연산은 RPC)이 함께 강제하며, 클라이언트 분기만으로 상태를 지키지 않는다.
 
-## enum 16종 전값(라벨 69)
+## enum 17종 전값(라벨 72)
 
 | # | enum | 값 수 | 값 | 주 사용 위치 |
 |---|------|:---:|----|-------------|
@@ -29,10 +30,11 @@
 | 14 | **document_type** | 8 | REQ · DESIGN · DEV · TEST · MINUTES · REPORT · CONTRACT · ETC | documents.doc_type — 문서번호 채번({코드}-{분류}-{NNN})의 분류 축 |
 | 15 | **document_version_status** | 5 | DRAFT · IN_REVIEW · APPROVED · REJECTED · OBSOLETE | document_versions.status — 전이는 RPC(0760)만 수행한다 |
 | 16 | **milestone_phase** | 6 | REQ · DESIGN · DEV · TEST · DEPLOY · ACCEPT | project_milestones.phase — SI 표준 공정 6단계 |
+| 17 | **bug_report_status** | 3 | PENDING · IN_PROGRESS · RESOLVED | bug_reports.status — 전이는 update_bug_report_status RPC(0820)만 수행한다 |
 
-값 수 합계 2+4+3+2+9+4+3+3+3+4+5+4+4+8+5+6 = **69라벨**.
+값 수 합계 2+4+3+2+9+4+3+3+3+4+5+4+4+8+5+6+3 = **72라벨**.
 
-한글 표시: BACKLOG=대기 · TODO=예정 · IN_PROGRESS=진행 · DONE=완료 / LOW=낮음 · MEDIUM=보통 · HIGH=높음 / OPEN=열림 · RESOLVED=해결 / FS=종료-시작 · SS=시작-시작 · FF=종료-종료 · SF=시작-종료 / FULL=종일 · HALF_AM=오전 반차 · HALF_PM=오후 반차 / DAILY_REPORT=일일 리포트 · ON_DEMAND=요청형 · REMINDER=리마인더 / API=공휴일 소스 동기화 · COMPANY=회사 지정 · MANUAL=수동 보정 / LEADER=팀장 · MEMBER=팀원 / **PLANNED=준비 · ACTIVE=수행 중 · ON_HOLD=중단 · CLOSED=종료** / **PM=PM · PL=PL · MEMBER=멤버 · VIEWER=열람** / **REQ=요구사항 · DESIGN=설계 · DEV=개발 · TEST=테스트 · MINUTES=회의록 · REPORT=보고서 · CONTRACT=계약·검수 · ETC=기타** / **DRAFT=작성 · IN_REVIEW=검토중 · APPROVED=승인 · REJECTED=반려 · OBSOLETE=구버전** / **(마일스톤) REQ=요구분석 · DESIGN=설계 · DEV=개발 · TEST=테스트 · DEPLOY=이행 · ACCEPT=검수**.
+한글 표시: BACKLOG=대기 · TODO=예정 · IN_PROGRESS=진행 · DONE=완료 / LOW=낮음 · MEDIUM=보통 · HIGH=높음 / OPEN=열림 · RESOLVED=해결 / FS=종료-시작 · SS=시작-시작 · FF=종료-종료 · SF=시작-종료 / FULL=종일 · HALF_AM=오전 반차 · HALF_PM=오후 반차 / DAILY_REPORT=일일 리포트 · ON_DEMAND=요청형 · REMINDER=리마인더 / API=공휴일 소스 동기화 · COMPANY=회사 지정 · MANUAL=수동 보정 / LEADER=팀장 · MEMBER=팀원 / **PLANNED=준비 · ACTIVE=수행 중 · ON_HOLD=중단 · CLOSED=종료** / **PM=PM · PL=PL · MEMBER=멤버 · VIEWER=열람** / **REQ=요구사항 · DESIGN=설계 · DEV=개발 · TEST=테스트 · MINUTES=회의록 · REPORT=보고서 · CONTRACT=계약·검수 · ETC=기타** / **DRAFT=작성 · IN_REVIEW=검토중 · APPROVED=승인 · REJECTED=반려 · OBSOLETE=구버전** / **(마일스톤) REQ=요구분석 · DESIGN=설계 · DEV=개발 · TEST=테스트 · DEPLOY=이행 · ACCEPT=검수** / **PENDING=대기중 · IN_PROGRESS=진행중 · RESOLVED=해결**(0820의 알림 본문 case 식이 쓰는 라벨과 같은 값이다).
 
 document_type과 milestone_phase가 REQ·DESIGN·DEV·TEST 4라벨을 공유하지만 **서로 다른 enum 타입**이다 — 문서 분류와 공정 단계는 독립 축이며(테스트 계획서는 DESIGN 단계에 나올 수 있다) 캐스팅이 성립하지 않는다.
 
@@ -74,7 +76,9 @@ daylog/src/lib/types.ts의 TaskStatus 유니온은 BACKLOG · **PLANNED** · IN_
 
 ### notifications.kind는 enum이 아니라 text다
 
-notifications.kind와 ai_usage_logs.kind는 **enum으로 두지 않는다**(db_migration/0002 헤더의 "미확정 축을 enum으로 굳히지 않는다" 규약). notifications.kind는 CHECK 제약(kind = upper(kind))만으로 대문자 형식을 강제하는 text 컬럼이며, 값 자체는 daylog/src/lib/types.ts의 NotificationKind 유니온(17종)이 앱 계층에서 관리한다. enum이면 값 추가마다 마이그레이션이 필요하고 kind는 알림 도메인이 아직 확장 중인 축이라 text로 남겨 뒀다. kind 17종 전값·그룹·발화원의 정본은 [02_features/15_notifications.md](../02_features/15_notifications.md)다.
+notifications.kind와 ai_usage_logs.kind는 **enum으로 두지 않는다**(db_migration/0002 헤더의 "미확정 축을 enum으로 굳히지 않는다" 규약). notifications.kind는 CHECK 제약(kind = upper(kind))만으로 대문자 형식을 강제하는 text 컬럼이며, 값 자체는 daylog/src/lib/types.ts의 NotificationKind 유니온(**29종** — 2026-08-06 실측)이 앱 계층에서 관리한다. enum이면 값 추가마다 마이그레이션이 필요하고 kind는 알림 도메인이 아직 확장 중인 축이라 text로 남겨 뒀다. kind 29종 전값·그룹·발화원의 정본은 [02_features/15_notifications.md](../02_features/15_notifications.md)다.
+
+**text로 둔 판단이 실제로 값을 쳤다** — 이 축은 17종에서 시작해 프로젝트 2종(0730) · 문서 3종(0760) · 크론형 4종(Phase 3-W2) · **버그리포트 3종(2026-08-06 · 0800 트리거 + 0820 RPC)** 이 더해져 29종이 됐고, 그 어느 것도 enum DDL을 필요로 하지 않았다. 버그리포트 3종(BUG_REPORT_SUBMITTED · BUG_REPORT_RESOLVED · BUG_REPORT_STATUS_CHANGED)은 **이슈·댓글 그룹**에 속하며 딥링크가 /bug-reports?report={id}라 task 그룹의 전제(task_id 적재)를 만족하지 못한다 — DOC_* 3종을 같은 그룹에 둔 것과 같은 논증이다. **notifications.task_id는 public.tasks FK라 이 3종은 항상 null을 싣는다.**
 
 ### user_role에 ADMIN 값을 두지 않는다
 
@@ -255,10 +259,36 @@ stateDiagram-v2
 
 2026-08-02 실브라우저 검증: 등록(P26-001-DESIGN-001) → 업로드(1.0 DRAFT) → 검토 요청(IN_REVIEW) → 승인(APPROVED·정본 갱신) 전 흐름과 반려 사유 필수(document.comment_required)·구본 자동 OBSOLETE를 DB 행 대조로 확인했다.
 
+### 8. 버그 제보 상태(bug_report_status) — 2026-08-06 신설
+
+**전이는 전부 definer RPC(update_bug_report_status · 0820)가 수행하며 sys_admin용 UPDATE 정책 자체가 없다**(0810). 문서 버전 상태머신과 같은 구조이나 결정적 차이가 하나 있다 — **문서 버전은 종단(REJECTED·OBSOLETE)이 있는 단방향 흐름인데 버그 상태는 완전 자유 전이다.**
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: 제보 등록(기본값 · 전 sys_admin에게 BUG_REPORT_SUBMITTED)
+    PENDING --> IN_PROGRESS: sys_admin 전이(BUG_REPORT_STATUS_CHANGED)
+    IN_PROGRESS --> RESOLVED: sys_admin 전이 + 해결내역(선택)·처리자·해결시각 기록(BUG_REPORT_RESOLVED)
+    PENDING --> RESOLVED: 즉시 해결
+    RESOLVED --> IN_PROGRESS: 재오픈 — 처리 흔적 3종 초기화
+    RESOLVED --> PENDING: 되돌림 — 처리 흔적 3종 초기화
+    IN_PROGRESS --> PENDING: 되돌림
+```
+
+| 규칙 | 내용 |
+|------|------|
+| 전이 제약 없음 | 세 값 사이를 자유롭게 오간다. **막는 것은 같은 상태로의 전이 하나뿐**이며 bug_report.invalid_transition(422)이다 — 통과시키면 resolver_id·resolved_at가 조용히 갱신되고 작성자에게 같은 알림이 매번 다시 간다 |
+| RESOLVED 진입 | 해결내역(**선택 입력** · 공백만이면 NULL로 접는다) · resolver_id · resolved_at 셋을 함께 기록한다. 필수로 강제하지 않는 이유는 한 줄로 끝나는 수정까지 서술을 요구하면 형식적인 문자열이 쌓이기 때문이다(사용자 결정 2026-08-06) |
+| RESOLVED 이탈 | 처리 흔적 **3종을 NULL로 초기화**한다. 남겨 두면 "대기중인데 해결내역이 있는" 행이 생기고 화면은 그것을 해결로 읽는다. 이전 상태가 RESOLVED가 아니면 이미 NULL이라 무해한 no-op이다 |
+| 작성자 쪽 잠금 | 작성자에게 열린 컬럼은 content 하나뿐이다 — bug_reports_update 정책이 **본인 AND PENDING**으로 행을 좁히고, 그 안에서 bug_reports_column_guard가 상태 축 변경을 bug_report.field_locked(403)로 거부한다. **PENDING을 벗어나면 작성자는 수정·삭제할 수 없다**(0행 → bug_report.forbidden 403 승격) |
+| 알림 축 | 접수는 **트리거**(AFTER INSERT · 전 sys_admin), 전이는 **RPC 본문**(작성자)이 발화한다. 접수는 INSERT 한 경로뿐이라 트리거가 누락 없이 덮고, 전이는 RPC 밖에 경로가 없어 함수 안에서 이전 상태 문맥을 갖고 만든다. **코얼레싱(dedupe_key)을 쓰지 않는다** — 상태 전이는 건마다 독립 사건이라 묶으면 중간 전이가 가려진다 |
+
+- **자유 전이를 택한 이유**: 버그 처리는 재현 실패로 되돌아가거나 재발로 다시 열리는 일이 정상 경로다. 문서 승인처럼 "승인본이 둘인 창"을 막아야 하는 원자성 요구가 없어 전이표를 두면 운영만 막힌다.
+- 상태 축은 **enum이고 알림 kind는 text**다 — 상태는 3값으로 닫힌 축이라 굳혀도 안전하지만 kind는 확장 중이라 굳히지 않는다(위 절).
+
 ## 관련 문서
 
 - [02_error_codes.md](./02_error_codes.md) — 상태 위반 시 반환하는 에러 코드
 - [01_domain_terms.md](./01_domain_terms.md) — 슬롯·건너뛰기·등급·동시 진행 용어 정의
 - [../05_database/07_constraints_integrity.md](../05_database/07_constraints_integrity.md) — enum 정의·CHECK·컬럼 가드
 - [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md) — sync_completed_at·auto_start_task 트리거
-- [../02_features/15_notifications.md](../02_features/15_notifications.md) — 알림 kind 17종 전수
+- [../02_features/15_notifications.md](../02_features/15_notifications.md) — 알림 kind 29종 전수

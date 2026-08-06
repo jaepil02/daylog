@@ -2,7 +2,8 @@
 
 > **대상**: 팀·권한(TEAM) 기능 명세
 > **작성일**: 2026-07-29
-> **원천**: daylog/src/app/(app)/team · daylog/src/app/(app)/admin/users · daylog/src/app/(app)/timesheet · daylog/src/components/team · daylog/src/components/admin · daylog/src/components/timesheet · daylog/src/lib/data/mutations/team.ts · daylog/src/lib/data/admin.ts
+> **원천**: daylog/src/app/(app)/team · daylog/src/app/(app)/admin/users · **daylog/src/app/(app)/admin/managers** · daylog/src/app/(app)/timesheet · daylog/src/components/team · daylog/src/components/admin(**AdminManagersView · AdminManagerDialogs** 포함) · daylog/src/components/timesheet · daylog/src/lib/data/mutations/team.ts · daylog/src/lib/data/admin.ts · **daylog/src/app/api/admin/managers/route.ts · _lib/accounts.ts · _lib/guard.ts · invite/route.ts** · db_migration/0840 · 1040
+> **개정일**: 2026-08-06 — **계정 계층 3단 확정**(D-34 운영/시스템 관리자 분리 · sys_admin → admin → 팀장·팀원): **F-TEAM-19 신설**(관리자 계정 발급·목록 — ADMIN-MANAGERS · requireSysAdmin)으로 18 → **19기능** · F-TEAM-11의 "admin 부여" 축 **폐지**(발급 폼 스위치 제거 · 서버가 403 거부) · 에러 코드 **team.not_sys_admin** 등재로 team 11 → **12종**
 > **개정일**: 2026-08-01 — 팀원 현황 표를 11열(관리자)/10열(팀장)·전 셀 중앙 정렬로 정정(커밋 7f9182c) · 타임시트 기록률이 기록 있는 날에만 표시됨을 반영 · 태스크 잠금 컬럼을 9종으로 갱신 · 연계 기능 ID를 재채번 결과로 갱신(TEAM은 번호 불변)
 
 teams·team_members 위에 역할 3단계(관리자 ⊃ 팀장 ⊃ 팀원)를 얹는다. 역할 모델은 **하이브리드**다 — 관리자 여부만 profiles.is_admin으로 전역 판정하고 팀장·팀원은 team_members.role에 팀별로 둔다. 팀장·관리자는 팀원 업무 기록의 메모 원문을 열람하지 않는다 — 반환 타입에 메모를 담지 않는 security definer 집계 함수(team_overview·member_summary·member_task_entries)만 노출해 타입 수준에서 유출 경로를 없애며, 호출은 team_access_logs에 감사 행을 남긴다. 계정은 관리자가 초대로 발급하고 퇴사자는 비활성화(ban)를 기본으로 하며, 업무 일괄 인수인계가 뒤따른다. 타임시트(TEAM-TIMESHEET · /timesheet)는 **관리자 전용 온디맨드 조회 화면**이다 — 확정·재확정·인쇄는 존재하지 않는다.
@@ -23,7 +24,7 @@ teams·team_members 위에 역할 3단계(관리자 ⊃ 팀장 ⊃ 팀원)를 �
 | **F-TEAM-08** | 팀원 드릴다운(4탭·기간 피커·URL 딥링크·감사 고지) | 행 클릭(Enter/Space)으로 ?member={userId}를 URL에 실어 우측 드로어를 연다(URL이 열림 상태의 정본 · 공통 다이얼로그가 아니라 자체 포털 오버레이). 기간 피커(월 이동·직접 입력, from>to면 조회를 보내지 않고 사유만 인라인 표시)와 기록·분포·휴가·효율 4탭을 제공하며, 기록 탭은 member_summary(definer) 값을 쓰고 "집계만 열람합니다 — 업무 기록의 메모 원문은 반환 타입에 없습니다. 이 조회는 감사 원장에 남습니다."를 병기한다. 효율 탭은 v6 3축을 그대로 보이고 표본 부족·재정규화 사유도 함께 적는다. 호출 1건당 team_access_logs에 1행이 남는다 | P0 |
 | **F-TEAM-09** | 직원 관리 접근 게이트(proxy+Route Handler 이중) | proxy가 비admin을 /dashboard로 돌리고, 모든 /api/admin/*는 **세션으로 profiles.is_admin을 먼저 판정한 뒤에만** service role 클라이언트를 만든다(미인증 401 / 비admin 403) | P0 |
 | **F-TEAM-10** | 직원 목록 조회(상태 합성·필터·검색·카운트·표식) | profiles+team_members+auth.users(Admin API listUsers 페이지 순회)를 합성한다. 상태는 ban→INACTIVE, 미수락→INVITED(24h 초과는 "만료" 뱃지), 그 외 ACTIVE다. 상태 필터 칩 4종(전체·활성·초대중·비활성), 이름·이메일 검색, "표시 N명 · 총 M명" 카운트를 제공한다 | P0 |
-| **F-TEAM-11** | 직원 초대 발급(원자 시드·보상 삭제·admin 부여) | 이메일·이름(1~30자)·팀·역할로 inviteUserByEmail(리다이렉트 {SITE_URL}/invite) 후 profiles·team_members·notification_settings·mail_settings 4건을 멱등 시드한다. 시드 실패 시 계정을 보상 삭제한다. 중복 이메일은 auth.email_already_registered(409)다. 발급 폼 스위치로 profiles.is_admin=true를 부여할 수 있으며 팀 역할로는 ADMIN을 발급하지 않는다 | P0 |
+| **F-TEAM-11** | 직원 초대 발급(원자 시드·보상 삭제 · **팀장·팀원 전용**) | 이메일·이름(1~30자)·팀·역할로 inviteUserByEmail(리다이렉트 {SITE_URL}/invite) 후 profiles·team_members·notification_settings·mail_settings 4건을 멱등 시드한다. 시드 실패 시 계정을 보상 삭제한다. 중복 이메일은 auth.email_already_registered(409)다. **2026-08-06에 admin 부여 축이 폐지됐다** — 발급 폼의 "관리자 권한 부여" 스위치가 제거됐고 서버도 body.isAdmin===true를 **team.not_sys_admin(403)으로 거부**한다("관리자 계정은 이 경로로 발급할 수 없습니다. 시스템 관리자의 '관리자 관리'에서 발급합니다."). 조용히 무시하지 않고 거부하는 이유는 호출부가 "권한을 줬다"고 오해한 채 권한 없는 계정을 발급하게 되기 때문이다. 이 라우트는 admin 세션이 통과하므로 isAdmin을 계속 받으면 **admin이 admin을 만드는 경로**가 남아 계층이 무너진다. 팀 역할로는 여전히 ADMIN을 발급하지 않는다(user_role에 값이 없다) | P0 |
 | **F-TEAM-12** | 초대 재발송·취소 | 미수락 초대 재발송은 이름·팀·역할·is_admin을 보존한 채 계정을 삭제 후 재초대·재시드한다(GoTrue가 기존 계정 재초대를 거부해 계정 id가 바뀐다). 취소는 확인 다이얼로그 후 계정·시드를 함께 삭제한다(이미 수락된 계정은 400, 자기 계정 취소는 403) | P1 |
 | **F-TEAM-13** | 계정 비활성화·재활성화(자기/마지막 admin 보호·재활성화 알림) | ban_duration=876000h(≈100년)로 로그인만 차단한다(기록·태스크·보고는 보존). **자기 자신**과 **마지막 관리자**는 403으로 거부한다. 재활성화는 ban_duration="none"이며 성공 후 대상자에게 ACCOUNT_REACTIVATED 알림이 발화한다(actor==수신자면 생략) | P0 |
 | **F-TEAM-14** | 업무 일괄 인수인계(단일 트랜잭션·미리보기) | 활성 계정 중 대상자 본인을 뺀 후보에서 인수자를 골라 handover_user RPC를 **세션 클라이언트로** 호출한다(service role로 부르면 auth.uid()=NULL이라 거부). 미완료 태스크와 그에 달린 이슈만 옮기고 업무 기록은 연결만 해제한다. 대상자 선택 시 미완료 태스크 건수를 미리보기로 표시하고(0건이면 멱등 실행 안전) 단일 트랜잭션으로 실행한다. 인수자 팀 미소속(422)·부재/비활성(422)·비admin(403)을 코드별로 구분한다 | P0 |
@@ -31,6 +32,7 @@ teams·team_members 위에 역할 3단계(관리자 ⊃ 팀장 ⊃ 팀원)를 �
 | **F-TEAM-16** | 타임시트 달력(월 이동·드래그 기간 선택·셀 요약·키보드 탐색) | 이전·다음 달·"이번 달" 버튼(월 이동 시 선택 범위를 그 달 전체로 재설정한다)과 "이 달 전체" 버튼을 둔다. **클릭은 읽기(일자 상세), 드래그는 기간 선택**이며(포인터 해제를 창에서 받아 격자 밖에서 놓아도 매달리지 않고 from≤to를 구조로 보장, 터치는 드래그 미사용) 셀은 점유 시간(투입 시간이 다를 때만 병기)·기록률 바·공휴일·휴가 뱃지를 보인다. **기록률은 점유가 있는 날에만 표시**하고 나머지는 바·퍼센트 블록 자체를 렌더하지 않는다 — 미기록일은 점유 칸의 "—"와 "미기록" 라벨이 사실을 전한다(아직 오지 않은 날까지 0%로 채우면 실제 기록이 있는 날의 값이 묻힌다). 로빙 tabindex로 ←→(±1일)·↑↓(±7일)·Home/End·Enter/Space 키보드 탐색을 지원한다 | P1 |
 | **F-TEAM-17** | 일자 상세 팝업·기간 지정·선택 요약·집계 표 | 셀 클릭(Enter/Space)으로 점유·투입·기록률·동시 진행 밀도 4칸과 근거(분모)를 펼치는 일자 상세 팝업을 연다. "시작일로 지정"·"종료일로 지정"·"이 날만 선택" 3버튼으로 기간을 지정하고, 선택 요약 스트립(선택 일수·근무일수·휴가일수·총 점유/투입 시간·평균 동시 진행 밀도)과 카테고리별·태스크별 집계 표를 제공한다 | P1 |
 | **F-TEAM-18** | 타임시트 조회 전용 원칙(확정·인쇄 폐지·member_summary 단일 원천)·빈 상태 | 확정·재확정·인쇄 기능을 두지 않는다 — 값은 언제나 지금 기록 기준 온디맨드 집계이며, 달력과 표가 같은 member_summary(definer) 결과를 공유해 두 표면의 값이 갈리지 않는다. 기록·휴가·공휴일이 모두 없는 기간도 표를 감추지 않고 0으로 표시하며 사유 문구를 병기한다 | P1 |
+| **F-TEAM-19** | 관리자 계정 발급·목록(ADMIN-MANAGERS · sys_admin 전용) | 계정 계층 **sys_admin → admin → 팀장·팀원**의 첫 단계다. /admin/managers는 proxy의 **SYS_ADMIN 게이트**가 비sys_admin(관리자 포함)을 /dashboard로 돌리고, 최종 강제는 Route Handler의 **requireSysAdmin**(requireAdmin과 같은 순서로 service role 생성 전에 profiles.is_sys_admin 재확인)이다. 목록은 /api/admin/managers GET → listAccounts(adminOnly)로 직원 관리와 **같은 합성 모듈**을 쓰고 필터만 라우트가 정한다 — 로직을 복제하면 초대 만료 휴리스틱·상태 판정이 두 곳에서 흘러 같은 계정이 화면마다 다른 상태로 보인다. 표는 5열(표시명·이메일·상태·**발급일**·최근 로그인)이고 **팀·역할 열이 없다** — admin은 조직 축에서 전역이라 team_members 행이 없다(실측). 발급 폼의 입력은 **이메일·이름 2종뿐**이며 팀·역할이 없고, seedInvitedAccount의 team_members 단계를 건너뛴다. 실패 시 계정을 보상 삭제하고 **삭제 전에 원인 문안을 확정**해 보상 삭제가 원인 오류를 덮지 않게 한다. **이 화면이 하지 않는 것**: 초대 재발송(그 라우트가 대상의 team_members를 읽어 재시드하는데 관리자 계정은 정의상 팀이 없다)·초대 취소·비활성화·재활성화·인수인계(전부 requireAdmin이라 sys_admin 세션은 403이고, 계층상 계정 운영은 admin의 일이며 admin은 ADMIN-USERS에서 전건을 다룬다). **admin이 admin을 만들 수 없는 것은 3중 강제**다 — requireSysAdmin · invite의 isAdmin 폐지 · DB(profiles_admin_guard + profiles_admin_axes_exclusive_chk) | P1 |
 
 ---
 
@@ -53,6 +55,11 @@ teams·team_members 위에 역할 3단계(관리자 ⊃ 팀장 ⊃ 팀원)를 �
 ## 흐름
 
 ```
+계정 계층(2026-08-06 확정):
+  sys_admin → 관리자 계정 발급(F-TEAM-19 · ADMIN-MANAGERS · requireSysAdmin)
+    → admin → 팀장·팀원 계정 발급(F-TEAM-11 · ADMIN-USERS · requireAdmin)
+  ※ admin이 admin을 만드는 경로는 없다(라우트 가드 · isAdmin 플래그 폐지 · DB CHECK 3중)
+
 관리자 계정 발급(F-TEAM-11) → 초대 수락·온보딩(F-AUTH-07·F-ONB-05)
   → 배정 변경·역할 변경·제명(F-TEAM-05·06)
 
@@ -76,7 +83,7 @@ teams·team_members 위에 역할 3단계(관리자 ⊃ 팀장 ⊃ 팀원)를 �
 
 **teams** · **team_members**(복합 키·역할) · **team_access_logs**(append-only 열람 감사) · **tasks**(담당자·팀·생성자·난이도·시작일·**마감 시각 due_at** — 제한 시간 컬럼은 0630에서 삭제) · **task_issues**(미해결 집계) · **profiles**(표시명·이메일·관리자 판정) · **leaves**(팀 휴가 캘린더) · **daily_work_schedules**(근무 스케줄 열람) · **holidays**(캘린더·타임시트 표기) · **work_logs**·**work_log_entries**(집계 함수 내부 원천 — 직접 열람 대상 아님)
 
-집계 함수(definer): **team_overview** · **member_summary** · **member_task_entries**. private 헬퍼: **led_team_ids** · **my_team_ids** · **is_admin** · **is_my_member** · **shares_team**. RPC: **handover_user**. 정본은 [../05_database/08_rls_policies.md](../05_database/08_rls_policies.md) · [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md) · [../05_database/12_teams.md](../05_database/12_teams.md)다.
+집계 함수(definer): **team_overview** · **member_summary** · **member_task_entries**. private 헬퍼: **led_team_ids** · **my_team_ids** · **is_admin** · **is_sys_admin**(0800 — 계정 계층 판정) · **is_my_member** · **shares_team**. RPC: **handover_user**. 정본은 [../05_database/08_rls_policies.md](../05_database/08_rls_policies.md) · [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md) · [../05_database/12_teams.md](../05_database/12_teams.md)다.
 
 ---
 
@@ -85,6 +92,7 @@ teams·team_members 위에 역할 3단계(관리자 ⊃ 팀장 ⊃ 팀원)를 �
 | 코드 | HTTP | 발생조건 |
 |------|:----:|----------|
 | team.not_admin | 403 | 관리자 권한이 필요한 작업(팀 생성·역할 변경·제명·발급·비활성화·인수인계)을 비관리자가 시도(F-TEAM-02·05·06·09) · 자기 계정 비활성화·초대 취소 시도 · 마지막 관리자 비활성화 시도(F-TEAM-13) |
+| **team.not_sys_admin** | 403 | 비sys_admin이 /api/admin/managers를 호출(requireSysAdmin) · **admin이 /api/admin/invite에 isAdmin=true를 실어 관리자 발급을 시도**(F-TEAM-11·19). 두 경우 모두 서버가 한국어 문안으로 정제해 내려주므로 원시 코드가 화면에 노출되지 않는다 |
 | team.not_leader | 403 | 팀장 권한이 필요한 조회를 팀원이 시도, 또는 리딩 팀이 사라진 상태(F-TEAM-01·08) |
 | team.member_has_tasks | 409 | 미완료 태스크가 남아 있는 팀원 제명 시도(F-TEAM-06) |
 | team.team_has_tasks | 409 | 태스크가 남은 팀 삭제 시도(F-TEAM-02) |
@@ -111,8 +119,9 @@ teams·team_members 위에 역할 3단계(관리자 ⊃ 팀장 ⊃ 팀원)를 �
 | [09_settings.md](./09_settings.md) | 열람 고지 상시 노출의 문안 정본(F-SET-06) · 팀원 프로필 수정이 같은 근무시간 검증을 쓴다(F-SET-03) |
 | [01_auth_onboarding.md](./01_auth_onboarding.md) | 계정 발급 시 팀·역할 지정, 온보딩 완료 알림 수신자(F-ONB-05) |
 | [15_notifications.md](./15_notifications.md) | 팀·계정 그룹 알림 6종(TEAM_ASSIGNED·TEAM_MEMBER_JOINED·TEAM_REMOVED·ROLE_CHANGED·MEMBER_ONBOARDED·ACCOUNT_REACTIVATED)의 발화처 |
-| [11_common.md](./11_common.md) | 역할 기반 관리 섹션 노출(F-CMN-03) |
+| [11_common.md](./11_common.md) | 역할 기반 관리 섹션 노출(F-CMN-03) · sysAdminOnly 항목 판정 축 |
 | [12_permission_matrix.md](./12_permission_matrix.md) | 역할 × 화면 × 테이블 권한 요약 뷰 |
+| [18_bug_reports.md](./18_bug_reports.md) | sys_admin 축의 정의·상호배타 CHECK·부여 경로(0840)·첫 계정 시드(1040). 그 축을 쓰는 다른 표면(버그리포트 처리)의 정본이다 |
 
 ---
 

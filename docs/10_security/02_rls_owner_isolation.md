@@ -1,7 +1,8 @@
 # 02 RLS 소유자 격리 (RLS Owner Isolation)
 
-> **대상**: DayLog — 30테이블 RLS 정책 88개(+storage 6) 요약 · 업무 기록 비확장 · 쓰기 봉인 테이블 · 감사 함수·감사 원장 · 교차 계정/교차 팀 차단 검증 · 알려진 한계
+> **대상**: DayLog — 32테이블 RLS 정책 95개(+storage 9) 요약 · 업무 기록 비확장 · 쓰기 봉인 테이블 · 감사 함수·감사 원장 · 교차 계정/교차 팀 차단 검증 · 알려진 한계
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-06 — **버그리포트 축과 sys_admin 권한 축 반영(D-33 · D-34)**: bug_reports·bug_report_attachments 정책 7 · bug-files 버킷 정책 3 추가로 정책 88 → **95**(+storage 6 → **9**) · 테이블 30 → **32** · 가드 13 → **16종**. **tasks_select의 프로젝트 축이 투입자 전원 → PM/PL 한정으로 좁혀졌다**(0830 — 팀원이 같은 프로젝트 동료의 태스크를 보던 실측 결함을 조직 축과 대칭이 되게 고쳤다). **profiles_select는 4축이 됐다**(본인·같은 팀·admin·**sys_admin** · 0850). 상태 전이는 sys_admin 전용 definer RPC가 유일 경로이며 bug_reports에 sys_admin UPDATE 정책 자체가 없다(쓰기 봉인의 새 사례)
 > **개정일**: 2026-08-02 — 산출물 축(D-31 Phase 2) 반영: 문서 도메인 4테이블 정책 10 · project-docs 버킷 정책 3 · 봉인 테이블 2종(document_versions · document_access_logs) · 반출 감사 원장(document_access_logs) 추가. 정책 74 → **84**(+storage 3 → **6**) · 가드 11 → **13종**
 > **개정일**: 2026-08-01 — 2026-08-01 라이브 실측(db_facts)으로 정책 수·task_links·팀원 상태 전용 가드 반영
 > **원천**: db_migration/0200_rls_helpers.sql · 0210_rls_policies.sql · 0420_team_aggregates.sql · 0600_notifications.sql · 0650_member_status_only_guard.sql · 0680_task_links.sql · .omc/handoffs/asbuilt/{db_facts,db_verify_20260801}.md(라이브 pg_policies·pg_class.relrowsecurity 전수 실측 2026-08-01)
@@ -108,6 +109,14 @@ work_logs · work_log_entries는 각각 소유자 4정책(S·I·U·D)만 갖는�
 | 7 | B 세션으로 자기 profiles의 is_admin을 true로 UPDATE | team.not_admin |
 | 8 | B 세션으로 notifications INSERT 시도 | 정책 부재로 거부 |
 | 9 | B 세션으로 team_access_logs·mail_logs INSERT 시도 | 정책 부재로 거부 |
+| **10** | **B 세션으로 자기 profiles의 is_sys_admin을 true로 UPDATE** | **team.not_admin**(0840 가드 — 부여 권한은 admin에게 있다) |
+| **11** | **admin 계정에 is_sys_admin을 부여**(또는 sys_admin 계정에 is_admin 부여) | **23514**(상호배타 CHECK — 신뢰 경로도 예외 없다) |
+| **12** | **B 세션으로 A의 bug_reports SELECT**(B는 sys_admin이 아님) | **0행** |
+| **13** | **비sys_admin 세션으로 update_bug_report_status 호출** | **bug_report.not_sys_admin** |
+| **14** | **작성자 세션으로 자기 리포트의 status·resolution 직접 UPDATE** | **bug_report.field_locked**(컬럼 가드) |
+| **15** | **작성자 세션으로 PENDING이 아닌 자기 리포트 수정·삭제** | **0행**(정책식의 status='PENDING') |
+
+10~15는 2026-08-06에 라이브 실측으로 확인했다(JWT 시뮬레이션 + 실브라우저).
 
 ---
 

@@ -1,6 +1,7 @@
 # 06_api / 15 관리자 API (/api/admin/*)
 
-> **대상**: 관리자 Route Handler 9본 — 계정 발급·초대 재발송·초대 취소·비활성화·재활성화·인수인계·인수인계 미리보기·전체 팀 목록·직원 목록. requireAdmin() 가드, seedInvitedAccount 원자 시드, handover_user RPC 세션 호출 계약
+> **대상**: 관리자 Route Handler **10본** — 계정 발급·초대 재발송·초대 취소·비활성화·재활성화·인수인계·인수인계 미리보기·전체 팀 목록·직원 목록·**관리자 계정 목록 및 발급**. requireAdmin()·**requireSysAdmin()** 가드, seedInvitedAccount 원자 시드, handover_user RPC 세션 호출 계약
+> **개정일**: 2026-08-06 — 계정 계층(D-32) 반영: **/api/admin/managers 신설**(GET 목록 · POST 관리자 계정 발급 — 둘 다 requireSysAdmin)로 9 → **10본** · 가드 2종 체계 등재 · **POST /api/admin/invite의 isAdmin 플래그 폐지**(전달 시 team.not_sys_admin 403) · _lib/seed.ts의 teamId·role optional 전환 · _lib/accounts.ts(users·managers 공용 목록 합성) 신설 · 에러 코드에 team.not_sys_admin 추가
 > **작성일**: 2026-07-29
 > **개정일**: 2026-08-02 — 인수인계 2본에 **프로젝트 축**을 반영: handover_user 반환에 project_count 추가·태스크 0건 조기 반환 제거·프로젝트 멤버십 이관과 PM 승계 · 미리보기 응답에 projects 배열 추가(F-PMB-06)
 > **개정일**: 2026-08-01 — service role을 쓰지 않는 라우트 2본을 명시하고 근거 범위(코드 정독 · 실동작 미검증)를 밝힌다
@@ -15,18 +16,18 @@
 
 | 항목 | 규칙 |
 |------|------|
-| 판정 축 | **profiles.is_admin**(전역)이다. team_members.role이 아니다 — 하이브리드 RBAC에서 관리자는 팀 소속 의무가 없어 팀 없는 admin도 이 가드를 통과해야 한다 |
-| service role 생성 시점 | requireAdmin()을 **통과한 뒤에만** 각 라우트가 직접 만든다. 가드 모듈 자체는 service role을 만들지 않는다 — 실패 경로에서 인스턴스가 생기지 않게 하기 위함이다 |
-| service role 사용 범위 | **9본 중 7본만 쓴다.** #8 전체 팀 목록과 #6 인수인계는 세션 클라이언트로 끝낸다 — 전자는 teams 조회 정책이 이미 관리자에게 전체를 열어 주고, 후자는 RPC가 auth.uid()로 관리자를 재확인하므로 service role로 부르면 오히려 거부된다. **필요하지 않은 자리에 RLS 우회면을 넓히지 않는다** |
+| 판정 축 | **profiles.is_admin**(전역)이다. team_members.role이 아니다 — 하이브리드 RBAC에서 관리자는 팀 소속 의무가 없어 팀 없는 admin도 이 가드를 통과해야 한다. **#10만 profiles.is_sys_admin을 본다**(requireSysAdmin) |
+| service role 생성 시점 | 가드(requireAdmin 또는 requireSysAdmin)를 **통과한 뒤에만** 각 라우트가 직접 만든다. 가드 모듈 자체는 service role을 만들지 않는다 — 실패 경로에서 인스턴스가 생기지 않게 하기 위함이다 |
+| service role 사용 범위 | **10본 중 8본이 쓴다.** #8 전체 팀 목록과 #6 인수인계는 세션 클라이언트로 끝낸다 — 전자는 teams 조회 정책이 이미 관리자에게 전체를 열어 주고, 후자는 RPC가 auth.uid()로 관리자를 재확인하므로 service role로 부르면 오히려 거부된다. **필요하지 않은 자리에 RLS 우회면을 넓히지 않는다** |
 | 시크릿 취급 | service role 키는 서버 환경변수 전용이며 클라이언트 번들에 포함하지 않는다. 응답 본문에 인증 토큰·초대 링크 원문을 담지 않는다 — 초대 링크는 메일로만 전달한다 |
-| 런타임 | 9본 전부 export const runtime = "nodejs" |
+| 런타임 | **10본** 전부 export const runtime = "nodejs" |
 | 응답 포맷 | errorResponse(code, status, message) → { code, message } · okResponse(data, status) → data 그대로. Supabase 원문 오류·키·내부 식별자를 응답에 싣지 않는다 |
 | 행위별 라우트 분리 | 취소(삭제)와 재발송(재생성)을 별도 경로로, 비활성화(ban)와 재활성화(unban)를 별도 경로로 둔다. action 필드로 분기하는 단일 경로를 두지 않는다 |
 | 낙관적 갱신 | 미적용 — 모든 변이는 서버 확정 응답 후 invalidateAdminUsers()로 직원 목록을 다시 읽는다 |
 
 ### admin 가드 — requireAdmin() 진입 순서
 
-9개 라우트가 같은 순서를 밟는다(app/api/admin/_lib/guard.ts).
+**#10을 제외한 9개 라우트**가 같은 순서를 밟는다(app/api/admin/_lib/guard.ts). #10은 2단계의 판정 컬럼만 다른 requireSysAdmin을 쓰며 나머지 순서는 같다(아래 절).
 
 | 순서 | 단계 | 실패 시 |
 |:----:|------|---------|
@@ -39,7 +40,25 @@
 - **판정 축이 team_members.role이 아니라 profiles.is_admin인 이유**: 관리자는 하이브리드 RBAC에서 팀 소속 의무가 없는 전역 플래그다. team_members를 기준으로 삼으면 팀이 없는 admin이 자기 자신의 관리 경로에서 거부당한다.
 - **2단계는 세션 클라이언트로 한다** — service role로 조회하면 RLS가 없어 "누구의 프로필인가"를 스스로 정해야 하고 그 자리의 실수가 곧 임의 사용자 권한 통과가 된다.
 - 클라이언트가 보낸 "나는 관리자다" 류 필드는 판정 근거로 쓰지 않는다. 화면이 관리자 메뉴를 감췄다는 사실도 근거가 아니다.
-- **가드 실패 코드를 team.not_admin으로 통일한다** — DB 계층(team_members 쓰기·profiles_admin_guard 트리거)의 판정도 같은 코드를 던지므로 두 코드를 병행하면 클라이언트 분기가 갈린다.
+- **가드 실패 코드를 team.not_admin으로 통일한다** — DB 계층(team_members 쓰기·profiles_admin_guard 트리거)의 판정도 같은 코드를 던지므로 두 코드를 병행하면 클라이언트 분기가 갈린다. **requireSysAdmin만 team.not_sys_admin을 쓴다**(아래).
+
+### sys_admin 가드 — requireSysAdmin() (2026-08-06 신설)
+
+requireAdmin과 **순서·형식이 같고 2단계의 판정 컬럼만 profiles.is_sys_admin으로 바뀐다.** 실패 코드는 미인증 auth.unauthenticated(401) · 권한 부족 **team.not_sys_admin(403)** 이다.
+
+- **requireAdmin을 재사용하지 않고 별도로 둔 이유**: 두 축은 **상호배타**다(profiles_admin_axes_exclusive_chk · 0840). admin은 정의상 is_sys_admin = false라 requireAdmin을 통과해도 이 가드는 통과하지 못하며, **admin이 admin을 발급하지 못하게 하는 최종 강제가 바로 이 지점**이다.
+- 2단계 조회는 **RLS 안에서** 이뤄진다 — profiles_select(0210)의 id = auth.uid() 분기라 본인 행은 축과 무관하게 항상 읽힌다. service role을 쓰지 않는다.
+- **에러 코드를 bug_report.not_sys_admin으로 재사용하지 않은 이유**: 그 코드는 버그리포트 도메인 전용이라 계정 발급 실패에 실리면 사용자·로그가 모두 오독한다. team 네임스페이스를 쓰는 이유는 team.not_admin과 같은 "계정·권한 축의 권한 부족"이기 때문이다.
+
+**계정 계층은 3중으로 강제된다**(sys_admin → admin → 팀장·팀원).
+
+| # | 강제 지점 | 내용 |
+|:-:|----------|------|
+| ① | /api/admin/managers | requireSysAdmin — admin은 is_sys_admin = false라 403(team.not_sys_admin) |
+| ② | /api/admin/invite | **isAdmin 플래그 폐지** — admin의 발급 경로에 is_admin을 켤 수단이 없다. 플래그가 전달되면 **다른 입력 검증보다 먼저** 403으로 거부한다(형식만 고치면 되는 요청으로 읽히지 않게 하려는 순서다) |
+| ③ | DB | profiles_admin_guard(0300)가 is_admin UPDATE를 admin 세션으로 한정하고, profiles_admin_axes_exclusive_chk(0840)가 두 축 겸임을 23514로 막는다 |
+
+화면 노출(사이드바)·라우트 가드(proxy)는 UX 보조이고 **①이 최종 강제다.** 라우트를 나눈 이유도 같다 — 한 라우트에 두면 가드가 본문 값(role·isAdmin)에 따라 갈라지고, 그런 가드는 한 번의 분기 실수로 admin이 admin을 만드는 경로를 연다. **라우트를 나누면 가드가 파일 첫 줄에서 단 하나로 확정된다.**
 
 ## 표면 요약
 
@@ -54,11 +73,13 @@
 | 7 | **Route Handler** | **GET /api/admin/handover/preview** | 세션 + admin 가드 | — | F-TEAM-14 |
 | 8 | **Route Handler** | **GET /api/admin/teams** | 세션 + admin 가드 | — | F-TEAM-01·11·15(교차 공급) |
 | 9 | **Route Handler** | **GET /api/admin/users** | 세션 + admin 가드 | — | F-TEAM-10 |
+| 10 | **Route Handler** | **GET · POST /api/admin/managers** | 세션 + **sys_admin 가드** | — | 계정 계층(D-32) |
 
-- 표면 9개 전부 Route Handler다. 직접 쿼리 표면은 없다 — 관리자 전용 조회·변이는 전부 이 계층이 맡는다. **#6이 세션 클라이언트로 부르는 handover_user는 앱 RPC 29종 중 하나**이며 그 소유 문서가 여기다.
-- **service role을 만드는 것은 7본이다**(#1·#2·#3·#4·#5·#7·#9). #6·#8은 세션 클라이언트로 끝낸다.
-- 클라이언트 래퍼는 daylog/src/lib/data/admin.ts가 소유한다 — 조회 3종(useAdminUsers · useAdminTeams · useHandoverPreview)과 변이 6종(inviteUser · resendInvite · cancelInvite · deactivateUser · reactivateUser · handoverUser)이 위 9본을 감싸며, 실패 응답 { code, message }를 ApiError로 재구성한다. 변이 성공 후에는 **직원 목록 키만** 무효화한다(전체 무효화가 아니다).
-- 접근 게이트 자체(F-TEAM-09 — proxy + Route Handler 이중 방어)는 9본 공통 전제이며 특정 한 표면에 매지 않는다.
+- 표면 **10개** 전부 Route Handler다. 직접 쿼리 표면은 없다 — 관리자 전용 조회·변이는 전부 이 계층이 맡는다. **#6이 세션 클라이언트로 부르는 handover_user는 앱 RPC 30종 중 하나**이며 그 소유 문서가 여기다.
+- **#10은 GET·POST 두 메서드를 한 라우트 파일에 두지만 표면은 하나로 센다** — 표면 단위는 메서드가 아니라 라우트다. 두 메서드가 같은 가드(requireSysAdmin)를 쓰므로 가드가 본문 값에 따라 갈라지지 않는다.
+- **service role을 만드는 것은 8본이다**(#1·#2·#3·#4·#5·#7·#9·#10). #6·#8은 세션 클라이언트로 끝낸다.
+- 클라이언트 래퍼는 daylog/src/lib/data/admin.ts가 소유한다 — 조회 3종(useAdminUsers · useAdminTeams · useHandoverPreview)과 변이 6종(inviteUser · resendInvite · cancelInvite · deactivateUser · reactivateUser · handoverUser)이 #1~#9를 감싸며, 실패 응답 { code, message }를 ApiError로 재구성한다. 변이 성공 후에는 **직원 목록 키만** 무효화한다(전체 무효화가 아니다). #10의 래퍼도 같은 파일이 소유한다(2026-08-06 확장).
+- 접근 게이트 자체(F-TEAM-09 — proxy + Route Handler 이중 방어)는 **#1~#9 공통 전제**이며 특정 한 표면에 매지 않는다. #10은 sys_admin 축이라 proxy 게이트가 별도다.
 - 요청·응답 키는 **camelCase**를 쓴다. DB RPC 인자(p_ 접두 snake_case)와 표기가 달라 Route Handler 경계에서 변환한다.
 
 ## 상세
@@ -85,15 +106,15 @@
 
 | 항목 | 내용 |
 |------|------|
-| 처리 순서 | ① admin 가드 ② 입력 검증(이메일 정규식·표시명 1~30자·teamId 필수·role ∈ {LEADER, MEMBER}) ③ teams 실재 확인(service role) ④ inviteUserByEmail(redirectTo = {NEXT_PUBLIC_SITE_URL}/invite, 미설정 시 요청 origin 폴백) ⑤ 반환 user.id로 **seedInvitedAccount** 호출 ⑥ 시드 실패 시 방금 만든 auth 사용자를 보상 삭제(deleteUser) ⑦ 반환 |
+| 처리 순서 | ① admin 가드 ② **isAdmin 플래그 거부**(아래) ③ 입력 검증(이메일 정규식·표시명 1~30자·teamId 필수·role ∈ {LEADER, MEMBER}) ④ teams 실재 확인(service role) ⑤ inviteUserByEmail(redirectTo = {NEXT_PUBLIC_SITE_URL}/invite, 미설정 시 요청 origin 폴백) ⑥ 반환 user.id로 **seedInvitedAccount** 호출 ⑦ 시드 실패 시 방금 만든 auth 사용자를 보상 삭제(deleteUser) ⑧ 반환 |
 | teamId | **현재 구현에서 필수다** — 빈 값이면 common.validation_failed(400). 미배정 발급 경로는 없다 |
-| role | LEADER 또는 MEMBER만 받는다. **ADMIN 값을 받지 않는다** — 관리자 여부는 isAdmin 플래그로 별도 표현한다 |
-| isAdmin | body.isAdmin === true(명시적 true)만 인정한다 |
+| role | LEADER 또는 MEMBER만 받는다. **ADMIN 값을 받지 않는다** |
+| **isAdmin (폐지 · 2026-08-06)** | **이 경로로는 관리자를 만들 수 없다.** body.isAdmin === true면 **team.not_sys_admin(403)** 으로 거부한다("관리자 계정은 이 경로로 발급할 수 없습니다. 시스템 관리자의 '관리자 관리'에서 발급합니다."). 관리자 발급은 #10이 맡는다. **판정을 다른 입력 검증보다 먼저 두는 이유**: 뒤에 두면 다른 필드가 잘못됐을 때 400이 먼저 나가 "형식만 고치면 되는 요청"으로 읽힌다 |
 | seedInvitedAccount(4건 멱등 upsert) | profiles(표시명·이메일·is_admin·**Asia/Seoul·09:00·18:00** 기본값) · team_members(team_id·user_id·role) · notification_settings(기본값) · mail_settings(receive_enabled=true·daily_report_enabled=false·reminder_enabled=false). 전부 ignoreDuplicates:true. **카테고리는 시드하지 않는다**(전사 공용 단일 세트라 사용자별로 만들 대상이 없다). **onboarded_at도 설정하지 않는다** — 최초 로그인 초기 확인(complete_onboarding)이 그 값을 채운다 |
 | 부분 실패 | seedInvitedAccount 4건 중 하나라도 실패하면 throw하고, 호출 라우트가 방금 만든 auth 사용자를 보상 삭제한다(Auth 사용자 생성은 Postgres 트랜잭션 밖이라 롤백이 아니라 보상 삭제를 쓴다). 보상 삭제까지 실패하면 auth.invite_failed(502)로 수동 정리를 안내한다 |
 | 중복 | 이미 존재하는 이메일(비활성 계정 포함)은 auth.email_already_registered(409) |
 
-에러: common.validation_failed(400) · common.unknown(500, 팀 조회 실패) · auth.email_already_registered(409) · auth.invite_failed(502, 초대 메일·계정 생성·시드 실패)
+에러: common.validation_failed(400) · **team.not_sys_admin(403, isAdmin 플래그 전달)** · common.unknown(500, 팀 조회 실패) · auth.email_already_registered(409) · auth.invite_failed(502, 초대 메일·계정 생성·시드 실패)
 
 ### 2. POST /api/admin/invite/resend — 미수락 초대 재발송 (F-TEAM-12)
 
@@ -210,6 +231,30 @@ AdminUser 필드: id · email · displayName · isAdmin · teamId · teamName ·
 
 에러: common.unknown(500)
 
+**#9와 #10은 목록 합성 로직을 공유한다** — 2026-08-06에 _lib/accounts.ts의 listAccounts(admin, options)로 추출했고, options.adminOnly가 관리자만 걸러 낸다. 같은 상태 판정·같은 AdminUser 형태를 두 라우트가 각자 구현하면 한쪽만 고쳐지는 순간 두 화면이 다른 상태를 보여 준다.
+
+### 10. GET · POST /api/admin/managers — 관리자 계정 목록·발급 (계정 계층 D-32 · 2026-08-06)
+
+**GET 응답 (200)**: { "users": AdminUser[] } — #9와 같은 형태이며 **is_admin인 계정만** 담는다(listAccounts의 adminOnly).
+**POST 본문**: { email, displayName } — **teamId·role을 받지 않는다.**
+**POST 응답 (201)**: { userId, email }
+
+| 항목 | 내용 |
+|------|------|
+| 권한 | **requireSysAdmin**(profiles.is_sys_admin). admin은 상호배타라 통과하지 못한다 — team.not_sys_admin(403) |
+| GET 처리 | ① sys_admin 가드 ② service role ③ listAccounts(adminOnly: true) |
+| POST 처리 | ① sys_admin 가드 ② 본문 파싱 ③ 입력 검증(이메일 정규식 · 이름 1~30자 — invite와 같은 규칙) ④ service role ⑤ inviteUserByEmail(redirectTo = {NEXT_PUBLIC_SITE_URL}/invite) ⑥ 반환 user.id로 **seedInvitedAccount(isAdmin: true, 팀 없음)** ⑦ 시드 실패 시 **문안을 먼저 확정한 뒤** 보상 삭제(deleteUser) |
+| 팀을 받지 않는 이유 | is_admin의 권한 범위는 조직 축에서 **전역**이라 팀 소속이 성립 요건이 아니다. 실측으로도 기존 admin 계정에 team_members 행이 없다. 그래서 _lib/seed.ts의 teamId·role이 **optional**로 바뀌어 team_members 단계를 건너뛴 시드가 가능해졌다 — 둘 중 하나라도 없으면 건너뛰며, **기존 호출부는 계속 둘을 넘기므로 동작이 불변**이다 |
+| 시드 오류 정제 | SEED_ERROR_TEXT가 원시 코드를 한국어로 바꾼다 — **23514**(상호배타 CHECK 또는 표시명 길이) · 23505(중복) · team.not_admin · team.not_sys_admin. 원시 SQLSTATE나 Postgres 원문이 사용자에게 노출되지 않게 하는 것이 목적이다 |
+| 보상 삭제 순서 | **실패 문안을 삭제 전에 확정한다** — 보상 삭제가 원인 오류를 덮지 않게 하기 위함이다. 보상 삭제까지 실패하면 조용히 성공 처리하지 않고 "정리도 완료하지 못했다"는 문안으로 수동 정리를 알린다 |
+| 정상 경로의 23514 | 이 라우트는 is_sys_admin을 건드리지 않으므로 정상 경로에서 상호배타 위반은 나지 않는다. 같은 이메일 행이 뒤늦게 살아나는 등의 경합에 대비해 문안만 준비해 둔 것이다 |
+
+에러: auth.unauthenticated(401) · **team.not_sys_admin(403)** · common.validation_failed(400) · auth.email_already_registered(409) · auth.invite_failed(502) · common.unknown(500)
+
+**INSERT라 profiles_admin_guard는 발화하지 않는다** — 그 가드는 BEFORE UPDATE OF is_admin이다. profiles_admin_axes_exclusive_chk는 is_sys_admin 기본값 false와 함께 통과한다.
+
+**proxy 게이트도 별도 축이다** — roleGateOf가 SYS_ADMIN을 반환하는 경로는 is_sys_admin만 본다. admin은 LEADER·ADMIN 게이트를 모두 통과하지만 **SYS_ADMIN 게이트는 그 포함 관계 밖**이다 — 두 축이 상호배타라 admin은 정의상 sys_admin이 아니고, admin을 발급하는 것은 admin의 일이 아니기 때문이다. proxy는 UX 보조이고 판정은 위 가드다.
+
 ## 에러 코드
 
 | 코드 | HTTP | 상황 |
@@ -220,7 +265,8 @@ AdminUser 필드: id · email · displayName · isAdmin · teamId · teamName ·
 | common.validation_failed | 400 | 입력 검증 실패 · 이미 수락한 계정의 재발송·취소 시도 · 미리보기 userId 누락 |
 | common.not_found | 404 | 대상 계정 부재 |
 | common.unknown | 500 | 팀 조회·비활성화·재활성화·목록 조회 등 미분류 실패 |
-| team.not_admin | 403 | admin 가드 불통과(9본 공통) · 자기 계정 취소·비활성화 · 마지막 관리자 비활성화 시도 · handover_user RPC의 내부 admin 게이트 실패 |
+| team.not_admin | 403 | admin 가드 불통과(**#1~#9 공통**) · 자기 계정 취소·비활성화 · 마지막 관리자 비활성화 시도 · handover_user RPC의 내부 admin 게이트 실패 |
+| **team.not_sys_admin** | 403 | **sys_admin 가드 불통과(#10 GET·POST)** · #1에 폐지된 isAdmin 플래그를 전달 |
 | team.handover_target_not_member | 422 | 인수자가 이관 대상 태스크의 소속 팀에 없음 |
 | team.handover_invalid_target | 422 | 인수자가 부재·비활성 계정이거나 대상자 본인 |
 
@@ -228,11 +274,11 @@ AdminUser 필드: id · email · displayName · isAdmin · teamId · teamName ·
 
 | 대상 | 용도 | 경로 |
 |------|------|------|
-| auth.users(Admin API) | 초대 발급·재발송·취소·비활성화·재활성화·목록 조회 | #1·#2·#3·#4·#5·#9 |
-| **profiles** | 원자 시드 · is_admin 시드 · **가드의 판정 원천**(세션 클라이언트) · 마지막 관리자 카운트 | #1·#4·전 경로 가드 |
-| **notification_settings** | 원자 시드(기본값) | #1 |
-| **mail_settings** | 원자 시드(수신 켬·정기 발송 끔·리마인더 끔) | #1 |
-| **team_members** | 발급 시 팀 배정 · 목록 조회의 팀·역할 합성 | #1·#9 |
+| auth.users(Admin API) | 초대 발급·재발송·취소·비활성화·재활성화·목록 조회 · **관리자 발급·목록** | #1·#2·#3·#4·#5·#9·**#10** |
+| **profiles** | 원자 시드 · is_admin 시드 · **가드의 판정 원천**(세션 클라이언트 — is_admin 또는 **is_sys_admin**) · 마지막 관리자 카운트 | #1·#4·**#10**·전 경로 가드 |
+| **notification_settings** | 원자 시드(기본값) | #1·**#10** |
+| **mail_settings** | 원자 시드(수신 켬·정기 발송 끔·리마인더 끔) | #1·**#10** |
+| **team_members** | 발급 시 팀 배정 · 목록 조회의 팀·역할 합성. **#10은 시드하지 않는다**(팀 없는 admin) | #1·#9 |
 | **teams** | 전체 팀 목록(세션 조회) · 발급 시 실재 확인(service role) | #1·#8 |
 | **tasks** | 인수인계 대상 이관(user_id) · 미리보기 건수 집계 | #6·#7 |
 | **work_log_entries** | 인수인계 시 task_id 해제(**소유자는 바꾸지 않는다**) | #6 |

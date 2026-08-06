@@ -2,6 +2,7 @@
 
 > **대상**: 크론 4종 Route Handler — GET /api/cron/daily-report · GET /api/cron/log-reminder · GET /api/cron/sync-holidays · GET /api/cron/daily-notify. Bearer CRON_SECRET 가드, vercel.json 스케줄, 멱등 축, 리마인더가 분모 로직을 복제하는 이유
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-06 — 앱 전체 Route Handler 16 → **17본**(/api/admin/managers 신설) 반영. 크론 축은 4종 그대로다
 > **개정일**: 2026-08-02 — **daily-notify 신설 등재**(Phase 3-W2 — 크론형 알림 4종·인앱 알림을 만드는 첫 크론)로 크론 3 → **4종** · Route Handler 15 → **16본** · 로컬 실발화 미검증 명시
 > **개정일**: 2026-08-01 — vercel.json 스케줄 3건과 각 라우트 주석의 KST 해석을 재대조(전건 일치) · 로컬 환경 제약으로 **실행 검증을 하지 못했음**을 명시 · 인앱 알림 미발생의 사유 서술 정정
 > **원천**: daylog/vercel.json · daylog/src/app/api/cron/daily-report/route.ts · log-reminder/route.ts · sync-holidays/route.ts · **daily-notify/route.ts** · daylog/src/lib/cron/auth.ts · mailer.ts · daily-report.ts · log-reminder.ts · sync-holidays.ts · **daily-notify.ts** · daylog/src/lib/work-slots.ts (.omc/handoffs/asbuilt/app_facts.md §3.4 · screen_verify_20260801.md §3)
@@ -46,7 +47,7 @@
 | 3 | **Route Handler** | **GET /api/cron/sync-holidays** | 크론 시크릿 | — | 0 8 * * 0 → 일요일 17시대 | — |
 | 4 | **Route Handler** | **GET /api/cron/daily-notify** | 크론 시크릿 | — | 0 0 * * * → 매일 09시대 | F-NTF-13 |
 
-- 표면 4개 전부 Route Handler다. 조회·변이·RPC 표면은 없다. 앱 전체 Route Handler **16본** 중 이 4본이 크론 축이다.
+- 표면 4개 전부 Route Handler다. 조회·변이·RPC 표면은 없다. 앱 전체 Route Handler **17본** 중 이 4본이 크론 축이다.
 - **스케줄 대조 결과(2026-08-02)**: vercel.json의 crons 배열 4건과 각 라우트 첫 줄 주석의 KST 해석이 전건 일치한다. vercel.json에는 crons 외에 함수 설정(functions) 항목이 없고, 실행 시간 상한은 각 라우트의 maxDuration 300이 담당한다.
 - daily-report·log-reminder는 mail_settings의 토글(F-MAIL-01)이 대상 선정을 결정하고, daily-report의 본문 구성은 [10_mail.md](./10_mail.md)의 온디맨드 경로와 computeReport를 공유한다(F-MAIL-06). log-reminder 자체의 리마인더 본문 구성에는 별도 기능ID가 없다.
 - sync-holidays는 사용자 대면 기능이 아니라 다른 도메인의 데이터 공급원이라 기능ID를 두지 않는다 — 소비처(효율 분모·리마인더 판정·휴가·공휴일 표시)의 기능ID로 추적한다.

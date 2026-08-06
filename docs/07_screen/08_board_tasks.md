@@ -2,6 +2,7 @@
 
 > **대상**: BOARD-KANBAN · BOARD-GANTT · BOARD-WBS · TASK-DETAIL (+ 화면 내 요소 5종 — TaskCreateDialog · 태스크 삭제 확인 · 이슈 스레드 섹션 · 댓글 섹션 · 첨부 섹션)
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-06 — 허브 필터 축이 담당자·프로젝트에 이어 **3번째로 팀 필터**를 받았다(F-BOARD-29 · 게이트 없음 · 3필터 AND) · TASK-DETAIL·BOARD-WBS의 **담당자 표시명 결손을 useDisplayNames로 해소**(간트가 이미 쓰던 3축 패턴 복제 — TASK-DETAIL은 이슈 탭 보고자·해결자까지 함께) · tasks_select의 프로젝트 축이 투입자 전원에서 **PM·PL 한정**으로 좁혀진 것을 가시 범위 서술에 반영(0830)
 > **개정일**: 2026-08-01 — BOARD-GANTT를 DHTMLX 구현으로 전면 교체(역할 분기·의존 링크·줌·부하 패널) · 효율 v6의 제한 시간 폐지를 칸반 카드·WBS 열·TASK-DETAIL·생성 모달에 반영 · 마감을 날짜+시 2컨트롤로 정정 · 이슈 승격 계보 표시 추가
 > **원천**: daylog/src/app/(app)/board/(views)/{page,gantt/page,wbs/page,layout}.tsx · components/board/* (.omc/handoffs/asbuilt/component_facts.md §1·§2 · screen_verify_20260801.md §2.3·§2.4 · app_facts.md §1.6)
 
@@ -28,6 +29,8 @@
 |------|---------|--------|
 | 업무 허브 3탭 전환 | /board·/board/gantt·/board/wbs. URL이 곧 탭 상태라 딥링크·뒤로가기 보전, 탭별 페이지 헤더 | F-BOARD-01 |
 | 담당자 필터 칩(리더 전용) | 리딩 첫 팀의 팀원 칩 — 하나를 고르면 칸반·간트·WBS **3뷰 동시 적용**(탭 전환에도 유지). 비리더·팀원 0명이면 행 미렌더 | F-BOARD-03 |
+| 프로젝트 필터 칩(전원) | 전체·미배정·프로젝트별. **리더 게이트가 없다** — 프로젝트는 팀 소속과 무관한 실행 축이다. 후보는 상태 무관 전건(CLOSED 프로젝트의 과거 태스크도 찾을 수 있어야 한다) | F-PRJ-09 |
+| **팀 필터 칩(전원)** | 3번째 칩 행(icon diversity_3 · aria-label "팀 필터"). 게이트가 없고 후보는 **화면에 뜬 태스크의 team_id 집합**에서 도출한다 — 소속 팀(allTeams)이 아니라 태스크에서 뽑는 이유는 팀 없는 admin(설계상 정상)이 전사 태스크를 보면서도 필터를 못 쓰게 되기 때문이다. 이름은 useTeamNames로 해석하고 **해석 실패 팀은 칩을 그리지 않는다**. 3필터는 AND 결합이고 BoardHubProvider 소유라 탭 전환에도 유지된다 | F-BOARD-29 |
 | 제자리 태스크 상세 열기/닫기 | 카드 클릭 시 라우트 이동 없이 TASK-DETAIL. 정본은 URL 쿼리 ?task=<id>(push=열기, replace=닫기) | F-BOARD-04 |
 | 구 /board/[id] 딥링크 호환 | /board/{id} → /board?task={id} 서버 리다이렉트(리다이렉트 스텁) | F-BOARD-04 |
 | 팀 태스크 실시간 동기화 | 소속 모든 팀(MEMBER 포함)마다 team-tasks:{teamId} 채널 구독, tasks 전 이벤트에 tasks·gantt-tasks·wbs-tree 캐시 무효화(3뷰가 구독 1세트 공유) | F-BOARD-05 |
@@ -39,7 +42,7 @@
 | 태스크 삭제(확인 다이얼로그) | "연결된 업무 기록은 보존됩니다" — work_log_entries.task_id는 FK SET NULL이라 연결만 끊긴다(이력·댓글·첨부 메타는 CASCADE). TASK-DETAIL 하단 액션의 인라인 삭제도 같은 기능 | F-BOARD-11 |
 | 로딩 스켈레톤·필터 빈 상태 | 4컬럼×카드 스켈레톤, 필터 결과 0건 "선택한 담당자의 태스크가 없습니다"+필터 해제 | F-BOARD-12 |
 
-**주요 UI 요소**: 4컬럼 헤더+카운트 배지, 카드(제목·우선순위·마감일·시간·첨부·이슈), 컬럼 하단 빠른 추가, 드래그 오버레이, 삭제 확인 다이얼로그, 담당자 필터 칩(리더).
+**주요 UI 요소**: 4컬럼 헤더+카운트 배지, 카드(제목·우선순위·마감일·시간·첨부·이슈), 컬럼 하단 빠른 추가, 드래그 오버레이, 삭제 확인 다이얼로그, **필터 칩 3행**(담당자 — 리더 전용 · 프로젝트 · 팀 — 둘 다 전원).
 
 **레이아웃·스크롤·모바일**: .board-page{flex:1;min-height:0} 풀폭·전고. 데스크톱(≥768px) .board-columns{grid-template-columns:repeat(4,1fr)}, 컬럼 리스트 overflow-y:auto(컬럼별 내부 스크롤). 모바일(<768px) 세로 스택+스택 스크롤, 카드 메뉴에 "상태 직접 선택"(드래그 대체 경로). 가로 스크롤 없음.
 
@@ -56,7 +59,7 @@
 
 - useTasks()(전량 SELECT, RLS로만 범위 제한) · useTaskIssues(null)(팀 집계) · useTaskMinutes()(RPC stats_task_minutes) → **tasks**·**task_issues**. moveTask(RPC **move_task**, 낙관적+실패 롤백) → **tasks**(status·sort_key만). createTask → **tasks** INSERT(부수효과 TASK_ASSIGNED 알림).
 
-**담은 기능ID**: F-BOARD-01 · F-BOARD-03 · F-BOARD-04 · F-BOARD-05 · F-BOARD-06 · F-BOARD-07 · F-BOARD-08 · F-BOARD-09 · F-BOARD-10 · F-BOARD-11 · F-BOARD-12
+**담은 기능ID**: F-BOARD-01 · F-BOARD-03 · F-BOARD-04 · F-BOARD-05 · F-BOARD-06 · F-BOARD-07 · F-BOARD-08 · F-BOARD-09 · F-BOARD-10 · F-BOARD-11 · F-BOARD-12 · **F-BOARD-29** · F-PRJ-09(허브 공유 — 정본은 [15_projects.md](./15_projects.md))
 
 **비고**: **⚠ 실측 결함** — 완료(DONE) 컬럼 "더 보기" 페이지네이션이 미구현이다(useTasks() 전량 SELECT + 컬럼 CSS 내부 스크롤만, [01_standards.md](./01_standards.md) §3-2 표 참조). 카드에 설계 문서가 규정한 "담당자 아바타·난이도·하위 태스크 수"는 실제 BoardCard.tsx에 없다(제목/우선순위/마감일/시간/첨부/이슈만). **구 BOARD-TODO 화면은 완전 부재**다 — 라우트·네비 항목·죽은 참조 코드가 전부 0건이며, README의 리다이렉트 스텁에도 없다(그냥 없어졌다).
 
@@ -116,7 +119,7 @@
 - useTasks()(전건, 칸반·WBS와 캐시 공유) · useTaskLinks()(전건) · useHolidays(from,to)(데이터 양끝 ±120일) · useTeamMemberOptions() · useDisplayNames(화면에 뜬 소유자 전체) → **tasks**·**task_links**·**holidays**. 기간 커밋은 setTaskDates(RPC **set_task_dates**) → **tasks**(부수효과 TASK_DUE_CHANGED 알림), 담당자 변경은 updateTask 실패 시 team.reassign_blocked면 RPC **reassign_task**로 전환, 링크는 **task_links** 직접 DML(RPC 없음 — 서버 계산이 없어 3필드를 그대로 넣고 뺀다). Realtime은 허브 셸의 team-tasks 구독이 함께 무효화한다.
 - **조회 창이 없다.** 종전 주·월 프리셋 창을 폐지했다 — 라이브러리가 타임라인 창을 스스로 관리하고(가로 스크롤·줌) 링크는 창 개념이 없는 관계 데이터라, 창을 유지하면 화살표의 한쪽 끝이 서버에서 잘려 나간다.
 
-**담은 기능ID**: F-BOARD-13 · F-BOARD-14 · F-BOARD-15 · F-BOARD-16 · F-BOARD-17 · F-BOARD-18 · F-BOARD-19 · F-BOARD-20 · F-BOARD-21 · F-BOARD-22 · F-BOARD-23 · F-BOARD-28 (허브 상속: F-BOARD-01·03·04·05는 BOARD-KANBAN 절 참조)
+**담은 기능ID**: F-BOARD-13 · F-BOARD-14 · F-BOARD-15 · F-BOARD-16 · F-BOARD-17 · F-BOARD-18 · F-BOARD-19 · F-BOARD-20 · F-BOARD-21 · F-BOARD-22 · F-BOARD-23 · F-BOARD-28 (허브 상속: F-BOARD-01·03·**29**·04·05와 F-PRJ-09는 BOARD-KANBAN 절 참조)
 
 **비고**
 
@@ -174,10 +177,14 @@
 **데이터 연동**
 
 - useWbsTree()(lib/data/plan.ts) → **tasks**. addSubtask/reparentTask/setTaskDates(**mutations/plan.ts** — mutations/tasks.ts와 별도 파일). 제목·상태·난이도는 updateTask, 담당자는 reassignTask(mutations/team.ts, RPC **reassign_task** — 앱 RPC 중 유일한 security definer). Realtime은 허브 셸이 wbs-tree 쿼리키도 함께 무효화.
+- **담당자 표시명은 3축으로 해석한다**(2026-08-06 — 간트가 쓰던 구조를 그대로 옮겼다) → **profiles**. ① useTeamMemberOptions(리딩 첫 팀) = **담당자 변경 셀렉트의 선택지 전용** ② useDisplayNames(화면에 뜬 태스크의 소유자 전체) = **표시명 해석 전용** ③ 본인 profile(팀원 계정은 ①이 비어 자기 이름조차 없다). ②만으로 ①을 대신할 수 없다 — profiles_select도 본인·같은 팀·admin·sys_admin 축이라 범위 밖 id는 조용히 빠지므로 ①·③을 ② 위에 덮어써 먼저 도착한 값이 쓰이게 한다.
 
-**담은 기능ID**: F-BOARD-24 · F-BOARD-25 · F-BOARD-26 · F-BOARD-27 · F-BOARD-28 (허브 상속: F-BOARD-01·03·04·05는 BOARD-KANBAN 절 참조)
+**담은 기능ID**: F-BOARD-24 · F-BOARD-25 · F-BOARD-26 · F-BOARD-27 · F-BOARD-28 (허브 상속: F-BOARD-01·03·**29**·04·05와 F-PRJ-09는 BOARD-KANBAN 절 참조)
 
-**비고**: WBS는 셀 단위로 네 축을 계산해 편집 컨트롤 대신 읽기전용 표시를 분기 렌더한다 — canManage = isAdmin 또는 그 태스크 팀의 리더, isOwner = 담당자 본인, canEdit = canManage 또는 isOwner(**진행 상태 전용**), canEditScoring·canAssign = canManage. **기간은 canEdit이 아니라 canEditScoring으로 잠근다** — start_date·due_at이 리더 전용 컬럼이라 담당자가 고치면 team.field_locked로 되돌아오기 때문이다. 계층 이동(승격·강등)도 parent_id가 잠금 컬럼이라 canManage 축이다. **결과적으로 팀원(MEMBER) 세션에서 편집 가능한 컨트롤은 행마다 상태 셀렉트 1개뿐이며**, 2026-08-01 실브라우저 실측에서 그대로 확인됐다.
+**비고**
+
+- **담당자 이름이 "알 수 없음"으로 뜨던 결손은 해소됐다**(2026-08-06). tasks_select가 useTeamMemberOptions의 축(리딩 첫 팀)보다 넓어(리딩 팀 여럿·admin) 첫 팀 밖 소유자의 행이 폴백 문구로 떨어지던 문제를 위 3축 해석이 메운다. 폴백 문구 자체는 남긴다 — profiles RLS 밖 id는 여전히 해석되지 않을 수 있고, 그때는 **행을 그리지 않는 것이 아니라 표시 셀만 폴백**하는 것이 맞다(고를 수 있는 선택지를 만드는 자리가 아니기 때문이다 — 팀 필터 칩과 반대 판정이다).
+- WBS는 셀 단위로 네 축을 계산해 편집 컨트롤 대신 읽기전용 표시를 분기 렌더한다 — canManage = isAdmin 또는 그 태스크 팀의 리더, isOwner = 담당자 본인, canEdit = canManage 또는 isOwner(**진행 상태 전용**), canEditScoring·canAssign = canManage. **기간은 canEdit이 아니라 canEditScoring으로 잠근다** — start_date·due_at이 리더 전용 컬럼이라 담당자가 고치면 team.field_locked로 되돌아오기 때문이다. 계층 이동(승격·강등)도 parent_id가 잠금 컬럼이라 canManage 축이다. **결과적으로 팀원(MEMBER) 세션에서 편집 가능한 컨트롤은 행마다 상태 셀렉트 1개뿐이며**, 2026-08-01 실브라우저 실측에서 그대로 확인됐다.
 
 ---
 
@@ -228,6 +235,7 @@
 **데이터 연동**
 
 - useTask(id)·useTaskLogs(id)(본인 소유 RLS)·useTaskPromotionChain(id)(RPC **task_promotion_chain**)·useTaskMinutes(단건)·useMemberCategories(담당자 축) → **tasks**·**work_logs**·**task_issues**. 담당자 재지정은 RPC **reassign_task**, 마감은 updateTask(due_at). 필드별 blur·change 즉시 커밋(낙관적, 실패 시 드래프트 롤백).
+- **표시명 해석은 BOARD-WBS·BOARD-GANTT와 같은 3축**이다(2026-08-06 신설) → **profiles**. useDisplayNames가 받는 id 집합에는 담당자(task.userId)뿐 아니라 **이슈 탭의 보고자·해결자**도 함께 들어간다 — 그 id는 useTaskIssues(id)로 모으며 TaskIssueSection과 같은 taskId 캐시를 공유하므로 중복 조회가 아니다.
 
 **담은 기능ID**: F-TASK-01 · F-TASK-02 · F-TASK-03 · F-TASK-04 · F-TASK-05 · F-BOARD-28 · F-BOARD-11(공유)
 
@@ -236,7 +244,8 @@
 - **역할별 편집 표면(0650)** — 팀원(MEMBER) 세션에서 편집 가능한 컨트롤은 **상태 셀렉트 1개뿐**이다. 제목·우선순위·마감(날짜·시)·담당자·난이도·설명이 전부 읽기 표시로 바뀌고, 정보 탭 하단 캡션이 그 사실을 문장으로 알린다 — "진행 상태만 변경할 수 있습니다 — 제목·설명·우선순위·난이도·마감일·담당자는 팀 리더가 관리합니다." 판정식은 canManage = isAdmin 또는 그 태스크 팀의 리더이며(전역 리더 여부가 아니라 **해당 팀 기준**이다), 2026-08-01 실브라우저 실측에서 WBS와 함께 확인됐다.
 - **삭제는 팝업을 겹치지 않는다** — 하단 액션 줄이 "삭제할까요? 연결된 업무 기록은 보존됩니다."로 인라인 전환된다. 삭제 버튼 자체가 canManage일 때만 렌더된다.
 - **"칸반보드에서 열기" 액션은 조건부**다 — board 허브 **밖**(효율 지표 태스크 표·대시보드 위젯)에서 띄운 경우에만 붙는다. 허브 안에서는 자기 자신으로 가는 버튼이 되므로 넘기지 않는다.
-- **⚠ 실측 결함(중요)** — TaskDetailView는 타인 조회용 definer RPC(useMemberTaskEntries, 메모를 반환 타입에 담지 않음)를 **import하지 않고** useTaskLogs(본인 전용 RLS)만 쓴다. useTaskLogs는 work_logs를 user_id=auth.uid() RLS로 직접 읽으므로 담당자 본인이 아니면 항상 0건이다. 정보 유출은 아니지만(0행이라 안전), **팀장·관리자가 팀원 태스크 상세를 열면 "연결 업무 기록" 탭이 구조적으로 항상 빈 상태로 보이는 기능 결손**이다([01_standards.md](./01_standards.md) §1-4와 동일 건). useMemberTaskEntries의 다른 소비처 존재 여부는 확인 못 함.
+- **담당자·보고자·해결자 이름이 "—"/"알 수 없음"으로 뜨던 결손은 해소됐다**(2026-08-06). 원인은 canManage가 task.teamId 기준인데 표시명 원천(useTeamMemberOptions)이 ledTeams[0] 기준이라 두 축이 어긋난 것이었다 — admin이거나 여러 팀을 리딩하는 리더가 첫 팀 밖 담당자의 이름을 얻지 못했다(2026-08-06 실측). useDisplayNames를 표시명 전용 축으로 얹어 메웠고, 담당자 변경 셀렉트의 **선택지 축은 리딩 첫 팀 그대로 유지**한다(재배정은 리더가 자기 팀 안에서 하는 일이다).
+- **⚠ 실측 결함(중요 · 2026-08-06 재확인 시점에도 미해소)** — TaskDetailView는 타인 조회용 definer RPC(useMemberTaskEntries, 메모를 반환 타입에 담지 않음)를 **import하지 않고** useTaskLogs(본인 전용 RLS)만 쓴다. useTaskLogs는 work_logs를 user_id=auth.uid() RLS로 직접 읽으므로 담당자 본인이 아니면 항상 0건이다. 정보 유출은 아니지만(0행이라 안전), **팀장·관리자가 팀원 태스크 상세를 열면 "연결 업무 기록" 탭이 구조적으로 항상 빈 상태로 보이는 기능 결손**이다([01_standards.md](./01_standards.md) §1-4와 동일 건). useMemberTaskEntries의 다른 소비처 존재 여부는 확인 못 함.
 
 ---
 

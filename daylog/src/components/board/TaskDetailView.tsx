@@ -49,6 +49,7 @@ import { TextArea, TextField } from "@/components/ui/TextField";
 import { useToast } from "@/components/ui/Toast";
 import { useTeamMemberOptions } from "@/components/team/useTeamMemberOptions";
 import { useTeamRole } from "@/components/team/useTeamRole";
+import { useDisplayNames } from "@/lib/data/displayNames";
 import { reassignTask } from "@/lib/data/mutations/team";
 import { deleteTask, updateTask } from "@/lib/data/mutations/tasks";
 import {
@@ -57,6 +58,7 @@ import {
   useProfile,
   useProjects,
   useTask,
+  useTaskIssues,
   useTaskMinutes,
   useTaskPromotionChain,
   useTasks,
@@ -325,12 +327,37 @@ function TaskDetailBody({
     }
   };
 
+  /**
+   * 표시명 해석 — GanttView.tsx(90~135행)와 같은 3축 구조다.
+   *  ① teamMembers(useTeamMemberOptions, 리딩 첫 팀) — **담당자 변경 셀렉트의 선택지 전용**.
+   *     재배정은 리더가 자기 팀 안에서 하는 일이라 이 축을 그대로 유지한다.
+   *  ② useDisplayNames(id[]) — **표시명 해석 전용**. teamMembers만으로는 admin이거나 여러
+   *     팀을 리딩하는 리더가 첫 팀 밖 담당자의 이름을 얻지 못해 "—"로 떨어진다(2026-08-06
+   *     실측 — canManage는 task.teamId 기준인데 teamMembers는 ledTeams[0] 기준이라 어긋난다).
+   *  ③ 본인 profile — 팀원 계정은 ①이 비어 있어 자기 이름조차 없다.
+   *
+   * 이 해석표는 담당자(task.userId)뿐 아니라 이슈 탭(TaskIssueSection)의 보고자·해결자
+   * 표시에도 쓰인다 — 그 id는 여기서 useTaskIssues로 함께 모은다(react-query가 같은
+   * taskId 캐시를 TaskIssueSection과 공유하므로 중복 조회가 아니다).
+   */
+  const taskIssuesForNames = useTaskIssues(id);
+  const nameLookupIds = useMemo(() => {
+    const ids = new Set<string>();
+    ids.add(task.userId);
+    for (const issue of taskIssuesForNames ?? []) {
+      ids.add(issue.userId);
+      ids.add(issue.reporterId);
+      if (issue.resolvedBy) ids.add(issue.resolvedBy);
+    }
+    return [...ids].sort();
+  }, [task.userId, taskIssuesForNames]);
+  const resolvedNames = useDisplayNames(nameLookupIds);
   const nameByUserId = useMemo(() => {
-    const map = new Map<string, string>();
+    const map = new Map(resolvedNames ?? []);
     for (const m of teamMembers) map.set(m.userId, m.displayName);
     if (profile) map.set(profile.id, profile.displayName);
     return map;
-  }, [teamMembers, profile]);
+  }, [resolvedNames, teamMembers, profile]);
   const assigneeName = nameByUserId.get(task.userId) ?? null;
 
   // 상하위 이동 — 트리 전환도 라우트가 아니라 이 다이얼로그의 대상 교체다

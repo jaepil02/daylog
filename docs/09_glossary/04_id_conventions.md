@@ -2,6 +2,7 @@
 
 > **대상**: DayLog 전 문서·구현의 식별자·번호 체계
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-06 — 버그리포트·계정 계층 반영: 에러 코드 71 → **80종 15네임스페이스**(bug_report 8 신설 · team.not_sys_admin). 에러 코드 절의 수치가 2026-08-02 개정 3회분을 반영하지 못한 채 61종 · 13네임스페이스로 남아 있던 것을 함께 정정한다
 > **개정일**: 2026-08-02(3차) — 체크리스트(Phase 3-W2) 반영: 기능 접두사 19 → **20종**(CHK) · 에러 코드 70 → **71종 14네임스페이스**(project.checklist_mismatch) · 화면 코드 25 → **26본**(PROJ-CHECKLIST)
 > **개정일**: 2026-08-02(2차) — 산출물 도메인 신설 반영: 기능 접두사 17 → **19종**(DOC · MS) · 문서 도메인 14 → **15** · 에러 코드 **70종 14네임스페이스**(document 신설)
 > **개정일**: 2026-08-02 — 프로젝트 도메인 신설 반영: 기능 접두사 15 → **17종**(PRJ · PMB) · 문서 도메인 13 → **14** · 화면 코드 접두사에 PROJ 추가 · 에러 코드 **61종 13네임스페이스**
@@ -84,7 +85,7 @@
 ## 에러 코드
 
 - 형식은 {namespace}.{snake_case} + HTTP 상태다. 네임스페이스 부분은 **소문자**이며 기능 접두사(대문자)와 표기가 다르다.
-- 전수·유일 등재는 [02_error_codes.md](./02_error_codes.md)이며 **61종 · 13네임스페이스**다: auth · common · cron · team · task · log · board · mail · ai · settings · onb · efficiency · **project**. 앱 소스 grep 기준은 59종 · 12네임스페이스이며, DB 함수 RAISE로만 존재하는 2종(efficiency.invalid_period · board.link_cross_project)을 더한 값이 전수다. **폐지된 board.link_cross_team은 앱 소스에 문자열이 남아 있으나 발화 지점이 없어 세지 않는다.**
+- 전수·유일 등재는 [02_error_codes.md](./02_error_codes.md)이며 **80종 · 15네임스페이스**다: auth · common · cron · team · task · log · board · mail · ai · settings · onb · efficiency · project · document · **bug_report**. 앱 소스 grep 기준은 **79종 · 14네임스페이스**이며, DB 함수 RAISE로만 존재하는 1종(efficiency.invalid_period)을 더한 값이 전수다. **폐지된 board.link_cross_team은 발화 지점이 없어 세지 않는다**(2026-08-02 앱 매핑에서도 리터럴이 제거됐다).
 - **link 전용 네임스페이스를 두지 않는다** — 간트 선후행 의존관계 5종은 board 네임스페이스로 채번한다(board.link_*). 링크는 보드 도메인의 표면이라 축이 같다.
 - **타임시트 전용 네임스페이스를 두지 않는다** — TEAM-TIMESHEET는 조회 전용 화면으로 축소돼 확정 관련 에러가 없다.
 - **quick 전용 네임스페이스를 두지 않는다** — 빠른 기록의 30분 경계 자동 루프가 폐지되면서 슬롯 형식 위반은 log 네임스페이스를 그대로 쓴다.

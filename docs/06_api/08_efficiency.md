@@ -2,6 +2,7 @@
 
 > **대상**: EFF 도메인의 데이터 표면 — 본인 효율 산출(calc_efficiency), 카테고리·태스크 통계 2종, 그리고 EFF-STATS 화면이 참조하는 팀 집계 표면(team_overview · member_summary)의 입출력·권한·감사 계약
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-06 — efficiency.invalid_period가 드는 에러 코드 전수를 61 → **80종**으로 갱신(정본 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md))
 > **개정일**: 2026-08-01 — 효율 산식 **v5 6축 → v6 3축**(due_rate 45 · log_rate 30 · difficulty_rate 25)으로 개정한다. 폐지 성분(집중 비중 · 계획 이행률 · 공수 정확도 · 공수 소화율)과 폐지 축(배분 투입 분 · 제한 시간)을 걷어내고 반환 컬럼 수를 실측값으로 고친다. calc_efficiency의 security를 definer로 정정한다
 > **원천**: daylog/src/app/(app)/efficiency/page.tsx · daylog/src/lib/data/queries.ts · daylog/src/lib/data/keys.ts · daylog/src/lib/data/mappers.ts · daylog/src/lib/types.ts · daylog/src/lib/supabase/types.ts(생성 타입 — 반환 컬럼 실측) · daylog/src/lib/work-slots.ts · daylog/src/components/efficiency/ · db_migration/0620_team_overview_period_args.sql · db_migration/0630_efficiency_v6_three_axes.sql · db_migration/0670_member_summary_by_day_score.sql
 
@@ -216,7 +217,7 @@ member_summary(p_user_id uuid, p_from date, p_to date,
 | **efficiency.invalid_period** | **400** | 기간이 NULL이거나 역전이거나 상한(365·366일)을 초과. calc_efficiency · member_summary · team_overview 초입이 공통으로 RAISE | **정제되지 않는다** — 아래 참조 |
 
 - 다섯 코드 모두 **DB 함수 초입 RAISE**가 원천이다.
-- **efficiency.invalid_period는 DB 전용 코드다** — 앱 소스에 이 문자열이 없다. 그럼에도 전수(61종)에 드는 이유는 **발화 경로가 실재하기 때문**이다: 사용자가 고른 기간이 그대로 세 함수에 실려 가는데 화면 검증은 시작일 ≤ 종료일만 보고 **기간 길이를 보지 않는다.** 커스텀 기간으로 상한을 넘기면 서버에 닿는다.
+- **efficiency.invalid_period는 DB 전용 코드다** — 앱 소스에 이 문자열이 없다. 그럼에도 전수(**80종**)에 드는 이유는 **발화 경로가 실재하기 때문**이다: 사용자가 고른 기간이 그대로 세 함수에 실려 가는데 화면 검증은 시작일 ≤ 종료일만 보고 **기간 길이를 보지 않는다.** 커스텀 기간으로 상한을 넘기면 서버에 닿는다.
 - **이 도메인에서 유일하게 정제 계층을 거치지 않는 코드다.** refine 표에 없어 toApiError의 RPC RAISE 승격 결과가 그대로 나간다 — 상태 400 고정에 message가 코드 문자열이라 **토스트에 코드가 노출된다.** 상한값과 RAISE 지점의 정본은 [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md)다.
 - stats_category_minutes · stats_task_minutes는 자체 RAISE가 없다 — invoker라 권한 밖 데이터는 오류가 아니라 0행으로 끝난다.
 - 전수 정본은 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md), 06_api 미러는 [02_errors.md](./02_errors.md)다.

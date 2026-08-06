@@ -130,6 +130,12 @@ export interface BuildOptions {
    */
   projectFilter: string | null;
   /**
+   * 팀 필터 — null=전체, uuid=그 팀. 담당자·프로젝트 필터와 **AND**로 결합하며, 같은 이유로
+   * 매칭된 태스크의 조상도 함께 남긴다(트리가 끊기지 않게).
+   * "none"에 해당하는 센티널이 없는 이유: tasks.team_id는 NOT NULL이다(0040 — 라이브 실측).
+   */
+  teamFilter: string | null;
+  /**
    * 마감 초과 판정 기준 시각(ISO). 인자로 받는 이유: Date.now()를 함수 안에서 부르면
    * 순수 함수가 아니게 되어 같은 입력이 렌더마다 다른 결과를 내고, useMemo가 무의미해진다.
    */
@@ -158,8 +164,15 @@ export interface BuildResult {
  * 일반 task 타입 + 합집합 기간 + readonly 조합이 종전 자체 구현과 같은 의미를 유지한다.
  */
 export function buildGanttData(opts: BuildOptions): BuildResult {
-  const { tasks, links, memberNames, assigneeFilter, projectFilter, nowIso } =
-    opts;
+  const {
+    tasks,
+    links,
+    memberNames,
+    assigneeFilter,
+    projectFilter,
+    teamFilter,
+    nowIso,
+  } = opts;
 
   const byId = new Map(tasks.map((t) => [t.id, t]));
   const childrenOf = new Map<string, Task[]>();
@@ -196,8 +209,8 @@ export function buildGanttData(opts: BuildOptions): BuildResult {
 
   const datedAll = tasks.filter((t) => rollupSpan(t, new Set()) !== null);
 
-  // ── 담당자·프로젝트 필터 — 대상 본인 + 조상(트리 연결 유지) ─────────────────
-  // 두 필터는 AND로 결합한다. "none"은 project_id가 NULL인(사내·간접 업무) 태스크만 남긴다.
+  // ── 담당자·프로젝트·팀 필터 — 대상 본인 + 조상(트리 연결 유지) ───────────────
+  // 세 필터는 AND로 결합한다. "none"은 project_id가 NULL인(사내·간접 업무) 태스크만 남긴다.
   const matchesFilter = (t: Task): boolean => {
     if (assigneeFilter !== null && t.userId !== assigneeFilter) return false;
     if (projectFilter !== null) {
@@ -207,11 +220,12 @@ export function buildGanttData(opts: BuildOptions): BuildResult {
         return false;
       }
     }
+    if (teamFilter !== null && t.teamId !== teamFilter) return false;
     return true;
   };
 
   let visible: Task[];
-  if (assigneeFilter === null && projectFilter === null) {
+  if (assigneeFilter === null && projectFilter === null && teamFilter === null) {
     visible = datedAll;
   } else {
     const keep = new Set<string>();

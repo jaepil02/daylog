@@ -1,0 +1,497 @@
+/* ==========================================================================
+   BUG-MAIN — 버그 리포트 화면 공통 스타일 (목록 · 상세 다이얼로그 · 작성/수정 다이얼로그)
+
+   레이아웃 계약(docs/07_screen/01_standards.md §5-4 · AppShell.css) — projects.css와
+   같은 규약을 따른다.
+     · 화면 루트(.bug-reports-page)는 flex:1 + min-height:0 — 데스크톱에서 셸의 잔여
+       전고를 받는다. 여기서 페이지 스크롤을 만들지 않는다.
+     · 스크롤 축을 아예 두지 않는다. 목록이 길면 usePaged + SectionPager로 쪽을 나눈다.
+     · 모바일(<768px)은 셸이 높이 잠금을 풀고 콘텐츠 영역이 페이지 스크롤 소유자가 된다.
+     · 폭 제한(max-width·mx-auto)을 두지 않는다(§5-5 전면 사용).
+
+   다이얼로그(.bug-report-detail·.bug-report-form)는 공용 Dialog의
+   .m3-dialog__body{overflow:hidden} 계약을 그대로 받는다 — 여기서 overflow-y를
+   재정의하지 않는다(§3-1 무스크롤).
+
+   색·치수는 전부 M3 토큰(var(--color-*) · var(--text-*) · var(--radius-*))이며
+   이 파일에서 새 색값을 만들지 않는다(§5-1).
+   ========================================================================== */
+
+/* ── 페이지 골격 ────────────────────────────────────────────────────────── */
+
+.bug-reports-page {
+  display: flex;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.bug-reports-page__top {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bug-reports-page__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 로딩·에러·빈·필터 0건 상태 — 가용 영역 중앙(projects-page__state와 같은 규약) */
+.bug-reports-page__state {
+  margin: auto;
+  padding: 40px 24px;
+}
+
+/* ── 툴바(스코프 세그먼트 + 상태 필터 + 카운트) ───────────────────────────── */
+
+.bug-reports-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.bug-reports-toolbar__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.bug-reports-toolbar__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bug-reports-toolbar__count {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+  white-space: nowrap;
+}
+
+.bug-reports-toolbar__count strong {
+  color: var(--color-on-surface);
+  font-weight: 600;
+}
+
+/* ── 목록 · 행 ──────────────────────────────────────────────────────────── */
+
+.bug-report-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  /* 가용 높이를 행이 나눠 갖는다(격자 minmax(0,1fr)와 같은 발상) — 스크롤을 만들지 않는다 */
+  flex: 1;
+  min-height: 0;
+}
+
+.bug-report-list__cell {
+  min-height: 0;
+}
+
+.bug-report-row {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 16px;
+  border-radius: var(--radius-m3-md);
+  border: 1px solid var(--color-outline-variant);
+  background: var(--color-surface-container-low);
+  text-align: left;
+  cursor: pointer;
+}
+
+.bug-report-row__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bug-report-row__date {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+  white-space: nowrap;
+}
+
+.bug-report-row__content {
+  font-size: var(--text-body-md);
+  color: var(--color-on-surface);
+  /* 내용 2줄 클램프(계약 §3) */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.bug-report-row__foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 16px;
+}
+
+.bug-report-row__meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+.bug-report-row--skeleton {
+  cursor: default;
+}
+
+/* ── 상세 다이얼로그 ───────────────────────────────────────────────────── */
+
+/* 이 팝업은 **읽는 지대**(메타 → 접수 내용 → 첨부 → 해결 내역)와 **조작 지대**
+   (sys_admin 상태 변경)로 갈린다. 읽는 지대의 본문만 패널보다 밝은 종이 위에 얹고
+   본문 크기를 한 단 올려(body-md → body-lg) 팝업에서 유일하게 큰 텍스트로 만든다 —
+   개편 전에는 접수 내용이 메타와 같은 톤·같은 크기로 이어져 가장 중요한 정보가 가장
+   안 읽혔다(2026-08-06 가독성 개선 지시). */
+
+.bug-report-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.bug-report-detail--loading {
+  gap: 12px;
+}
+
+/* ── 접수 메타(상태·작성자·작성일) ─────────────────────────────────────── */
+
+.bug-report-detail__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* 사람 이름이 메타 줄의 기준점이다 — 시각보다 한 단 위 위계를 준다 */
+.bug-report-detail__reporter {
+  font-size: var(--text-title-sm);
+  line-height: var(--text-title-sm--line-height);
+  font-weight: 600;
+  color: var(--color-on-surface);
+}
+
+.bug-report-detail__timestamp {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 이름과 시각 사이 구분점 — 별도 노드를 만들지 않아 보조기술이 "·"를 읽지 않는다 */
+.bug-report-detail__timestamp::before {
+  content: "·";
+  margin-right: 4px;
+  color: var(--color-outline);
+}
+
+/* ── 읽기 블록(접수 내용 · 첨부 · 해결 내역) ───────────────────────────── */
+
+.bug-report-detail__block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bug-report-detail__block-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-label-lg);
+  line-height: var(--text-label-lg--line-height);
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+}
+
+/* 톤은 아이콘만 받는다 — 라벨 텍스트에 --color-success를 쓰면 패널
+   (surface-container-high) 대비가 3.8:1로 텍스트 기준(4.5:1)에 못 미친다.
+   아이콘은 비텍스트 대비 기준(3:1)이라 통과한다. */
+.bug-report-detail__block-head--success .material-symbols-outlined {
+  color: var(--color-success);
+}
+
+/* 본문 종이 — 패널(surface-container-high)보다 밝은 최저 서피스로 띄워 읽는 영역임을
+   한눈에 알린다(NotificationDetailDialog의 본문 블록과 같은 발상이되 대비를 한 단 더 준다). */
+.bug-report-detail__paper {
+  padding: 12px 14px;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-m3-md);
+  background: var(--color-surface-container-lowest);
+}
+
+.bug-report-detail__paper--success {
+  border-color: transparent;
+  background: var(--color-success-container);
+  color: var(--color-on-success-container);
+}
+
+/* 쪽 창 — 여기서 스크롤 축을 만들지 않는다(§3-1 무스크롤). 높이는 항상 줄 높이의
+   정수배(JS 실측값 × 줄 수)라 쪽을 넘겨도 글자가 반쪽으로 잘리지 않는다. */
+.bug-report-detail__viewport {
+  overflow: hidden;
+}
+
+.bug-report-detail__text {
+  font-size: var(--text-body-lg);
+  line-height: var(--text-body-lg--line-height);
+  color: var(--color-on-surface);
+  /* 사용자가 쓴 줄바꿈·들여쓰기를 그대로 살린다 — 재현 절차가 한 문단으로 뭉개지면 안 된다.
+     연속 공백도 pre-wrap이 보존한다(단계 번호 정렬 등). */
+  white-space: pre-wrap;
+  /* keep-all: 한국어를 어절 중간에서 끊지 않는다(줄 끝이 덜 어수선해 훑기 쉽다).
+     overflow-wrap:anywhere: 그럼에도 종이 폭보다 긴 토큰(긴 URL·스택트레이스·해시)이
+     들어오면 아무 데서나 끊어 레이아웃을 지킨다. 둘은 상충하지 않고 후자가 안전판이다. */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.bug-report-detail__paper--success .bug-report-detail__text {
+  color: inherit;
+}
+
+/* 종이 아래 캡션 — 처리자·처리일처럼 본문이 아닌 메타가 여기로 온다 */
+.bug-report-detail__block-foot {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+/* 공용 SectionPager는 테두리 있는 목록 패널 안에 놓이는 전제라 좌우 20px 패딩과 윗선을
+   갖는다 — 종이 밖 한 줄로 쓰는 여기서는 스코프 안에서만 되돌린다
+   (TeamView.css의 .team-metric__pane .section-pager와 같은 선례). */
+.bug-report-detail__block .section-pager {
+  padding: 0;
+  border-top: none;
+}
+
+.bug-report-detail__attachments {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-m3-md);
+  overflow: hidden;
+}
+
+.bug-report-detail__attachment {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--color-outline-variant);
+  color: var(--color-on-surface-variant);
+}
+
+.bug-report-detail__attachment:first-child {
+  border-top: none;
+}
+
+.bug-report-detail__attachment-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface);
+}
+
+.bug-report-detail__attachment-size {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+  white-space: nowrap;
+}
+
+.bug-report-detail__resolution {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border-radius: var(--radius-m3-md);
+  background: var(--color-success-container);
+  color: var(--color-on-success-container);
+}
+
+.bug-report-detail__resolution-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-label-lg);
+  font-weight: 600;
+}
+
+.bug-report-detail__resolution-text {
+  font-size: var(--text-body-md);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.bug-report-detail__resolution-meta {
+  font-size: var(--text-body-sm);
+  opacity: 0.8;
+}
+
+.bug-report-detail__admin {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-outline-variant);
+}
+
+/* 처리 전이 버튼 줄 — 좁은 화면에서는 접어 내린다(버튼 3개가 한 줄에 안 들어간다).
+   기본 정렬을 왼쪽에 두는 이유: 바로 위 라벨("처리")과 같은 축에서 시작해야 읽는 순서가
+   끊기지 않는다. 확인 단계(--end·--confirm)만 오른쪽으로 몰아 "여기서 결정한다"를 만든다. */
+.bug-report-detail__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.bug-report-detail__actions--end {
+  justify-content: flex-end;
+}
+
+/* 경고 문구 + 취소 + 실행 — 문구가 남는 폭을 먹고 버튼은 오른쪽 끝에 붙는다 */
+.bug-report-detail__actions--confirm .bug-report-form__confirm-text {
+  margin-right: auto;
+}
+
+.bug-report-detail__field-label {
+  font-size: var(--text-label-lg);
+  font-weight: 600;
+  color: var(--color-on-surface);
+}
+
+/* ── 작성 · 수정 다이얼로그 ────────────────────────────────────────────── */
+
+.bug-report-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.bug-report-form__restore-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-body-sm);
+  color: var(--color-primary);
+}
+
+.bug-report-form__field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.bug-report-form__field-label {
+  font-size: var(--text-label-lg);
+  font-weight: 600;
+  color: var(--color-on-surface);
+}
+
+/* 시각적 숨김 — display:none 대신이라 키보드 포커스가 살아 있다(AttachmentSection 선례) */
+.bug-report-form__file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.bug-report-form__hint {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+.bug-report-form__error {
+  font-size: var(--text-body-sm);
+  color: var(--color-error);
+}
+
+.bug-report-form__files {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bug-report-form__file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius-m3-sm);
+  background: var(--color-surface-container-high);
+  color: var(--color-on-surface-variant);
+}
+
+.bug-report-form__file-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface);
+}
+
+.bug-report-form__file-size {
+  font-size: var(--text-body-sm);
+  white-space: nowrap;
+}
+
+.bug-report-form__file-confirm {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+/* 다이얼로그 액션 바 인라인 확인(삭제·취소) 공용 문구 — 팝업 내 팝업 금지(§3-1) */
+.bug-report-form__confirm-text {
+  font-size: var(--text-body-sm);
+  color: var(--color-on-surface-variant);
+  white-space: nowrap;
+  margin-right: auto;
+}
+
+/* ── 모바일(<768px) ────────────────────────────────────────────────────── */
+
+@media (width < 768px) {
+  .bug-reports-toolbar {
+    align-items: flex-start;
+  }
+
+  .bug-report-row__head {
+    flex-wrap: wrap;
+  }
+
+  .bug-report-form__confirm-text {
+    flex-basis: 100%;
+    margin-right: 0;
+    text-align: right;
+  }
+}

@@ -4,6 +4,16 @@
 // document_access_logs·project_milestones 테이블, document_type·document_version_status·
 // milestone_phase enum, tasks.milestone_id, RPC 5종(register_document·add_document_version·
 // request_document_review·review_document_version·log_document_access).
+//
+// ⚠ 2026-08-06 **수기 추가**(버그리포트 웨이브 · 계약 .omc/handoffs/bug_reports_contract.md §1) —
+//   재생성 산출이 아니다. 마이그레이션(0800·0810·0820·1020·1030)이 라이브에 적용된 뒤
+//   MCP generate_typescript_types로 재생성하면 이 블록들은 자동 산출로 대체된다.
+//   수기 추가분에는 `// [수기 추가 2026-08-06]` 표식을 달아 두었다:
+//     · Tables.bug_reports · Tables.bug_report_attachments
+//     · Tables.profiles.is_sys_admin(Row/Insert/Update)
+//     · Enums.bug_report_status · Functions.update_bug_report_status
+//   Relationships의 FK 이름은 DDL 기본 규칙(`{table}_{column}_fkey`) 추정값이다 — 임베드 힌트
+//   (`select("*, rel!fk_name(*)")`)로는 쓰지 않으며, 조회는 2쿼리 조합으로 간다(data/bug-reports.ts).
 
 export type Json =
   | string
@@ -116,6 +126,85 @@ export type Database = {
           grade_b_min?: number
           grade_c_min?: number
           id?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      // [수기 추가 2026-08-06] 0800_bug_reports.sql — append-only(updated_at 없음)
+      bug_report_attachments: {
+        Row: {
+          created_at: string
+          file_name: string
+          file_size: number
+          id: string
+          mime_type: string
+          report_id: string
+          storage_path: string
+          uploader_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          file_name: string
+          file_size: number
+          id?: string
+          mime_type: string
+          report_id: string
+          storage_path: string
+          uploader_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          file_name?: string
+          file_size?: number
+          id?: string
+          mime_type?: string
+          report_id?: string
+          storage_path?: string
+          uploader_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bug_report_attachments_report_id_fkey"
+            columns: ["report_id"]
+            isOneToOne: false
+            referencedRelation: "bug_reports"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      // [수기 추가 2026-08-06] 0800_bug_reports.sql
+      bug_reports: {
+        Row: {
+          content: string
+          created_at: string
+          id: string
+          reporter_id: string
+          resolution: string | null
+          resolved_at: string | null
+          resolver_id: string | null
+          status: Database["public"]["Enums"]["bug_report_status"]
+          updated_at: string
+        }
+        Insert: {
+          content: string
+          created_at?: string
+          id?: string
+          reporter_id: string
+          resolution?: string | null
+          resolved_at?: string | null
+          resolver_id?: string | null
+          status?: Database["public"]["Enums"]["bug_report_status"]
+          updated_at?: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          id?: string
+          reporter_id?: string
+          resolution?: string | null
+          resolved_at?: string | null
+          resolver_id?: string | null
+          status?: Database["public"]["Enums"]["bug_report_status"]
           updated_at?: string
         }
         Relationships: []
@@ -545,6 +634,8 @@ export type Database = {
           email: string
           id: string
           is_admin: boolean
+          // [수기 추가 2026-08-06] 0800_bug_reports.sql — sys_admin 축(기존 is_admin과 별개)
+          is_sys_admin: boolean
           onboarded_at: string | null
           timezone: string
           updated_at: string
@@ -558,6 +649,8 @@ export type Database = {
           email: string
           id: string
           is_admin?: boolean
+          // [수기 추가 2026-08-06] 0800_bug_reports.sql
+          is_sys_admin?: boolean
           onboarded_at?: string | null
           timezone?: string
           updated_at?: string
@@ -571,6 +664,8 @@ export type Database = {
           email?: string
           id?: string
           is_admin?: boolean
+          // [수기 추가 2026-08-06] 0800_bug_reports.sql
+          is_sys_admin?: boolean
           onboarded_at?: string | null
           timezone?: string
           updated_at?: string
@@ -1513,6 +1608,15 @@ export type Database = {
           user_id: string
         }[]
       }
+      // [수기 추가 2026-08-06] 0820_rpc_bug_reports.sql — sys_admin 전용 상태 전이(definer)
+      update_bug_report_status: {
+        Args: {
+          p_report_id: string
+          p_resolution?: string
+          p_status: Database["public"]["Enums"]["bug_report_status"]
+        }
+        Returns: undefined
+      }
       upsert_work_log: {
         Args: { p_entries: Json; p_logged_at: string; p_skipped: boolean }
         Returns: string
@@ -1532,6 +1636,8 @@ export type Database = {
         | "EFFICIENCY"
         | "LEAVE"
         | "SCHEDULE"
+      // [수기 추가 2026-08-06] 0800_bug_reports.sql
+      bug_report_status: "PENDING" | "IN_PROGRESS" | "RESOLVED"
       document_type:
         | "REQ"
         | "DESIGN"

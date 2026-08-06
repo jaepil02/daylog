@@ -4,7 +4,8 @@
 //    (2026-07-23 B2B 전환 — 랜딩/·회원가입/signup 제거)
 //  - 제거 경로('/', '/signup'): 미인증 → /login · 인증 → /dashboard (경로 자체는 리다이렉트로 흡수)
 //  - 미인증 보호 경로 → /login?redirectTo=  · 미온보딩 → /onboarding · 완료자 공개/온보딩 → /dashboard
-//  - 역할 라우트: /team(리더·admin) · /timesheet·/admin·/admin/*(admin) → 비권한자 /dashboard
+//  - 역할 라우트: /team(리더·admin) · /timesheet·/admin·/admin/*(admin) ·
+//    **/admin/managers(sys_admin 전용 — admin도 불통과)** → 비권한자 /dashboard
 //
 // **하이브리드 admin(ADR-25 · F-AUTH-12)**: admin 판정은 profiles.is_admin 단일 정본이다
 // (team_members.role='ADMIN'은 0880에서 봉인됐다). LEADER 게이트는 team_members.role='LEADER'
@@ -44,8 +45,25 @@ const AUTHED_PUBLIC_PATHS = new Set([
 /** 제거된 경로 — 랜딩·회원가입. 진입 시 인증 상태에 따라 리다이렉트로 흡수(404 방지) */
 const REMOVED_PATHS = new Set(["/", "/signup"]);
 
-/** 역할 조회가 필요한 경로만 판별한다 — 나머지 요청에는 추가 왕복을 만들지 않는다 */
-function roleGateOf(pathname: string): "LEADER" | "ADMIN" | null {
+/**
+ * 역할 조회가 필요한 경로만 판별한다 — 나머지 요청에는 추가 왕복을 만들지 않는다.
+ *
+ * **SYS_ADMIN 게이트(2026-08-06 D-32)**: `/admin/managers`(관리자 계정 발급·목록)는 admin이 아니라
+ * **sys_admin** 전용이다. 두 축은 상호배타이므로(profiles_admin_axes_exclusive_chk) 이 경로를
+ * ADMIN 게이트에 남겨 두면 정작 통과해야 할 sys_admin이 진입조차 못 하고, 통과해선 안 될 admin이
+ * 들어온다 — 즉 게이트가 정확히 뒤집힌다. 그래서 **일반 `/admin/` 규칙보다 먼저** 판정한다
+ * (순서가 규칙이다 — 아래 분기는 첫 일치에서 끝난다).
+ *
+ * 기존 경로의 판정은 그대로다: `/admin/users`·`/timesheet`·그 밖의 `/admin/*`은 종전대로 ADMIN,
+ * `/team*`은 LEADER다.
+ */
+function roleGateOf(pathname: string): "LEADER" | "ADMIN" | "SYS_ADMIN" | null {
+  if (
+    pathname === "/admin/managers" ||
+    pathname.startsWith("/admin/managers/")
+  ) {
+    return "SYS_ADMIN";
+  }
   if (
     pathname === "/timesheet" ||
     pathname.startsWith("/timesheet/") ||
@@ -135,14 +153,17 @@ export async function proxy(request: NextRequest) {
     return redirectWithCookies(request, response, "/login", search);
   }
 
-  // 인증됨 — 온보딩 여부 + admin 판정을 한 번에 조회(RLS로 본인 프로필만, 행 없음=미완료)
+  // 인증됨 — 온보딩 여부 + 권한 두 축을 한 번에 조회(RLS로 본인 프로필만, 행 없음=미완료).
+  // is_sys_admin을 같은 select에 얹는다 — 별도 조회를 만들면 SYS_ADMIN 게이트 경로에서만
+  // 왕복이 하나 더 생기는데, 이미 이 행을 읽고 있으므로 컬럼 하나를 더 받는 편이 싸다.
   const { data: profile } = await supabase
     .from("profiles")
-    .select("onboarded_at, is_admin")
+    .select("onboarded_at, is_admin, is_sys_admin")
     .eq("id", user.id)
     .maybeSingle();
   const onboarded = Boolean(profile?.onboarded_at);
   const isAdmin = Boolean(profile?.is_admin);
+  const isSysAdmin = Boolean(profile?.is_sys_admin);
 
   if (!onboarded) {
     // 재설정 화면은 미온보딩 상태에서도 통과시킨다 — 초대 수락 전 사용자가 복구 링크로 들어오면
@@ -163,8 +184,16 @@ export async function proxy(request: NextRequest) {
   }
 
   // 역할 가드 — 해당 경로에서만 판정한다.
-  // admin은 profiles.is_admin(전역 정본)으로 이미 확정됐고, admin은 모든 게이트를 통과한다.
+  // admin은 profiles.is_admin(전역 정본)으로 이미 확정됐고, admin은 **LEADER·ADMIN 게이트를**
+  // 모두 통과한다. SYS_ADMIN 게이트는 그 포함 관계 밖이다 — 두 축이 상호배타라 admin은
+  // 정의상 sys_admin이 아니고, 계층상 admin을 발급하는 것은 admin의 일이 아니다(D-32).
   const gate = roleGateOf(pathname);
+  if (gate === "SYS_ADMIN") {
+    if (!isSysAdmin) {
+      return redirectWithCookies(request, response, "/dashboard");
+    }
+    return response;
+  }
   if (gate && !isAdmin) {
     if (gate === "ADMIN") {
       // admin이 아니면 admin 전용 라우트는 불통과

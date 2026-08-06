@@ -1,14 +1,16 @@
 # 08_rls_policies — RLS 정책 정본
 
-> **대상**: DayLog — public 30테이블의 RLS 정책 88개 + storage.objects 정책 6개 전수
+> **대상**: DayLog — public 32테이블의 RLS 정책 95개 + storage.objects 정책 9개 전수
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-06(2차) — **profiles_select에 sys_admin 축 추가(0850)**: id = uid OR shares_team(id) OR is_admin() OR **is_sys_admin()** 4축. 0840이 두 전역 축을 상호배타로 가르면서 sys_admin은 **어느 팀에도 속하지 않고 is_admin도 아닌 계정**이 됐고, 종전 3축으로는 자기 프로필 외에 아무도 읽지 못해 ① 버그리포트 목록의 작성자명이 전부 "확인 불가"로 뜨고 ② sys_admin이 관리할 admin 계정 목록도 빈 목록이 됐다(실화면 실측). 제보 본문은 이미 전량 열려 있는데 작성자 이름만 가리는 것은 보호가 아니라 결손이며, 가려도 reporter_id는 보여 익명성이 생기지도 않는다. **UPDATE 축은 건드리지 않았다** — sys_admin은 남의 프로필을 고칠 일이 없다. 정책 총수는 재정의라 **95 불변**
+> **개정일**: 2026-08-06 — 버그리포트 축(0810) 반영: bug_reports 4 · bug_report_attachments 3 정책 추가로 88 → **95**(SELECT 32 · INSERT 24 · UPDATE 22 · DELETE 17) · storage에 bug-files 3정책 추가로 6 → **9** · private 헬퍼 12 → **13종**(is_sys_admin) · **tasks_select 개정**(프로젝트 축 my_project_ids → led_project_ids, 0830)
 > **개정일**: 2026-08-02(3차) — 산출물 체크리스트(Phase 3-W2 · 0790) 반영: project_checklist_items 4정책 추가로 84 → **88**(SELECT 30 · INSERT 22 · UPDATE 21 · DELETE 15)
 > **개정일**: 2026-08-02(2차) — 산출물 축(D-31 Phase 2) 반영: documents 4 · document_versions 1 · document_access_logs 1 · project_milestones 4 정책 추가로 74 → **84** · storage에 project-docs 3정책 추가로 3 → **6** · private 헬퍼 11 → **12종**(can_author_project) · 봉인 테이블에 document_versions·document_access_logs 추가
 > **개정일**: 2026-08-02 — 프로젝트 축(D-30 Phase 1) 반영: projects·project_members 정책 8종 추가로 66 → **74** · private 헬퍼 5 → **11종**(프로젝트 6종 신설) · tasks 정책 4종 재정의(프로젝트 축 OR 추가) · task_links 쓰기 3종 재정의(프로젝트 PM/PL 축 추가) · 컬럼 가드 잠금 9 → **10컬럼**
 > **개정일**: 2026-08-01 — task_links 정책 4종(0680) 추가로 62 → 66 · 역할별 가시 행수 실측 결과 반영 · 컬럼 가드 잠금 9컬럼(0650) 정정
 > **원천**: 라이브 Supabase 실측(2026-08-01 · 2026-08-02 — pg_policies qual·with_check 전문 · pg_class.relrowsecurity/relforcerowsecurity · SET LOCAL ROLE authenticated + request.jwt.claims 주입으로 역할별 SELECT 가시 행수 측정) · db_migration/0200_rls_helpers.sql · db_migration/0210_rls_policies.sql · db_migration/0210_tasks_insert_team_required_fix.sql · db_migration/0600_notifications.sql · db_migration/0610_remove_timesheets.sql · db_migration/1000_storage_buckets_and_realtime.sql · db_migration/0640_drop_unused_objects.sql · db_migration/0680_task_links.sql · db_migration/0710_project_rls.sql · db_migration/0720_tasks_project_axis.sql
 
-접근 통제의 정본이다. **30테이블 전부 ROW LEVEL SECURITY가 ENABLE이고 FORCE는 0개**이며, public 정책은 **88개**(SELECT 30 · INSERT 22 · UPDATE 21 · DELETE 15), storage.objects 정책은 **6개**다.
+접근 통제의 정본이다. **32테이블 전부 ROW LEVEL SECURITY가 ENABLE이고 FORCE는 0개**이며, public 정책은 **95개**(SELECT 32 · INSERT 24 · UPDATE 22 · DELETE 17), storage.objects 정책은 **9개**다.
 
 **전 정책의 대상 롤이 authenticated 단일이다.** anon·service_role용 정책이 하나도 없으므로 미인증 세션은 어떤 행도 보지 못한다.
 
@@ -19,8 +21,9 @@
 | 표기 | 뜻 |
 |------|-----|
 | **—** | 그 명령의 정책이 **없다**. RLS는 정책 없는 명령을 기본 거부하므로 대시는 "그 명령이 봉인돼 있다"는 뜻이다 |
-| uid | (select auth.uid()) — 서브쿼리로 감싸 initPlan 캐싱을 유도하는 관용구. **74정책 전부 이 형태를 쓴다** |
+| uid | (select auth.uid()) — 서브쿼리로 감싸 initPlan 캐싱을 유도하는 관용구. **auth.uid()를 참조하는 정책 전부가 이 형태를 쓴다** |
 | is_admin() | (select private.is_admin()) |
+| **is_sys_admin()** | (select private.is_sys_admin()) — profiles.is_sys_admin 판정. **is_admin과 별개 축**이며 버그리포트 열람 확장에만 쓰인다 |
 | is_my_member(x) | (select private.is_my_member(x)) — admin이면 전역 true |
 | shares_team(x) | (select private.shares_team(x)) |
 | ∈ my_team_ids() / led_team_ids() | in (select private.my_team_ids()) / led_team_ids() |
@@ -38,20 +41,20 @@
 
 - **기본 소유자 격리 + 명시 확장 4종**: 소유자 컬럼의 축을 넓히는 SELECT 확장은 **tasks · leaves · notification_settings · daily_work_schedules** 4종뿐이며, 넷 다 같은 표현식 is_my_member(user_id)를 쓴다.
 - **work_logs·work_log_entries·notifications는 확장하지 않는다.** 앞 둘은 memo 원문을 담고 뒤엣것은 개인 수신함이다. 팀원 기록 열람은 memo를 반환하지 않는 definer 집계 함수만 통한다.
-- **가시성 상속 4종**: task_activities · task_comments · task_attachments · task_links의 SELECT는 소유자 컬럼이 아니라 EXISTS(SELECT 1 FROM tasks t WHERE t.id = …)로 표현돼 tasks의 정책을 그대로 물려받는다. 부속이 노출 폭을 스스로 정하지 않는다. task_links만 그 조건을 **source·target 양쪽**에 요구한다.
-- **헬퍼는 전부 private 스키마의 definer이며 11종이다**: 팀 축 5(is_admin · is_my_member · shares_team · my_team_ids · led_team_ids) + **프로젝트 축 6**(my_project_ids · led_project_ids · is_project_manager · is_project_member · can_write_project · led_member_project_ids). 정책이 team_members·project_members를 직접 조회하면 그 테이블 자신의 정책이 다시 평가되어 **무한 재귀**가 된다.
+- **가시성 상속 5종**: task_activities · task_comments · task_attachments · task_links · **bug_report_attachments**의 SELECT는 소유자 컬럼이 아니라 EXISTS(SELECT 1 FROM 부모 …)로 표현돼 부모 테이블의 정책을 그대로 물려받는다. 부속이 노출 폭을 스스로 정하지 않는다. task_links만 그 조건을 **source·target 양쪽**에 요구하고, bug_report_attachments는 tasks가 아니라 **bug_reports를 상속**한다.
+- **헬퍼는 전부 private 스키마의 definer이며 13종이다**: 팀 축 5(is_admin · is_my_member · shares_team · my_team_ids · led_team_ids) + **프로젝트 축 7**(my_project_ids · led_project_ids · is_project_manager · is_project_member · can_write_project · led_member_project_ids · can_author_project) + **시스템 관리 축 1**(is_sys_admin). 정책이 team_members·project_members·profiles를 직접 조회하면 그 테이블 자신의 정책이 다시 평가되어 **무한 재귀**가 되거나(앞 둘) 판정이 자기 가시 범위에 가려 흔들린다(profiles).
 - **프로젝트 축은 소유자 컬럼이 없다**: projects·project_members의 읽기는 user_id가 아니라 **투입 여부**로 판정한다(내 활성 투입 OR admin OR 내 리딩 팀원이 참여한 프로젝트). 소유 격리의 예외가 아니라 소유 개념 자체가 다른 축이다.
 - **비소유 행은 0행으로 반환된다** — 거부가 아니라 부재로 보이므로 존재 자체가 노출되지 않는다. 앱은 이를 common.not_found(404)로 통일해 표면화한다.
 
 ---
 
-## 테이블별 정책 전수 88개
+## 테이블별 정책 전수 95개
 
 ### 개인 설정 (profiles · notification_settings · mail_settings) — 9
 
 | # | 테이블 | 정책명 | cmd | USING | WITH CHECK |
 |---|--------|--------|-----|-------|------------|
-| 1 | profiles | profiles_select | SELECT | id = uid OR shares_team(id) OR is_admin() | — |
+| 1 | profiles | profiles_select | SELECT | id = uid OR shares_team(id) OR is_admin() **OR is_sys_admin()** | — |
 | 2 | profiles | profiles_insert | INSERT | — | id = uid |
 | 3 | profiles | profiles_update | UPDATE | id = uid OR is_admin() | id = uid OR is_admin() |
 | 4 | notification_settings | notification_settings_select | SELECT | user_id = uid **OR is_my_member(user_id)** | — |
@@ -92,7 +95,7 @@
 
 | # | 테이블 | 정책명 | cmd | USING | WITH CHECK |
 |---|--------|--------|-----|-------|------------|
-| 21 | tasks | tasks_select | SELECT | user_id = uid OR is_my_member(user_id) **OR project_id ∈ my_project_ids()** | — |
+| 21 | tasks | tasks_select | SELECT | user_id = uid OR is_my_member(user_id) **OR project_id ∈ led_project_ids()** | — |
 | 22 | tasks | tasks_insert | INSERT | — | created_by = uid AND ( **조직 경로**(is_my_member(user_id) AND (team_id ∈ led_team_ids() OR is_admin())) **OR 프로젝트 경로**(project_id IS NOT NULL AND (project_id ∈ led_project_ids() OR is_admin()) AND is_project_member(project_id, user_id)) ) |
 | 23 | tasks | tasks_update | UPDATE | user_id = uid OR is_my_member(user_id) **OR project_id ∈ led_project_ids()** | 같은 조건 |
 | 24 | tasks | tasks_delete | DELETE | is_my_member(user_id) **OR project_id ∈ led_project_ids()** | — |
@@ -113,6 +116,7 @@
 - **tasks_insert가 가장 조건이 많다**: 생성자 위조 차단 + (조직 경로 — 담당자가 내 관할 AND 팀이 내가 리딩하는 팀 또는 admin) **OR** (프로젝트 경로 — 프로젝트가 지정됐고 내가 그 PM/PL 또는 admin이며 담당자가 그 프로젝트 멤버). 팀원은 어느 경로로도 태스크를 만들 수 없고 리더도 남의 팀에 못 만든다. **프로젝트 경로로 들어와도 tasks_column_guard가 "담당자 ∈ new.team_id"를 별도 강제**하므로 팀 소속 없는 태스크는 생기지 않는다.
 - **tasks_delete는 담당자 본인 축이 없다** — is_my_member(user_id) 또는 프로젝트 PM/PL뿐이라 팀원은 자기 태스크도 지우지 못한다.
 - **tasks 4정책 전부에 프로젝트 축이 OR로 더해졌다**(0720). 팀 축 표현식은 한 글자도 바뀌지 않았고 새 축이 나란히 붙은 형태다 — 기존 팀 흐름의 회귀 위험을 없애기 위한 형태다.
+- **tasks_select의 프로젝트 축이 2026-08-06(0830)에 좁혀졌다 — my_project_ids(투입자 전원) → led_project_ids(PM·PL 한정)다.** 0720이 정한 D-30 읽기 축의 일부를 의도적으로 뒤집은 개정이며, 이로써 **tasks 4정책의 프로젝트 축이 전부 led_project_ids로 일치**한다(종전에는 읽기만 my_project_ids여서 읽기·쓰기 축이 어긋나 있었다). 경위와 실측 근거는 [04_tasks.md](./04_tasks.md)가 정본이다. **하위 테이블은 자동으로 따라온다** — task_comments·task_attachments·task_activities는 EXISTS로 tasks 가시성을 invoker 상속하고 task_links는 양쪽 태스크에 같은 EXISTS를 걸므로, 0830은 tasks_select 하나만 재정의했다. **task_issues_select는 애초에 프로젝트 축이 없어**(본인·보고자·is_my_member 3축) 무영향이다.
 - **task_issues만 reporter_id 축을 갖는다**: 다른 팀 사람도 이슈를 보고할 수 있고 자기가 낸 이슈는 볼 수 있어야 한다. **DELETE 정책이 없어** 보고된 이슈는 지워지지 않는다.
 - **task_comments는 SELECT·INSERT 2정책뿐이다** — 수정·삭제 경로가 없는 평면 구조다.
 - **task_attachments는 읽기와 쓰기의 축이 다르다**: 읽기는 태스크 가시성 상속, 쓰기는 is_my_member로 좁힌다. **UPDATE 정책이 없어** 교체는 삭제 후 재업로드다.
@@ -227,6 +231,25 @@ app_settings는 **INSERT·DELETE가 없다** — CHECK id = 1과 함께 싱글�
 - **document_versions·document_access_logs에 쓰기 정책이 없는 것은 설계다**(0740 설계 ⑤) — 버전 채번·상태 전이·감사 기록은 definer RPC(0760)만 수행한다. 아래 "정책이 없는 것이 설계인 지점" 표에 등재했다.
 - **문서 등록만 can_author_project(VIEWER 제외 참여자)이고 속성 수정·폐기는 can_write_project(PM·admin)다** — 등록·업로드는 실행 행위, 속성·폐기는 관리 행위라는 등급 구분이며, 승인·반려(PM·PL·admin)는 RPC 내부 검사가 진다. 상세는 [16_documents.md](./16_documents.md).
 
+### 버그리포트 (제보 축) — 7
+
+| # | 테이블 | 정책명 | cmd | USING | WITH CHECK |
+|---|--------|--------|-----|-------|------------|
+| 89 | bug_reports | bug_reports_select | SELECT | reporter_id = uid **OR is_sys_admin()** | — |
+| 90 | bug_reports | bug_reports_insert | INSERT | — | reporter_id = uid |
+| 91 | bug_reports | bug_reports_update | UPDATE | reporter_id = uid AND **status = 'PENDING'** | 좌동 |
+| 92 | bug_reports | bug_reports_delete | DELETE | reporter_id = uid AND **status = 'PENDING'** | — |
+| 93 | bug_report_attachments | bug_report_attachments_select | SELECT | EXISTS(bug_reports b WHERE b.id = report_id) — **부모 가시성 상속** | — |
+| 94 | bug_report_attachments | bug_report_attachments_insert | INSERT | — | uploader_id = uid AND EXISTS(b WHERE b.id = report_id AND b.reporter_id = uid AND b.status = 'PENDING') |
+| 95 | bug_report_attachments | bug_report_attachments_delete | DELETE | EXISTS(b WHERE b.id = report_id AND b.reporter_id = uid AND b.status = 'PENDING') | — |
+
+- **작성이 인증 사용자 전원에게 열린 유일한 업무 테이블이다.** tasks는 리더·admin·PM/PL만, documents는 VIEWER 제외 참여자만 만드는데 bug_reports_insert는 명의 위조(reporter_id = uid)만 막고 나머지를 열어 둔다 — 결함 제보를 조직 구조의 하위에 두지 않는다는 판단이다.
+- **읽기 확장이 팀·프로젝트가 아니라 전역 축 하나다** — is_my_member·my_project_ids 같은 관계 헬퍼가 나타나지 않고 is_sys_admin() 하나만 온다. 제보 본문에는 사용자가 겪은 화면·데이터가 그대로 적히므로 처리 담당 외에 넓히지 않는다.
+- **수정·삭제가 상태에 걸린 유일한 정책이다** — status = 'PENDING'이 USING과 WITH CHECK 양쪽에 있다. 처리에 들어간 뒤 제보 원문이 바뀌면 sys_admin이 본 근거와 남은 기록이 갈린다.
+- **어느 컬럼을 바꾸는지는 정책이 판정하지 못하므로** bug_reports_column_guard(0800)가 content 외 7컬럼 변경을 bug_report.field_locked로 거부한다 — projects·documents와 같은 "정책은 행, 트리거는 컬럼" 2단 구조다.
+- **첨부는 읽기와 쓰기의 축이 다르다** — 읽기는 부모 상속이라 sys_admin에게도 열리지만 쓰기는 작성자 전용이다. **DELETE에 uploader_id 조건을 다시 걸지 않은 이유**는 INSERT가 uploader_id = 작성자를 이미 강제해 부모 축이 곧 업로더 축이기 때문이다 — 조건을 더하면 uploader_id가 SET NULL된 행만 아무도 못 지우는 잔여가 된다(task_attachments_delete가 업로더 축을 OR로 남긴 것은 거기서는 쓰기 축과 업로더가 갈릴 수 있기 때문이다).
+- **bug_reports에 sys_admin UPDATE·DELETE 정책이 없는 것은 설계다** — 상태 전이가 전부 definer RPC(update_bug_report_status · 0820) 경유여야 알림 발화·해결내역 초기화가 한 트랜잭션에서 보장된다. 아래 "정책이 없는 것이 설계인 지점" 표에 등재했다. 상세는 [17_bug_reports.md](./17_bug_reports.md).
+
 ---
 
 ## 정책 수 요약
@@ -236,6 +259,8 @@ app_settings는 **INSERT·DELETE가 없다** — CHECK id = 1과 함께 싱글�
 | ai_summaries | 1 | 1 | 1 | 0 | 3 |
 | ai_usage_logs | 1 | 1 | 0 | 0 | 2 |
 | app_settings | 1 | 0 | 1 | 0 | 2 |
+| **bug_report_attachments** | 1 | 1 | 0 | 1 | 3 |
+| **bug_reports** | 1 | 1 | 1 | 1 | 4 |
 | categories | 1 | 1 | 1 | 0 | 3 |
 | daily_work_schedules | 1 | 1 | 1 | 1 | 4 |
 | **document_access_logs** | 1 | 0 | 0 | 0 | 1 |
@@ -263,9 +288,9 @@ app_settings는 **INSERT·DELETE가 없다** — CHECK id = 1과 함께 싱글�
 | teams | 1 | 1 | 1 | 1 | 4 |
 | work_log_entries | 1 | 1 | 1 | 1 | 4 |
 | work_logs | 1 | 1 | 1 | 1 | 4 |
-| **합계** | **30** | **22** | **21** | **15** | **88** |
+| **합계** | **32** | **24** | **22** | **17** | **95** |
 
-**SELECT는 30테이블 전부에 정확히 1개씩 있다.** 읽기 축이 없는 테이블은 없고, 대신 조건이 테이블마다 다르다. 4정책을 다 갖는 테이블은 **13개**(daily_work_schedules · **documents** · leaves · **project_checklist_items** · **project_members** · **project_milestones** · **projects** · task_links · tasks · team_members · teams · work_log_entries · work_logs)다.
+**SELECT는 32테이블 전부에 정확히 1개씩 있다.** 읽기 축이 없는 테이블은 없고, 대신 조건이 테이블마다 다르다. 4정책을 다 갖는 테이블은 **14개**(**bug_reports** · daily_work_schedules · **documents** · leaves · **project_checklist_items** · **project_members** · **project_milestones** · **projects** · task_links · tasks · team_members · teams · work_log_entries · work_logs)다.
 
 ---
 

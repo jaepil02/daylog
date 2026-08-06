@@ -2,6 +2,7 @@
 
 > **대상**: BOARD·TASK 도메인 — 칸반·간트·WBS 3뷰의 태스크 조회·변이, 간트 의존관계(task_links), 태스크 상세의 연결 기록·이슈·승격 계보·댓글·첨부
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-06 — definer 열거를 앱 RPC 30종·definer 16종으로 재확정(update_bug_report_status 추가 · 2026-08-06 라이브 pg_proc 실측). **tasks_select의 프로젝트 축이 my_project_ids → led_project_ids로 좁아졌다**(0830) — 읽기·쓰기 축이 일치하며 조회 표면의 가시 범위가 달라진다. 정책 정본은 [../05_database/08_rls_policies.md](../05_database/08_rls_policies.md)다
 > **개정일**: 2026-08-02 — 프로젝트 축(D-30 Phase 1) 반영: createTask·updateTask에 project_id 축 추가 · 링크 경계를 팀 → **프로젝트**로 교체(board.link_cross_team 폐지 · board.link_cross_project 신설) · 링크 쓰기 권한에 프로젝트 PM/PL 추가 · project 에러 2종 등재. 프로젝트 도메인 표면의 정본은 [17_projects.md](./17_projects.md)다
 > **개정일**: 2026-08-01 — **task_links 의존관계 표면 4종**(조회 1 · 변이 3)과 **task_promotion_chain RPC**를 신설한다. 폐지된 useGanttTasks 창 조회와 제한 시간(estimated_minutes)·배분 투입 분 축을 걷어내고, set_task_dates의 마감 인자를 timestamptz로, 리더 전용 컬럼을 5개로 정정한다
 > **원천**: daylog/src/lib/data/queries.ts · plan.ts · taskLinks.ts · task-logs.ts · comments.ts · attachments.ts · daylog/src/lib/data/mutations/tasks.ts · plan.ts · taskLinks.ts · comments.ts · attachments.ts · team.ts · daylog/src/lib/data/keys.ts · session.ts · mappers.ts · daylog/src/lib/realtime/teamTasks.ts · daylog/src/lib/supabase/types.ts(생성 타입 — RPC 시그니처 실측) · db_migration/0630_efficiency_v6_three_axes.sql · 0660_task_promotion_chain.sql · 0680_task_links.sql
@@ -254,7 +255,7 @@
 | 오류 | auth.unauthenticated · common.not_found · team.not_leader · team.not_member · refineTeamError |
 
 - **기록 소유권은 이관하지 않는다** — 항목의 user_id는 원 기록자에게 남기고 태스크 연결만 끊는다(효율 무결성). 연결이 있는 태스크의 담당자 직접 UPDATE가 거부되므로 이 RPC가 유일한 정상 경로다.
-- definer 표현에 주의한다 — 앱 호출 RPC 29종 중 definer는 15종(calc_efficiency · team_overview · member_summary · member_task_entries · reassign_task · complete_onboarding · handover_user · assign_project_member · remove_project_member · user_allocation_totals · add_document_version · request_document_review · review_document_version · log_document_access · project_workload)이며, "앱 RPC 중 유일한 definer"는 태스크 변이 계열 안에서만 성립하는 서술이다.
+- definer 표현에 주의한다 — 앱 호출 RPC **30종 중 definer는 16종**(calc_efficiency · team_overview · member_summary · member_task_entries · reassign_task · complete_onboarding · handover_user · assign_project_member · remove_project_member · user_allocation_totals · add_document_version · request_document_review · review_document_version · log_document_access · project_workload · **update_bug_report_status**)이며, "앱 RPC 중 유일한 definer"는 태스크 변이 계열 안에서만 성립하는 서술이다(2026-08-06 라이브 pg_proc.prosecdef 실측 — public 스키마의 호출형 함수 30종이 앱 RPC 30종과 정확히 일치하고 그중 16종이 definer다).
 
 ## 에러 코드
 

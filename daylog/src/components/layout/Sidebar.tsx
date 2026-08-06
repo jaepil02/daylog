@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { logout } from "@/lib/data/mutations/auth";
+import { useIsSysAdmin } from "@/lib/data/bug-reports";
 import { useProfile, useUnreadNotificationCount } from "@/lib/data/queries";
 import { useTeamRole } from "@/components/team/useTeamRole";
 import type { UserRole } from "@/lib/types";
@@ -26,6 +27,16 @@ export interface NavItem {
   match?: (pathname: string) => boolean;
   /** 이 역할 이상에게만 노출. 없으면 전원 노출. 최종 접근 강제는 proxy 가드 + RLS다 */
   minRole?: UserRole;
+  /**
+   * **sys_admin 축 전용 노출**(profiles.is_sys_admin · 2026-08-06 D-32).
+   *
+   * minRole과 **다른 축**이라 별도 필드다 — minRole은 MEMBER<LEADER<ADMIN 순서를 가진 랭크지만
+   * sys_admin은 그 사다리 위가 아니라 옆이다(is_admin과 상호배타 —
+   * profiles_admin_axes_exclusive_chk). minRole에 "SYS_ADMIN"을 끼워 넣으면 ROLE_RANK 비교가
+   * 성립하지 않고(ADMIN보다 높지도 낮지도 않다), 기존 항목들의 노출 판정까지 그 랭크에 물린다.
+   * 두 필드를 동시에 두는 항목은 없다(AND가 아니라 서로 다른 축의 게이트다).
+   */
+  sysAdminOnly?: boolean;
 }
 
 /** 알림센터 경로 — 미읽음 배지를 붙일 항목을 이 상수 하나로 판별한다(사이드바·드로어 공용) */
@@ -80,7 +91,11 @@ export const NAV_ITEMS: NavItem[] = [
     icon: "manage_accounts",
     section: "관리",
     minRole: "ADMIN",
-    match: (p) => p === "/admin/users" || p.startsWith("/admin/"),
+    // 활성 판정을 `/admin/` 전체 접두에서 `/admin/users`로 좁혔다(2026-08-06 D-32) —
+    // 형제 라우트 /admin/managers가 생기면서 넓은 접두가 **다른 화면에서 이 항목을 활성으로
+    // 표시**하기 때문이다. admin에게는 달라지는 것이 없다: /admin/managers는 SYS_ADMIN 게이트가
+    // 막아 admin이 도달할 수 있는 /admin/* 경로는 여전히 /admin/users뿐이다.
+    match: (p) => p === "/admin/users" || p.startsWith("/admin/users/"),
   },
   {
     href: "/timesheet",
@@ -89,9 +104,34 @@ export const NAV_ITEMS: NavItem[] = [
     section: "관리",
     minRole: "ADMIN",
   },
+  // 관리자 관리(ADMIN-MANAGERS, D-32) — **sys_admin 전용**. 관리자 계정을 발급·조회한다.
+  // "관리" 섹션 **맨 뒤**에 붙인다: 기존 세 항목(팀·직원 관리·타임시트)의 순서를 흔들지 않기
+  // 위해서다. 애초에 이 항목과 기존 항목은 한 사용자에게 함께 보이지 않는다 — sys_admin은
+  // is_admin=false라 직원 관리·타임시트가 보이지 않고, admin은 sys_admin이 아니라 이 항목이
+  // 보이지 않는다(두 축은 상호배타다).
+  {
+    href: "/admin/managers",
+    label: "관리자 관리",
+    icon: "shield_person",
+    section: "관리",
+    sysAdminOnly: true,
+    match: (p) => p === "/admin/managers" || p.startsWith("/admin/managers/"),
+  },
 
   // 설정
   { href: "/settings", label: "설정", icon: "settings", section: "설정" },
+  // 버그 리포트(BUG-MAIN, 2026-08-06) — minRole 없음(전원 접근, 목록 가시 범위는 화면 내
+  // 스코프 분기 + RLS가 좁힌다). "업무"(대시보드~효율 지표, 일상 업무 수행 화면)에도
+  // "관리"(역할 게이트가 걸린 팀·조직 관리 화면)에도 속하지 않는다 — 버그 제보는 업무
+  // 산출물이 아니라 "이 제품을 어떻게 쓸지"에 관한 유틸리티 행위라 마찬가지로 전원 노출
+  // 유틸리티인 "설정" 곁에 둔다(설정 뒤 — 기존 항목 위치를 흔들지 않고 이어 붙인다).
+  {
+    href: "/bug-reports",
+    label: "버그 리포트",
+    icon: "bug_report",
+    section: "설정",
+    match: (p) => p === "/bug-reports" || p.startsWith("/bug-reports"),
+  },
 ];
 
 export function isNavActive(item: NavItem, pathname: string): boolean {
@@ -106,8 +146,18 @@ const ROLE_RANK: Record<UserRole, number> = { MEMBER: 1, LEADER: 2, ADMIN: 3 };
  * 역할 **조회 중**과 "팀 미배정"은 다르다 — 조회 중에는 호출부가 minRole 있는 항목을
  * 아예 렌더하지 않는다(아래 Sidebar의 loading 분기). 노출 여부는 UX이며 접근 차단은
  * proxy 가드와 RLS가 한다(07_screen/01_standards.md §1-3).
+ *
+ * **sysAdminOnly 항목은 minRole 사다리를 타지 않는다**(D-32) — is_sys_admin 축 하나만 본다.
+ * isSysAdmin=null(조회 중)은 **숨김**이다: minRole 항목의 깜빡임 방지와 같은 이유로,
+ * 잠깐 보였다 사라지는 관리 메뉴는 잘못된 권한 신호로 읽힌다.
+ * 세 번째 인자를 생략하면 종전과 동일하게 동작한다 — sysAdminOnly 항목만 숨겨진다.
  */
-export function isNavVisible(item: NavItem, role: UserRole | null): boolean {
+export function isNavVisible(
+  item: NavItem,
+  role: UserRole | null,
+  isSysAdmin: boolean | null = null,
+): boolean {
+  if (item.sysAdminOnly) return isSysAdmin === true;
   if (!item.minRole) return true;
   if (!role) return item.minRole !== "ADMIN";
   return ROLE_RANK[role] >= ROLE_RANK[item.minRole];
@@ -119,26 +169,42 @@ export function isNavVisible(item: NavItem, role: UserRole | null): boolean {
  * 하이브리드 admin(profiles.is_admin)이 전역 정본이다(F-AUTH-12 · ADR-25).
  * team_members.role='ADMIN'은 0880에서 봉인돼 팀 역할만으로는 admin을 알 수 없어,
  * useTeamRole이 이미 admin을 실효 ADMIN으로 승격해 role에 실어 준다(admin ⊃ leader).
+ *
+ * **sys_admin 축(D-32)은 여기서 따로 읽는다** — useTeamRole은 is_admin만 보고 sys_admin을
+ * 승격시키지 않는다(0840 주석: sys_admin은 조직 화면에서 자기 팀 역할 그대로 동작한다).
+ * 그래서 role에 섞지 않고 **별도 값**으로 내보낸다. roleLoading과도 분리한다: 두 조회는
+ * 서로 다른 쿼리라 완료 시점이 다르고, 하나로 합치면 늦은 쪽이 빠른 쪽 항목까지 붙잡는다.
  */
-export function useNavRole(): { role: UserRole | null; roleLoading: boolean } {
+export function useNavRole(): {
+  role: UserRole | null;
+  roleLoading: boolean;
+  /** null = 조회 중 (useIsSysAdmin의 계약) */
+  isSysAdmin: boolean | null;
+} {
   const { role, loading } = useTeamRole();
-  return { role, roleLoading: loading };
+  const isSysAdmin = useIsSysAdmin();
+  return { role, roleLoading: loading, isSysAdmin };
 }
 
 /**
  * 섹션별로 노출할 항목 — 역할 확정 전에는 역할 게이트가 걸린 항목을 렌더하지 않는다.
  * 잠깐 보였다 사라지는 깜빡임이 잘못된 권한 신호로 읽히는 것을 막는다.
+ *
+ * sysAdminOnly 항목은 roleLoading과 무관하다 — 판정 축이 다르기 때문이다. 그 항목의
+ * "조회 중 숨김"은 isSysAdmin === null이 담당한다(isNavVisible). 네 번째 인자를 생략하면
+ * 종전 호출과 동일하게 동작하고, sysAdminOnly 항목만 숨겨진다.
  */
 export function visibleNavItems(
   section: NavSection,
   role: UserRole | null,
   roleLoading: boolean,
+  isSysAdmin: boolean | null = null,
 ): NavItem[] {
-  return NAV_ITEMS.filter(
-    (item) =>
-      item.section === section &&
-      (roleLoading ? !item.minRole : isNavVisible(item, role)),
-  );
+  return NAV_ITEMS.filter((item) => {
+    if (item.section !== section) return false;
+    if (item.sysAdminOnly) return isSysAdmin === true;
+    return roleLoading ? !item.minRole : isNavVisible(item, role, isSysAdmin);
+  });
 }
 
 /**
@@ -213,7 +279,7 @@ export function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
   const profile = useProfile();
-  const { role, roleLoading } = useNavRole();
+  const { role, roleLoading, isSysAdmin } = useNavRole();
   const { collapsed, toggle } = useCollapsedSections();
 
   const handleLogout = async () => {
@@ -232,7 +298,7 @@ export function Sidebar() {
 
       <nav className="app-sidebar__nav" aria-label="주 메뉴">
         {NAV_SECTIONS.map((section) => {
-          const items = visibleNavItems(section, role, roleLoading);
+          const items = visibleNavItems(section, role, roleLoading, isSysAdmin);
           if (items.length === 0) return null;
           const isCollapsed = collapsed.includes(section);
           // 접힌 섹션 안에 현재 화면이 있으면 헤더에 활성 표식을 남긴다 —

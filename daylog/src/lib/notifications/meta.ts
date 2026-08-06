@@ -99,6 +99,12 @@ export const NOTIFICATION_KIND_ICON: Record<NotificationKind, string> = {
   TEAM_DIGEST: "summarize",
   INVITE_EXPIRING: "schedule_send",
   MAIL_SEND_FAILED: "mail_off",
+  // 버그리포트 3종 — 접수는 사이드바 항목과 같은 bug_report로 묶어 "어디서 온 알림인지"를
+  // 아이콘만으로 잇고, 해결·상태 변경은 같은 뜻의 기존 아이콘을 재사용한다
+  // (ISSUE_RESOLVED=check_circle · TASK_STATUS_CHANGED=sync_alt — 시각 언어 일관).
+  BUG_REPORT_SUBMITTED: "bug_report",
+  BUG_REPORT_RESOLVED: "check_circle",
+  BUG_REPORT_STATUS_CHANGED: "sync_alt",
 };
 
 /** kind → 짧은 분류 라벨. 제목이 이미 문장이라 이 값은 보조 표기(스크린리더·툴팁)로 쓴다 */
@@ -129,6 +135,9 @@ export const NOTIFICATION_KIND_LABEL: Record<NotificationKind, string> = {
   TEAM_DIGEST: "팀 다이제스트",
   INVITE_EXPIRING: "초대 만료 임박",
   MAIL_SEND_FAILED: "메일 발송 실패",
+  BUG_REPORT_SUBMITTED: "버그 제보 접수",
+  BUG_REPORT_RESOLVED: "버그 해결",
+  BUG_REPORT_STATUS_CHANGED: "버그 처리 상태 변경",
 };
 
 export function notificationIcon(kind: NotificationKind): string {
@@ -160,6 +169,9 @@ const LINK_ROUTE_LABEL: Record<string, string> = {
   "/admin/users": "직원 관리",
   "/timesheet": "타임시트",
   "/settings": "설정",
+  // 버그리포트 딥링크는 `/bug-reports?report={id}` — 쿼리에 task가 없어 이 표로 떨어진다.
+  // 항목을 두지 않으면 문구가 "바로가기"로 뭉개진다.
+  "/bug-reports": "버그 리포트",
 };
 
 /**

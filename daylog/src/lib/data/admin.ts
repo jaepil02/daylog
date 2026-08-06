@@ -114,6 +114,33 @@ export function useAdminUsers(): AdminUsersState {
   };
 }
 
+/**
+ * 관리자(is_admin) 계정 목록 — **sys_admin 전용**(ADMIN-MANAGERS, D-32).
+ *
+ * useAdminUsers와 같은 계약(AdminUsersState)이다: 화면이 5상태(로딩·에러·0건·필터 0건·정상)를
+ * 구분해야 해서 조회 상태를 함께 돌려준다. 응답 타입도 같은 AdminUser다 — 서버가 같은 합성을
+ * 쓰고 필터만 다르기 때문이다(api/admin/_lib/accounts.ts).
+ *
+ * 최종 강제는 화면이 아니라 Route Handler의 requireSysAdmin이다 — admin이 이 훅을 불러도 403이다.
+ */
+export function useAdminManagers(): AdminUsersState {
+  const query = useQuery({
+    queryKey: qk.adminManagers,
+    queryFn: async () => {
+      const { users } = await getJson<{ users: AdminUser[] }>(
+        "/api/admin/managers",
+      );
+      return users;
+    },
+  });
+  return {
+    users: query.data ?? null,
+    isLoading: query.isPending,
+    isError: query.isError,
+    refetch: () => void query.refetch(),
+  };
+}
+
 export function useAdminTeams(enabled = true): AdminTeam[] | null {
   const query = useQuery({
     queryKey: qk.adminTeams,
@@ -150,13 +177,35 @@ export interface InviteInput {
   displayName: string;
   teamId: string;
   role: "LEADER" | "MEMBER";
-  /** 전역 admin 부여(profiles.is_admin) — 발급 폼 체크박스(2026-07-26 확정) */
-  isAdmin?: boolean;
+  // isAdmin은 2026-08-06(D-32)에 제거됐다 — 관리자 발급은 sys_admin의 inviteManager 경로다.
+  // 서버도 이 플래그를 403으로 거부한다(api/admin/invite/route.ts).
 }
 
 export async function inviteUser(input: InviteInput): Promise<void> {
   await postJson("/api/admin/invite", input);
   await invalidateAdminUsers();
+}
+
+/** 관리자 계정 발급 입력 — **팀·역할이 없다**(is_admin은 조직 축에서 전역이라 팀 소속이 요건이 아니다) */
+export interface InviteManagerInput {
+  email: string;
+  displayName: string;
+}
+
+/**
+ * 관리자(is_admin) 계정 발급 — sys_admin 전용. 초대 메일 + 원자 시드까지 서버가 한다.
+ *
+ * 무효화 대상이 adminManagers **와** adminUsers 둘 다인 이유: 발급된 계정은 관리자 목록에도,
+ * 전건을 보여 주는 직원 관리 목록에도 새로 나타난다. 두 화면을 한 사람이 동시에 보진 않지만
+ * (상호배타 축), 캐시가 남은 채 계정이 전환되면 낡은 목록을 보게 된다.
+ */
+export async function inviteManager(input: InviteManagerInput): Promise<void> {
+  await postJson("/api/admin/managers", input);
+  const client = getQueryClient();
+  await Promise.all([
+    client?.invalidateQueries({ queryKey: qk.adminManagers }),
+    client?.invalidateQueries({ queryKey: qk.adminUsers }),
+  ]);
 }
 
 export async function resendInvite(userId: string): Promise<void> {

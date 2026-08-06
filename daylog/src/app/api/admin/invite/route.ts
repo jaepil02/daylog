@@ -1,8 +1,14 @@
-// POST /api/admin/invite — 계정 발급(초대 메일 + 원자 시드). service role 서버 전용.
+// POST /api/admin/invite — **팀장·팀원** 계정 발급(초대 메일 + 원자 시드). service role 서버 전용.
 // (docs/06_api/15_admin.md §1 · F-AUTH-06·F-ONB-03 · REQ-AUTH-11·12·REQ-ONB-05)
 //
 // 처리: 1) admin 가드 통과 후 service role 생성 → 2) inviteUserByEmail(계정 생성 + 초대 링크)
 //       → 3) 반환 user.id로 원자 시드 → 4) 시드 실패 시 보상 삭제(deleteUser).
+//
+// **isAdmin 플래그는 2026-08-06(D-32)에 폐지됐다.** 계정 계층이 sys_admin → admin → 팀장·팀원으로
+// 확정되면서 admin 계정 발급은 sys_admin의 일이 됐다(/api/admin/managers). 이 라우트는 admin
+// 세션이 통과하므로 isAdmin을 계속 받으면 **admin이 admin을 만드는 경로**가 남아 계층이 무너진다.
+// 무시하지 않고 403으로 **거부**한다 — 조용히 떨어뜨리면 호출부가 "권한을 줬다"고 오해한 채
+// 권한 없는 계정을 발급하게 된다.
 
 export const runtime = "nodejs";
 
@@ -35,8 +41,16 @@ export async function POST(request: NextRequest) {
   const displayName = String(body.displayName ?? "").trim();
   const teamId = String(body.teamId ?? "");
   const role = body.role;
-  // 전역 admin 부여(15_admin.md, 2026-07-26 확정) — 명시적 true만 인정한다
-  const isAdmin = body.isAdmin === true;
+
+  // admin 부여 시도 거부 — 이 경로로는 관리자를 만들 수 없다(위 주석 · D-32).
+  // 검증보다 먼저 판정한다: 다른 필드가 잘못돼 400이 나면 "형식만 고치면 되는 요청"으로 읽힌다.
+  if (body.isAdmin === true) {
+    return errorResponse(
+      "team.not_sys_admin",
+      403,
+      "관리자 계정은 이 경로로 발급할 수 없습니다. 시스템 관리자의 '관리자 관리'에서 발급합니다.",
+    );
+  }
 
   // 입력 검증(서버 최종) — REQ-AUTH-11
   if (!EMAIL_RE.test(email)) {
@@ -127,7 +141,7 @@ export async function POST(request: NextRequest) {
       displayName,
       teamId,
       role,
-      isAdmin,
+      // isAdmin은 넘기지 않는다 — seed 기본값 false다. 이 경로는 팀장·팀원 전용이다(D-32).
     });
   } catch {
     const { error: delErr } = await admin.auth.admin.deleteUser(

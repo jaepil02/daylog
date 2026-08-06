@@ -143,13 +143,15 @@ export function BoardView() {
   /**
    * 담당자 필터·상세 열림은 허브 3뷰 공통 상태다
    * (F-TEAM-06, (views)/layout의 BoardHubProvider 소유).
-   * 프로젝트 필터(D-30)도 같은 컨텍스트 소유 — 담당자 필터와 AND로 결합해 적용한다.
+   * 프로젝트 필터(D-30)·팀 필터도 같은 컨텍스트 소유 — 세 축을 AND로 결합해 적용한다.
    */
   const {
     assigneeFilter,
     setAssigneeFilter,
     projectFilter,
     setProjectFilter,
+    teamFilter,
+    setTeamFilter,
     openTask,
   } = useBoardHub();
   /** 빠른 추가의 team_id — 고를 팀이 없으면(팀원 세션) 추가 표면 자체를 내지 않는다 */
@@ -177,8 +179,10 @@ export function BoardView() {
     return map;
   }, [tasks]);
 
-  // 담당자·프로젝트 필터는 이미 로드된 tasks의 클라이언트 필터링이다(추가 쿼리 없음).
-  // "none" 센티널은 project_id가 NULL인(사내·간접 업무) 태스크만 남긴다.
+  // 담당자·프로젝트·팀 필터는 이미 로드된 tasks의 클라이언트 필터링이다(추가 쿼리 없음).
+  // 세 축은 순차 filter로 걸리므로 곧 AND 결합이다.
+  // "none" 센티널은 project_id가 NULL인(사내·간접 업무) 태스크만 남긴다. 팀에는 대응하는
+  // 센티널이 없다 — team_id가 NOT NULL이라 미배정 태스크 자체가 존재하지 않는다(0040).
   const visibleTasks = useMemo(() => {
     let result = tasks ?? [];
     if (assigneeFilter) {
@@ -190,8 +194,11 @@ export function BoardView() {
           ? result.filter((t) => t.projectId === null)
           : result.filter((t) => t.projectId === projectFilter);
     }
+    if (teamFilter) {
+      result = result.filter((t) => t.teamId === teamFilter);
+    }
     return result;
-  }, [tasks, assigneeFilter, projectFilter]);
+  }, [tasks, assigneeFilter, projectFilter, teamFilter]);
 
   /** 화면에 그리는 컬럼(필터 반영) */
   const storeCols = useMemo<ColumnMap>(
@@ -536,10 +543,13 @@ export function BoardView() {
     <div className="board-page">
       {tasks === null ? (
         <BoardSkeleton />
-      ) : (assigneeFilter !== null || projectFilter !== null) &&
+      ) : (assigneeFilter !== null ||
+          projectFilter !== null ||
+          teamFilter !== null) &&
         visibleTasks.length === 0 ? (
         // 데이터 부재와 필터 결과 부재를 구분해 사유를 병기한다(07_screen/08 빈 상태 행).
-        // 담당자·프로젝트 두 축이 생겨 문구를 "조건"으로 일반화하고, 해제도 두 축 모두 되돌린다.
+        // 담당자·프로젝트·팀 세 축이라 문구는 "조건"으로 일반화하고, 해제는 세 축 모두 되돌린다
+        // (한 축이라도 남겨 두면 버튼을 눌러도 화면이 그대로여서 고장으로 보인다).
         <EmptyState
           icon="filter_alt_off"
           title="선택한 조건의 태스크가 없습니다"
@@ -550,6 +560,7 @@ export function BoardView() {
               onClick={() => {
                 setAssigneeFilter(null);
                 setProjectFilter(null);
+                setTeamFilter(null);
               }}
             >
               필터 해제

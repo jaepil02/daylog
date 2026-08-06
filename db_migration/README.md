@@ -67,6 +67,11 @@
 ```
 0001 … 0680        스키마·함수·트리거·RLS
 0690 · 0691        2026-08-02 복원분
+0700 … 0790        프로젝트·산출물·마일스톤·체크리스트
+0800 · 0810 · 0820 버그리포트 (테이블·헬퍼·트리거 / RLS / RPC)
+0830               tasks_select 개정 (프로젝트 축을 PM/PL 한정으로 축소)
+0840               admin·sys_admin 상호배타 + 부여 권한 이관 ← 0800 선행
+0850               profiles_select에 sys_admin 축 추가        ← 0800 선행
 0900               마스터 (categories · app_settings · holidays)
 0930               계정      ← 0940 이후 파일들의 FK 선행 조건
 0940               조직
@@ -74,9 +79,17 @@
 0960               기록
 0970               달력
 1000               Storage 버킷 · Realtime
+1010               project-docs 버킷
+1020               bug-files 버킷            ← 0800·0810 선행(정책이 bug_reports를 참조)
+1030               (건너뛴다 — 아래 참조)
+1040               sys_admin 전용 계정 시드   ← 실효 부트스트랩
 ```
 
 `0910_seed_org.sql`은 자동 순서에서 건너뛴다 — 플레이스홀더가 채워지지 않으면 `raise exception`으로 롤백되도록 설계돼 있어, 수동 부트스트랩 때만 값을 넣고 쓴다.
+
+**⚠ `1030_sys_admin_bootstrap.sql`도 신규 환경에서는 건너뛴다.** 이 파일은 `is_admin = true` 계정에 `is_sys_admin = true`를 부여하는 멱등 UPDATE인데, **0840이 두 축을 상호배타로 못 박으면서 그 부여가 CHECK 위반(23514)이 됐다.** 0840은 제약을 걸기 전에 겸임 행을 정리(is_sys_admin 회수)하므로, 순서대로 적용하면 1030은 실행 자체가 실패한다. 기록 보존을 위해 파일은 남기되 실행 대상에서 뺀다.
+
+**실효 부트스트랩은 `1040_seed_sys_admin_account.sql`이다** — 겸임 계정을 승격시키는 대신 `sys_admin@daylog.it.kr` **전용 계정**을 만든다(is_admin=false · is_sys_admin=true). 계정 시드(0930) 뒤에 와야 하는 것은 같지만 이유가 다르다: 0930의 계정을 승격시키는 게 아니라 같은 패턴으로 새 계정을 심으므로 FK 선행 조건이 아니라 **일관성**(계정 생성 절차를 한곳에 모음) 때문이다. `profiles_is_sys_admin_guard`는 BEFORE UPDATE OF라 INSERT에 발화하지 않으므로 가드에 막히지 않는다.
 
 `_applied_only/`는 실행 대상이 아니다.
 

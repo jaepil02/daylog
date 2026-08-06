@@ -804,7 +804,13 @@ export type NotificationKind =
   | "TASK_DUE_SOON"
   | "TEAM_DIGEST"
   | "INVITE_EXPIRING"
-  | "MAIL_SEND_FAILED";
+  | "MAIL_SEND_FAILED"
+  // 버그리포트 축(2026-08-06 · 0800 트리거 + 0820 RPC) — 접수는 전 sys_admin에게,
+  // 해결·상태 변경은 작성자에게. 딥링크는 `/bug-reports?report={id}`이며 task_id는 싣지 않는다
+  // (tasks FK라 리포트 id를 넣을 수 없다 — 계약 §1 알림 표의 ⚠).
+  | "BUG_REPORT_SUBMITTED"
+  | "BUG_REPORT_RESOLVED"
+  | "BUG_REPORT_STATUS_CHANGED";
 
 /** 알림 그룹 — 화면 필터 칩 축(전체/업무/이슈·댓글/팀·계정/휴가) */
 export type NotificationGroup = "task" | "issue_comment" | "team_account" | "leave";
@@ -831,6 +837,12 @@ export const NOTIFICATION_GROUP_KINDS: Record<NotificationGroup, NotificationKin
     "DOC_REVIEW_REQUESTED",
     "DOC_APPROVED",
     "DOC_REJECTED",
+    // 버그리포트 3종도 이 그룹이다 — 제보→처리→해결 흐름이 ISSUE_REPORTED·ISSUE_RESOLVED와
+    // 같은 축이고, 딥링크가 태스크가 아니라(/bug-reports?report=) task 그룹의 전제(task_id 적재)를
+    // 만족하지 못한다. DOC_* 3종을 여기 둔 것과 같은 논증이다.
+    "BUG_REPORT_SUBMITTED",
+    "BUG_REPORT_RESOLVED",
+    "BUG_REPORT_STATUS_CHANGED",
   ],
   team_account: [
     "TEAM_ASSIGNED",
@@ -861,6 +873,10 @@ export const SNOOZABLE_KINDS: ReadonlySet<NotificationKind> = new Set<Notificati
   "HANDOVER_RECEIVED",
   "ISSUE_REPORTED",
   "TASK_DUE_SOON",
+  // 접수 알림만 스누즈 대상이다 — sys_admin이 "나중에 처리"할 수 있는 행동 요구형이라
+  // ISSUE_REPORTED와 같은 축이다. BUG_REPORT_RESOLVED·BUG_REPORT_STATUS_CHANGED는 작성자에게
+  // 가는 결과 통지(행동 요구 없음)라 이 집합의 정의("행동 요구형만")에 들어가지 않는다.
+  "BUG_REPORT_SUBMITTED",
 ]);
 
 /**
@@ -881,6 +897,45 @@ export interface AppNotification {
   /** ISO — 알림 스누즈(서버 영속, 슬롯 기록 스누즈와 별개 축) */
   snoozeUntil: string | null;
   createdAt: string;
+}
+
+// ── 버그 리포트 ─────────────────────────────────────────────────────────────
+//
+// bug_reports / bug_report_attachments — 사용자 제보와 sys_admin 처리(계약
+// .omc/handoffs/bug_reports_contract.md §1·§2). 권한 축이 둘로 갈린다:
+//  - 작성자는 **PENDING일 때만** 내용 수정·첨부 추가/삭제·리포트 삭제가 가능하다(RLS + 컬럼 가드).
+//  - status·resolution·resolver_id·resolved_at은 sys_admin RPC(update_bug_report_status) 전용이다 —
+//    직접 UPDATE는 컬럼 가드 트리거가 bug_report.field_locked로 막는다.
+
+/** PENDING=대기중 · IN_PROGRESS=진행중 · RESOLVED=해결 (public.bug_report_status) */
+export type BugReportStatus = "PENDING" | "IN_PROGRESS" | "RESOLVED";
+
+/** bug_report_attachments 1행 — append-only(UPDATE 정책 없음, 교체 = 삭제 후 재업로드) */
+export interface BugReportAttachment {
+  id: string;
+  fileName: string;
+  fileSize: number;
+  mimeType: string;
+  /** Storage 오브젝트 키 {bug_report_id}/{uuid}_{filename} — 버킷명(`bug-files`) 미포함 */
+  storagePath: string;
+  createdAt: string;
+}
+
+/** bug_reports 1행 + 첨부 목록 */
+export interface BugReport {
+  id: string;
+  reporterId: string;
+  /** 표시명 조회 실패·범위 밖(profiles_select)이면 null — 화면이 "알 수 없음"으로 접는다 */
+  reporterName: string | null;
+  content: string;
+  status: BugReportStatus;
+  /** 해결내역(선택) — RESOLVED 전이에서만 채워지고, 다른 상태로 되돌리면 NULL로 초기화된다 */
+  resolution: string | null;
+  resolverId: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  attachments: BugReportAttachment[];
 }
 
 /** 공통 에러 — {domain}.{snake_case} 코드 체계 */

@@ -44,6 +44,8 @@ export function GanttView() {
     setAssigneeFilter,
     projectFilter,
     setProjectFilter,
+    teamFilter,
+    setTeamFilter,
     openTask,
   } = useBoardHub();
   const { isLeader } = useTeamRole();
@@ -138,12 +140,13 @@ export function GanttView() {
       links,
       memberNames,
       assigneeFilter,
-      // 프로젝트 필터(D-30) — assigneeFilter와 AND로 결합해 gantt-adapter가 적용한다.
+      // 프로젝트 필터(D-30)·팀 필터 — assigneeFilter와 AND로 결합해 gantt-adapter가 적용한다.
       projectFilter,
+      teamFilter,
       // 마감 초과 판정 기준 시각. deps가 바뀔 때만 다시 읽으므로 렌더마다 흔들리지 않는다.
       nowIso: new Date().toISOString(),
     });
-  }, [tasks, links, memberNames, assigneeFilter, projectFilter]);
+  }, [tasks, links, memberNames, assigneeFilter, projectFilter, teamFilter]);
 
   const taskIndex = useMemo(
     () => new Map((tasks ?? []).map((t) => [t.id, t])),
@@ -208,6 +211,7 @@ export function GanttView() {
             onClick={() => {
               setAssigneeFilter(null);
               setProjectFilter(null);
+              setTeamFilter(null);
             }}
           >
             필터 해제

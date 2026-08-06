@@ -5,7 +5,7 @@
 > **개정일**: 2026-08-01 — 행 선택 동작을 **즉시 딥링크 이동에서 상세 팝업 + 선택적 바로가기**로 정정(2026-07-30 확정)
 > **원천**: daylog/src/app/(app)/notifications/page.tsx · components/notifications/* · lib/notifications/meta.ts · lib/realtime/notifications.ts · lib/data/mutations/notifications.ts (.omc/handoffs/asbuilt/component_facts.md §5 · screen_verify_20260801.md §2.6 · notifications_facts.md 전체)
 
-알림센터는 구 22본 인벤토리에 없던 **신설 화면**이다(커밋 b5377a8, 2026-07-28). 인앱 알림 단일 채널(메일 병행 없음)이며, 기록 경로는 private.push_notification(security definer)과 service role뿐이다. 알림 kind 17종·발화 트리거 등 DB 계약 상세는 [../02_features/15_notifications.md](../02_features/15_notifications.md)·[../05_database/13_notifications.md](../05_database/13_notifications.md)가 정본이고, 본 문서는 화면 표면만 기술한다.
+알림센터는 구 22본 인벤토리에 없던 **신설 화면**이다(커밋 b5377a8, 2026-07-28). 인앱 알림 단일 채널(메일 병행 없음)이며, 기록 경로는 private.push_notification(security definer)과 service role뿐이다. 알림 kind **29종**·발화 트리거 등 DB 계약 상세는 [../02_features/15_notifications.md](../02_features/15_notifications.md)·[../05_database/13_notifications.md](../05_database/13_notifications.md)가 정본이고, 본 문서는 화면 표면만 기술한다.
 
 ---
 
@@ -127,7 +127,7 @@ DB CHECK·앱 타입이 정확히 일치한다. 구 설계의 18종(TIMESHEET_CO
 | Sidebar.NavUnreadBadge | 데스크톱 좌측 네비 "알림" 항목 우측 | F-NTF-10 |
 | AppShell.TopbarBell | 모바일 앱바 우측 벨(데스크톱은 앱바 자체가 숨겨짐) | F-NTF-10 |
 
-두 곳 모두 count===null(로딩)이거나 count≤0이면 배지 자체를 렌더하지 않는다(빈 배지가 "0건 있음"으로 오독되는 것 방지). 99 초과는 "99+". 정본은 [01_standards.md](./01_standards.md) §4(3섹션 11항목)와 [../02_features/11_common.md](../02_features/11_common.md)(F-CMN-03·04)가 공유한다.
+두 곳 모두 count===null(로딩)이거나 count≤0이면 배지 자체를 렌더하지 않는다(빈 배지가 "0건 있음"으로 오독되는 것 방지). 99 초과는 "99+". 정본은 [01_standards.md](./01_standards.md) §4(3섹션 13항목)와 [../02_features/11_common.md](../02_features/11_common.md)(F-CMN-03·04)가 공유한다.
 
 ## 미구현 잔여 (참고 — 정본은 [01_overview/05_priorities_roadmap.md](../01_overview/05_priorities_roadmap.md))
 

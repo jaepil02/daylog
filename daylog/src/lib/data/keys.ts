@@ -15,6 +15,12 @@ export const qk = {
   profile: ["profile"] as const,
   /** 전역 admin 판정(profiles.is_admin) */
   isAdmin: ["is-admin"] as const,
+  /**
+   * 시스템 관리자 판정(profiles.is_sys_admin) — 버그리포트 처리 축.
+   * isAdmin과 **별도 키**다: 두 축은 서로 포함 관계가 아니며(부트스트랩으로 초기값만 겹친다),
+   * 같은 키를 쓰면 한쪽 화면 분기가 다른 쪽 캐시로 갱신된다.
+   */
+  isSysAdmin: ["is-sys-admin"] as const,
   /** categories는 전사 공용 단일 세트다 — 사용자 축이 없다 */
   categories: ["categories"] as const,
   notificationSettings: ["notification-settings"] as const,
@@ -119,6 +125,13 @@ export const qk = {
   // ── 직원 관리(ADMIN-USERS) ────────────────────────────────────────────────
   /** service role Route Handler로 합성한 직원 목록(계정·초대 상태) */
   adminUsers: ["admin-users"] as const,
+  /**
+   * 관리자(is_admin) 계정 목록 — sys_admin 전용 화면(D-32).
+   * adminUsers와 **별도 키**다: 같은 합성이지만 서버가 필터한 결과가 달라(전건 vs is_admin만)
+   * 키를 공유하면 한쪽 화면이 다른 쪽 캐시를 덮어 목록이 뒤바뀐다. 두 화면은 상호배타 축의
+   * 사용자가 각각 보므로(admin ↔ sys_admin) 캐시를 합칠 이득도 없다.
+   */
+  adminManagers: ["admin-managers"] as const,
   /** 발급·역할 폼용 전체 팀 목록(service role) */
   adminTeams: ["admin-teams"] as const,
   /** 인수인계 미리보기 — 대상자 id 마지막 자리 */
@@ -128,6 +141,15 @@ export const qk = {
   // ── 팀·권한 ──────────────────────────────────────────────────────────────
   myTeams: ["my-teams"] as const,
   teamMembers: (teamId: string) => ["team-members", teamId] as const,
+  /**
+   * 팀 id → 팀명 해석(teams). displayNames와 **같은 규약**이다 — 대상 id 목록이 그대로 키에
+   * 들어가고(목록이 다르면 다른 질의다), 호출부가 정렬·중복 제거를 마친 배열을 넘긴다.
+   *
+   * myTeams와 키를 나누는 이유: 저쪽은 "내가 속한 팀"(소속 축)이고 이쪽은 "화면에 뜬 대상의
+   * 팀 이름"(해석 축)이다. admin은 소속 밖 팀의 태스크도 보므로 소속 목록으로는 그 이름을
+   * 채울 수 없다 — 같은 키에 담으면 한쪽이 다른 쪽의 부분집합으로 캐시를 덮는다.
+   */
+  teamNames: (teamIds: readonly string[]) => ["team-names", teamIds] as const,
   /**
    * team_overview RPC. 기간을 주면 효율 축이 그 기간으로 집계되므로 **기간까지 키에 넣는다** —
    * 넣지 않으면 기간을 바꿔도 첫 조회 결과가 그대로 재사용된다. 기간 없는 호출(팀 관리 표)은
@@ -183,6 +205,16 @@ export const qk = {
    */
   timesheetPreview: (userId: string, from: string, to: string) =>
     ["timesheet-preview", userId, from, to] as const,
+
+  // ── 버그 리포트 ───────────────────────────────────────────────────────────
+  /**
+   * 버그리포트 목록 — scope("mine" | "all")가 키에 들어간다.
+   *
+   * 두 스코프가 캐시를 공유할 수 없는 이유: "all"은 sys_admin 화면 분기 전용이고 서버(RLS)가
+   * 이미 범위를 좁혀 돌려주므로, 같은 키를 쓰면 내 리포트 탭이 전체 목록으로 덮인다.
+   * 대상자 축은 항상 본인/전체 둘뿐이라 keys.ts의 "대상자 id 마지막 자리" 규약 대상이 아니다.
+   */
+  bugReports: (scope: "mine" | "all") => ["bug-reports", scope] as const,
 
   // ── 근무 스케줄·회사 정책 ─────────────────────────────────────────────────
   /** 일별 근무 window — 대상자 id 마지막 자리(본인은 null) */

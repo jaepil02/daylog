@@ -2,6 +2,7 @@
 
 > **대상**: DayLog 전 문서·구현·검증의 도메인 용어 정의
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-06 — 계정 계층(D-32 · db_migration/0800·0840) 반영: **시스템 관리자(sys_admin) · 계정 계층 · 버그 제보** 용어 신설 · 역할 판정 헬퍼 5종 → **6종**(private.is_sys_admin)
 > **개정일**: 2026-08-01 — 효율 v6(db_migration/0630)·간트 링크(0680)·미사용 오브젝트 정리(0640) 반영. 폐지 용어 5종(배분 투입 분·생산성 가중치·제한 시간·타임시트 확정/스냅샷·전역 스누즈)을 걷어내고 신설 용어 5종을 등재. 시간 축을 셋에서 **둘**로 축소
 > **원천**: [../02_features](../02_features/README.md) · [../05_database](../05_database/README.md) · .omc/handoffs/asbuilt/{app_facts,db_facts,notifications_facts}.md · 라이브 Supabase 실측(2026-08-01)
 
@@ -93,7 +94,7 @@ DayLog 설계 문서 전반에서 쓰는 도메인 용어를 단일하게 정의
 | 용어 | 정의 |
 |------|------|
 | 소유자 격리 | 모든 업무 테이블에서 기본은 소유자 본인(auth.uid())의 행만 접근하도록 RLS로 강제하는 것 |
-| 읽기 확장 | 소유자 격리를 넘어 팀장·관리자에게 여는 명시 정책. SELECT 정책이 private.is_my_member를 직접 부르는 테이블은 **tasks · leaves · notification_settings · daily_work_schedules · task_issues 5종**이며(2026-08-01 라이브 pg_policies 실측) **work_logs·work_log_entries는 확장하지 않는다**. profiles는 축이 달라 별도다 — private.shares_team(같은 팀이면 열림)과 is_admin을 쓴다. task_activities · task_comments · task_attachments · task_links는 자체 확장 없이 tasks의 가시성을 상속한다 |
+| 읽기 확장 | 소유자 격리를 넘어 팀장·관리자에게 여는 명시 정책. SELECT 정책이 private.is_my_member를 직접 부르는 테이블은 **tasks · leaves · notification_settings · daily_work_schedules · task_issues 5종**이며(2026-08-01 라이브 pg_policies 실측) **work_logs·work_log_entries는 확장하지 않는다**. profiles는 축이 달라 별도이며 **2026-08-06(0850)부터 4축**이다 — 본인 · private.shares_team(같은 팀이면 열림) · private.is_admin · **private.is_sys_admin**(라이브 pg_policies 실측). sys_admin 축을 더한 이유는 그 계정이 어느 팀에도 속하지 않고 is_admin도 아니어서 종전 3축으로는 **버그리포트 목록의 작성자명이 전부 "확인 불가"** 가 됐기 때문이다 — 제보 본문은 이미 전량 열려 있는데 이름만 가리는 것은 보호가 아니라 결손이다(reporter_id는 그대로 보여 익명성이 생기지도 않는다). **UPDATE 축은 넓히지 않았다.** task_activities · task_comments · task_attachments · task_links는 자체 확장 없이 tasks의 가시성을 상속한다 |
 | 가시성 상속 | 대상 태스크가 호출자에게 보이는지로 종속 자원(task_activities · task_comments · task_attachments)의 접근을 판정하는 방식 |
 | 집계 노출 | 팀원 기록을 팀장·관리자에게 보여주는 유일한 경로. security definer 집계 함수(team_overview · member_summary · member_task_entries)가 담당하며 **반환 타입에 memo를 포함하지 않는다** |
 | 감사 로그 | team_access_logs의 행들. 팀 집계 함수 호출 시 definer 함수가 기록한다 |
@@ -102,7 +103,7 @@ DayLog 설계 문서 전반에서 쓰는 도메인 용어를 단일하게 정의
 | 비활성화 | 퇴사·휴직자의 계정을 삭제하지 않고 로그인만 막는 처리(ban) |
 | 인수인계 | 비활성화 대상자의 진행 중 태스크를 지정한 인수자에게 일괄 이관하는 도구. 업무 기록은 이관하지 않는다 |
 | security invoker | DB 함수를 호출자 권한으로 실행해 RLS를 그대로 통과시키는 옵션. 공개 집계·통계 함수의 원칙이다 |
-| security definer 예외 | invoker면 판정이 틀리는 자리에만 쓰는 예외 — public 21종(**호출형 7 + 트리거 14**) + private 8종(9종 중 notify_status_label만 invoker), 합 **29종**. 호출형 7종은 calc_efficiency · complete_onboarding · handover_user · member_summary · member_task_entries · reassign_task · team_overview다(2026-08-01 라이브 pg_proc.prosecdef 실측) |
+| security definer 예외 | invoker면 판정이 틀리는 자리에만 쓰는 예외 — **public 35종**(호출형 16 + 트리거 19) + **private 16종**(17종 중 notify_status_label만 invoker), 합 **51종**(2026-08-06 라이브 pg_proc.prosecdef 실측). 호출형 16종은 앱 RPC 30종 중 definer인 것과 같은 집합이며 정본은 [../06_api/README.md](../06_api/README.md)의 앱 RPC 표다. **종전 판의 29종은 2026-08-01 값이라 프로젝트·산출물·버그리포트 축 신설분이 빠져 있었다** |
 | 컬럼 가드 | RLS가 컬럼 권한을 표현하지 못하므로 BEFORE UPDATE 트리거로 특정 컬럼 변경을 막는 장치 |
 | append-only | 생성 후 UPDATE·DELETE 정책을 두지 않는 테이블 성격. ai_usage_logs · mail_logs · task_activities · team_access_logs · task_comments · notifications(INSERT 정책 자체가 없음)에 적용한다 |
 | service role | RLS를 우회하는 서버 전용 키. 계정 발급·비활성화·인수인계·크론·알림 재활성화 통지에만 최소로 쓴다 |
@@ -113,7 +114,10 @@ DayLog 설계 문서 전반에서 쓰는 도메인 용어를 단일하게 정의
 |------|------|
 | 팀 | teams의 한 행. 사용자는 team_members로 소속되며 역할은 팀별로 부여된다 |
 | 리딩 팀 | 어떤 사용자가 팀장 역할을 가진 팀들. private.led_team_ids가 반환하며 관리자에게는 전사로 확대된다 |
-| 역할 판정 헬퍼 | private 스키마의 security definer 함수군 — led_team_ids · my_team_ids · is_admin · is_my_member · shares_team 5종 |
+| 역할 판정 헬퍼 | private 스키마의 security definer 함수군 중 **조직 축** 판정 — led_team_ids · my_team_ids · is_admin · is_my_member · shares_team · **is_sys_admin** 6종(2026-08-06 · 0800). is_sys_admin은 private.is_admin과 완전 동형이며(language sql · stable · definer · fail-closed) profiles.is_sys_admin 한 컬럼만 본다. 프로젝트 축 헬퍼(my_project_ids · led_project_ids 등)는 별도 축이다 |
+| **시스템 관리자(sys_admin)** | profiles.is_sys_admin이 참인 계정. 권한 범위는 **버그리포트 처리와 관리자(admin) 계정 발급 둘뿐**이며 운영 관리자(is_admin)와 **상호배타**다(profiles_admin_axes_exclusive_chk · 0840). 조직 축에서는 일반 구성원이라 팀장·팀원으로 배정될 수 있고, 화면 역할 승격(useTeamRole)도 is_admin만 보므로 조직 화면에서는 자기 팀 역할 그대로 동작한다. 관리자 ⊃ 팀장 ⊃ 팀원 사다리에 **들지 않는 별개 축**이다 |
+| **계정 계층** | 계정 발급의 3단 위계 — sys_admin이 admin을 발급하고(/api/admin/managers), admin이 팀장·팀원을 발급한다(/api/admin/invite). **admin은 admin을 만들 수 없다** — 라우트를 나눠 가드를 파일 첫 줄에서 하나로 확정하고, invite 경로에서 isAdmin 플래그를 폐지했으며, DB가 상호배타 CHECK로 마지막을 막는다(3중 강제 · 2026-08-06 D-32) |
+| **버그 제보** | bug_reports의 한 행. 전 구성원이 작성하고 **본인 것만 보이며**(bug_reports_select = 작성자 OR sys_admin), 작성자는 **PENDING일 때만** 내용 수정·삭제할 수 있다. 상태·해결내역은 sys_admin 전용 RPC(update_bug_report_status)만 바꾼다. 첨부는 bug-files 버킷(비공개 · 10MB · 리포트당 5개)에 두고 **append-only**라 교체는 삭제 후 재업로드다. 태스크 이슈(task_issues)와 다른 축이다 — 이슈는 특정 태스크에 종속한 업무 사건이고 제보는 제품 결함 신고다 |
 | 할당 | 팀장·관리자가 tasks.user_id를 팀원으로 지정해 태스크를 만드는 것. 팀원은 태스크를 생성·삭제하지 않는다 |
 | 담당자 재지정 | 태스크의 담당자 변경. reassign_task RPC가 연결 기록의 태스크 연결을 해제한 뒤 담당자를 바꾼다 — 기록 자체는 이전하지 않는다 |
 | 팀 집계 드릴다운 | 팀 관리 화면에서 팀원 단위 집계(카테고리별 시간·기록률·효율·미완료 수)를 여는 조회. definer 집계 함수를 통과하며 호출마다 감사 행을 남긴다 |

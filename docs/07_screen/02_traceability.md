@@ -1,17 +1,18 @@
 # 추적성 매트릭스 — 기능ID → 화면코드 (02_traceability)
 
-> **대상**: DayLog 15개 문서 도메인 196개 기능ID → 화면코드 매핑(미매핑 0)
+> **대상**: DayLog 16개 문서 도메인 211개 기능ID → 화면코드 매핑(미매핑 0)
 > **작성일**: 2026-07-25
+> **개정일**: 2026-08-06 — 버그리포트 도메인 등재: **F-BUG 8종**(BUG-MAIN 신설) · **F-TEAM-19**(ADMIN-MANAGERS 신설) · **F-BOARD-29**(허브 팀 필터 — 3뷰). 기능 201 → **211** · 화면 26 → **28본** · 파생 집계 234 → **247**
 > **개정일**: 2026-08-02(4차) — Phase 3-W2 등재: **F-CHK 3종**(PROJ-CHECKLIST 신설) · F-PMB-08(투입 정보 변경) · F-NTF-13(크론형 알림) · F-PRJ-05·06 개정(재개·보관 해제). 기능 196 → **201** · 화면 25 → **26본** · 파생 집계 229 → **234**
 > **개정일**: 2026-08-02(3차) — Phase 3-W1 등재: F-LOG-20(항목 프로젝트 귀속) · F-PMB-07(공수 실적·가동률) 신설 · **F-MS-06이 (서버)에서 화면 표면으로 이동**(태스크 생성·상세 마일스톤 셀렉트). 기능 194 → **196** · 파생 집계 221 → **229**
 > **개정일**: 2026-08-02(2차) — 산출물·마일스톤 도메인(D-31 Phase 2) 등재: 기능 177 → **194**(F-DOC 11 · F-MS 6) · 화면 23 → **25본**(PROJ-DOCS · PROJ-MILESTONE) · 화면별 담은 기능 수 파생 집계 재계수(205 → **221**)
 > **개정일**: 2026-08-02 — 프로젝트 도메인(D-30 Phase 1) 등재: 기능 161 → **177**(F-PRJ 10 · F-PMB 6) · 화면 20 → **23본**(PROJ 3) · 화면별 담은 기능 수 파생 집계 재계수(183 → **205**, SET-MAIN 15 → 14 정정 포함)
 > **개정일**: 2026-08-01 — 기능 재채번(152 → 161)·화면 인벤토리 20본 전환에 맞춰 **전면 재작성**. 폐지된 화면코드(WEEK-HEATMAP·BOARD-TODO·ADMIN-TEAMS)를 걷어내고 NOTIF-LIST를 등재하며, 화면별 담은 기능 수 파생 집계를 다시 셈
-> **원천**: [../02_features/README.md](../02_features/README.md)(194기능 채번 정본) · [README.md](./README.md)(화면 인벤토리 25본) · [01_standards.md](./01_standards.md)(접근권한·요소 규약) · 03~14 도메인 화면 명세 · .omc/handoffs/asbuilt/feature_renumber_20260801.md(구 ID → 신 ID 매핑)
+> **원천**: [../02_features/README.md](../02_features/README.md)(211기능 채번 정본) · [README.md](./README.md)(화면 인벤토리 28본) · [01_standards.md](./01_standards.md)(접근권한·요소 규약) · 03~17 도메인 화면 명세 · .omc/handoffs/asbuilt/feature_renumber_20260801.md(구 ID → 신 ID 매핑)
 
-> **이 문서의 지위**: **파생 표**다. 기능 측 정본은 [../02_features](../02_features/README.md)이고 화면 측 근거는 각 도메인 파일의 담은 기능ID다. 세 쪽이 어긋나면 02_features(기능)와 03~14(화면)가 우선하며 이 표를 근거로 기능·화면을 바꾸지 않는다.
+> **이 문서의 지위**: **파생 표**다. 기능 측 정본은 [../02_features](../02_features/README.md)이고 화면 측 근거는 각 도메인 파일의 담은 기능ID다. 세 쪽이 어긋나면 02_features(기능)와 03~17(화면)가 우선하며 이 표를 근거로 기능·화면을 바꾸지 않는다.
 
-**보장 조건**: 196개 기능ID 전부가 ≥ 1개 화면코드 또는 (서버)·(전역)·(크론)에 매핑된다(미매핑 0건).
+**보장 조건**: 211개 기능ID 전부가 ≥ 1개 화면코드 또는 (서버)·(전역)·(크론)에 매핑된다(미매핑 0건).
 
 ---
 
@@ -26,11 +27,11 @@
 | 병기 | 서버·크론이 강제·수행하지만 화면에 발현이 있는 기능. 화면코드와 함께 적는다 |
 | (소비) | 그 화면이 결과·규약을 소비하지만 자체 표면은 아니다. 화면별 기능 수 집계에는 넣지 않는다 |
 
-**화면코드는 25본**이다 — 라우트 22 + 비라우트 3(QUICK-MODAL·TASK-DETAIL·TEAM-MEMBER). 정본은 [README.md](./README.md)다. 구 인벤토리의 **WEEK-HEATMAP·BOARD-TODO·ADMIN-TEAMS 3본은 화면으로 존재하지 않는다** — 주간 히트맵은 LOG-DAY의 뷰 토글로 흡수됐고, 할 일 뷰와 전사 팀 관리 화면은 라우트 자체가 없다.
+**화면코드는 28본**이다 — 라우트 25 + 비라우트 3(QUICK-MODAL·TASK-DETAIL·TEAM-MEMBER). 정본은 [README.md](./README.md)다. 구 인벤토리의 **WEEK-HEATMAP·BOARD-TODO·ADMIN-TEAMS 3본은 화면으로 존재하지 않는다** — 주간 히트맵은 LOG-DAY의 뷰 토글로 흡수됐고, 할 일 뷰와 전사 팀 관리 화면은 라우트 자체가 없다.
 
-**집계**: 화면 표면이 있는 기능 **189**개, 화면 표면이 없는 기능 **12**개((전역) 10 · (서버) 1 · (서버·크론) 1). 189 + 12 = **201**. F-MS-06은 2026-08-02 Phase 3-W1에서 화면 표면(태스크 생성·상세의 마일스톤 셀렉트)을 얻어 (서버) 단독에서 빠졌고, Phase 3-W2의 5기능(F-CHK 3 · F-PMB-08 · F-NTF-13)은 전부 화면 표면을 갖는다.
+**집계**: 화면 표면이 있는 기능 **199**개, 화면 표면이 없는 기능 **12**개((전역) 10 · (서버) 1 · (서버·크론) 1). 199 + 12 = **211**. 2026-08-06 신설 10기능(F-BUG 8 · F-TEAM-19 · F-BOARD-29)은 전부 화면 표면을 갖는다. F-MS-06은 2026-08-02 Phase 3-W1에서 화면 표면(태스크 생성·상세의 마일스톤 셀렉트)을 얻어 (서버) 단독에서 빠졌고, Phase 3-W2의 5기능(F-CHK 3 · F-PMB-08 · F-NTF-13)은 전부 화면 표면을 갖는다.
 
-**접두사별 건수**: AUTH 10 · ONB 5 · DASH 5 · LOG 20 · QUICK 7 · WEEK 7 · BOARD 28 · TASK 10 · AI 9 · EFF 8 · SET 8 · MAIL 6 · CMN 9 · TEAM 18 · NTF 13 · PRJ 10 · PMB 8 · DOC 11 · MS 6 · CHK 3 = **201**.
+**접두사별 건수**: AUTH 10 · ONB 5 · DASH 5 · LOG 20 · QUICK 7 · WEEK 7 · BOARD **29** · TASK 10 · AI 9 · EFF 8 · SET 8 · MAIL 6 · CMN 9 · TEAM **19** · NTF 13 · PRJ 10 · PMB 8 · DOC 11 · MS 6 · CHK 3 · **BUG 8** = **211**.
 
 ---
 
@@ -125,7 +126,7 @@ WEEK 7종은 전부 **LOG-DAY 화면의 히트맵 뷰**에 속한다 — 구 WEE
 
 ---
 
-## 06. 보드·태스크 (BOARD 28 · TASK 10)
+## 06. 보드·태스크 (BOARD 29 · TASK 10)
 
 | 기능ID | 기능명 | 화면코드 |
 |--------|--------|----------|
@@ -157,6 +158,7 @@ WEEK 7종은 전부 **LOG-DAY 화면의 히트맵 뷰**에 속한다 — 구 WEE
 | F-BOARD-26 | WBS 하위 추가·승격·강등(3단계 상한) | BOARD-WBS |
 | F-BOARD-27 | WBS 롤업 요약·필터 조상 유지·상세 진입·빈 상태 | BOARD-WBS |
 | F-BOARD-28 | 태스크 메타 잠금 11컬럼의 화면 선반영(팀원=상태 전용) | TASK-DETAIL · BOARD-WBS · BOARD-GANTT · (서버) |
+| F-BOARD-29 | 보드 허브 팀 필터(전원 · 3뷰 공유) | BOARD-KANBAN · BOARD-GANTT · BOARD-WBS |
 | F-TASK-01 | 태스크 상세 다이얼로그(5탭·3상태·상하위 전환 칩) | TASK-DETAIL |
 | F-TASK-02 | 상태 인라인 변경(전원 — 팀원의 유일한 편집 축) | TASK-DETAIL |
 | F-TASK-03 | 리더·admin 전용 필드 편집·잠금 | TASK-DETAIL |
@@ -249,7 +251,7 @@ CMN 9종은 전 인증 화면 횡단 규약이라 화면코드를 갖지 않는�
 
 ---
 
-## 12. 팀·권한 (TEAM 18)
+## 12. 팀·권한 (TEAM 19)
 
 | 기능ID | 기능명 | 화면코드 |
 |--------|--------|----------|
@@ -263,7 +265,7 @@ CMN 9종은 전 인증 화면 횡단 규약이라 화면코드를 갖지 않는�
 | F-TEAM-08 | 팀원 드릴다운(4탭·기간 피커·URL 딥링크·감사 고지) | TEAM-MEMBER |
 | F-TEAM-09 | 직원 관리 접근 게이트(proxy+Route Handler 이중) | ADMIN-USERS · (서버) |
 | F-TEAM-10 | 직원 목록 조회(상태 합성·필터·검색·카운트) | ADMIN-USERS |
-| F-TEAM-11 | 직원 초대 발급(원자 시드·보상 삭제·admin 부여) | ADMIN-USERS |
+| F-TEAM-11 | 직원 초대 발급(원자 시드·보상 삭제 · 팀장·팀원 전용) | ADMIN-USERS |
 | F-TEAM-12 | 초대 재발송·취소 | ADMIN-USERS |
 | F-TEAM-13 | 계정 비활성화·재활성화(자기/마지막 admin 보호) | ADMIN-USERS |
 | F-TEAM-14 | 업무 일괄 인수인계(단일 트랜잭션·미리보기) | ADMIN-USERS |
@@ -271,6 +273,7 @@ CMN 9종은 전 인증 화면 횡단 규약이라 화면코드를 갖지 않는�
 | F-TEAM-16 | 타임시트 달력(월 이동·드래그 기간 선택·키보드 탐색) | TEAM-TIMESHEET |
 | F-TEAM-17 | 일자 상세 팝업·기간 지정·선택 요약·집계 표 | TEAM-TIMESHEET |
 | F-TEAM-18 | 타임시트 조회 전용 원칙·빈 상태 | TEAM-TIMESHEET |
+| **F-TEAM-19** | 관리자 계정 발급·목록(sys_admin 전용) | **ADMIN-MANAGERS** · (서버) |
 
 ---
 
@@ -288,7 +291,7 @@ CMN 9종은 전 인증 화면 횡단 규약이라 화면코드를 갖지 않는�
 | F-NTF-08 | 알림 행 표시·상대 시각(수신자 tz·1분 tick) | NOTIF-LIST |
 | F-NTF-09 | 실시간 도착·자동 갱신·도착 토스트("보기") | NOTIF-LIST · (전역) |
 | F-NTF-10 | 미읽음 배지(네비·앱바 — 99+·0 미표시) | NOTIF-LIST · (전역) |
-| F-NTF-11 | 이벤트 알림 수신 26종(억제·코얼레싱·익명화 라벨) | NOTIF-LIST · (서버) |
+| F-NTF-11 | 이벤트 알림 수신 29종(억제·코얼레싱·익명화 라벨) | NOTIF-LIST · (서버) |
 | F-NTF-12 | 빈 상태 4종·로딩·연타 잠금·메뉴 방향 전환 | NOTIF-LIST |
 | F-NTF-13 | 크론형 알림 4종(마감 임박·팀 다이제스트·초대 만료·발송 실패) | NOTIF-LIST · (서버·크론) |
 
@@ -350,6 +353,23 @@ CMN 9종은 전 인증 화면 횡단 규약이라 화면코드를 갖지 않는�
 
 ---
 
+## 16. 버그리포트 (BUG 8)
+
+| 기능ID | 기능명 | 화면코드 |
+|--------|--------|----------|
+| F-BUG-01 | 리포트 목록(스코프 세그먼트·상태 필터·5상태 분기·쪽 나눔) | BUG-MAIN |
+| F-BUG-02 | 버그 제보 작성(내용 1~4000자·첨부 최대 5·전원) | BUG-MAIN |
+| F-BUG-03 | 작성 임시저장 2계층(메모리 스토어 + 명시 localStorage) | BUG-MAIN |
+| F-BUG-04 | 리포트 상세(URL 딥링크·줄 단위 쪽 나눔·단일 오버레이) | BUG-MAIN |
+| F-BUG-05 | 본인 수정·삭제(대기중 한정·내용만) | BUG-MAIN |
+| F-BUG-06 | sys_admin 상태 전이(전이 액션 버튼·해결 내역·해결 해제) | BUG-MAIN · (서버) |
+| F-BUG-07 | 첨부 업로드·삭제·다운로드(bug-files·60초 서명 URL) | BUG-MAIN |
+| F-BUG-08 | 버그리포트 알림 3종(접수·해결·상태 변경) | BUG-MAIN(딥링크 대상) · NOTIF-LIST(수신) · (서버) |
+
+**F-BUG 8종은 전부 BUG-MAIN 단독 표면**이고 알림 1종만 알림센터에 수신 표면을 함께 갖는다(F-DOC-11·F-PMB-05 선례). 상태 전이·알림 발화의 서버 경로(definer RPC·트리거)는 화면 수에 세지 않는다.
+
+---
+
 ## 화면 표면이 없는 기능 13건
 
 | 기능ID | 기능명 | 구분 | 사유 |
@@ -381,23 +401,26 @@ CMN 9종은 전 인증 화면 횡단 규약이라 화면코드를 갖지 않는�
 | AUTH-RESET | 2 | TEAM-MAIN | 8 |
 | ONB-SETUP | 7 | TEAM-MEMBER | 3 |
 | DASH-HOME | 7 | TEAM-TIMESHEET | 4 |
-| LOG-DAY | 30 | NOTIF-LIST | 15 |
+| LOG-DAY | 30 | NOTIF-LIST | **16** |
 | QUICK-MODAL | 10 | ADMIN-USERS | 7 |
-| BOARD-KANBAN | 15 | BOARD-GANTT | 21 |
-| BOARD-WBS | 13 | TASK-DETAIL | 18 |
-| **PROJ-LIST** | **3** | **PROJ-DETAIL** | **6** |
-| **PROJ-MEMBERS** | **6** | **PROJ-DOCS** | **10** |
-| **PROJ-MILESTONE** | **5** | **PROJ-CHECKLIST** | **3** |
+| BOARD-KANBAN | **16** | BOARD-GANTT | **22** |
+| BOARD-WBS | **14** | TASK-DETAIL | 18 |
+| PROJ-LIST | 3 | PROJ-DETAIL | 6 |
+| PROJ-MEMBERS | 6 | PROJ-DOCS | 10 |
+| PROJ-MILESTONE | 5 | PROJ-CHECKLIST | 3 |
+| **BUG-MAIN** | **8** | **ADMIN-MANAGERS** | **1** |
 
 - 수치는 위 도메인별 표의 화면코드 열을 화면 기준으로 다시 센 값이며 (진입점)·(상태 표시)·(같은 문안 모듈) 등 병기분을 포함한다. **(서버)·(전역)·(크론)과 (소비) 표기는 세지 않는다.**
-- 한 기능이 여러 화면에 표면을 가지면 각 화면에서 함께 센다. 그래서 합계 **234**는 201을 넘는다 — 이 표는 화면 기준 중복 집계이고 기능 기준 유일 집계는 위 도메인별 표다.
+- 한 기능이 여러 화면에 표면을 가지면 각 화면에서 함께 센다. 그래서 합계 **247**은 211을 넘는다 — 이 표는 화면 기준 중복 집계이고 기능 기준 유일 집계는 위 도메인별 표다.
 - **SET-MAIN을 15에서 14로 정정했다** — 아래 불릿(F-SET-01~08 + F-MAIL-01~05 + F-ONB-04 = 14)이 맞고 표 값이 1 많았다. 2026-08-02 재계수에서 바로잡았다.
 - **2026-08-02 증분(Phase 1)**: 신규 3화면 12(PROJ-LIST 3 · PROJ-DETAIL 5 · PROJ-MEMBERS 4) + 기존 화면 10(BOARD-KANBAN +2 · BOARD-GANTT +3 · BOARD-WBS +2 · TASK-DETAIL +1 · NOTIF-LIST +1 · ADMIN-USERS +1) = **22**. 183 − 1(SET-MAIN 정정) + 22 = **205**.
 - **2026-08-02 증분(Phase 2)**: 신규 2화면 15(PROJ-DOCS 10 — F-DOC-01~10 · PROJ-MILESTONE 5 — F-MS-01~05) + NOTIF-LIST +1(F-DOC-11 수신 표면 · 14가 된다) = **16**. 205 + 16 = **221**.
 - **2026-08-02 증분(Phase 3-W1)**: F-LOG-20(+2 — LOG-DAY·QUICK-MODAL) · F-PMB-07(+2 — PROJ-MEMBERS·PROJ-DETAIL) · F-MS-06 표면 편입(+4 — TASK-DETAIL·3뷰 생성) = **8**. 221 + 8 = **229**.
 - **2026-08-02 증분(Phase 3-W2)**: 신규 1화면 3(PROJ-CHECKLIST — F-CHK-01·02·03) + PROJ-MEMBERS +1(F-PMB-08 · 6이 된다) + NOTIF-LIST +1(F-NTF-13 · 15가 된다) = **5**. 229 + 5 = **234**. F-PRJ-05·06은 기존 기능의 개정이라 표면 수가 늘지 않는다.
+- **2026-08-06 증분(버그리포트 축)**: 신규 2화면 9(BUG-MAIN 8 — F-BUG-01~08 · ADMIN-MANAGERS 1 — F-TEAM-19) + NOTIF-LIST +1(F-BUG-08 수신 표면 · 16이 된다) + 허브 3뷰 +3(F-BOARD-29 — BOARD-KANBAN 16 · BOARD-GANTT 22 · BOARD-WBS 14) = **13**. 234 + 13 = **247**. F-TEAM-11의 admin 부여 폐지와 표시명 결손 해소는 기존 기능의 개정이라 표면 수가 늘지 않는다.
+- **BUG-MAIN 8**(F-BUG-01~08) — 도메인 전 기능이 한 화면에 모인다(요소 2종은 그 화면의 다이얼로그다). **ADMIN-MANAGERS 1**(F-TEAM-19)은 전 화면 중 가장 작다 — 목록·발급이 한 기능으로 닫힌다.
 - **LOG-DAY 29**가 가장 크다 = 타임테이블 19종(F-LOG-01~19) + 히트맵 뷰 7종(F-WEEK-01~07) + 타 도메인 표면 3종(F-DASH-04 딥링크 대상 · F-QUICK-06 건너뜀 상태 표시·해제 · F-SET-03 일별 근무시간 입력). 뷰 토글 하나로 두 기능군이 한 화면에 들어와 있다.
-- **BOARD-GANTT 20** = 허브 공통 5종(F-BOARD-01~05) + 간트 고유 11종(F-BOARD-13~23) + 횡단 1종(F-BOARD-28) + 프로젝트 축 3종(F-PRJ-08·09·10). 구 인벤토리의 4에서 크게 는 것은 dhtmlx 전환으로 간트 고유 기능 7종이 신설됐기 때문이다.
+- **BOARD-GANTT 22**가 화면 중 두 번째로 크다 — 허브 공통(F-BOARD-01~05) + 허브 필터 2종(**F-BOARD-29** 팀 · F-PRJ-09 프로젝트) + 간트 고유 11종(F-BOARD-13~23) + 횡단(F-BOARD-28) + 프로젝트 축(F-PRJ-08·10)이 겹친다. 구 인벤토리의 4에서 크게 는 것은 dhtmlx 전환으로 간트 고유 기능 7종이 신설됐기 때문이다. **세부 구성의 정본은 [08_board_tasks.md](./08_board_tasks.md)의 담은 기능ID 줄**이며 이 숫자는 그것을 화면 기준으로 다시 센 파생값이다. 구 인벤토리의 4에서 크게 는 것은 dhtmlx 전환으로 간트 고유 기능 7종이 신설됐기 때문이다.
 - **TASK-DETAIL 17** = F-TASK-01~10 + F-BOARD-04·11·28 + F-DASH-05 + F-EFF-06 + F-TEAM-07 + **F-PRJ-08**(정보 탭의 프로젝트 필드). 제자리 패널이라 여러 화면에서 열리며 그 진입 기능들이 함께 잡힌다.
 - **SET-MAIN 14** = F-SET-01~08 + F-MAIL-01~05 + F-ONB-04(같은 고지 문안 모듈). 메일 리포트가 이 화면의 섹션이라 MAIL 표면이 여기 잡힌다.
 - **PROJ-LIST 3**(F-PRJ-01·02·07) · **PROJ-DETAIL 6**(F-PRJ-03·04·05·06·07 + F-PMB-07 총 공수 줄) · **PROJ-MEMBERS 6**(F-PMB-01·02·03·04·07·08). F-PRJ-07(열람 범위)이 목록·상세 두 화면에 잡힌다.
@@ -430,7 +453,7 @@ CMN 9종은 전 인증 화면 횡단 규약이라 화면코드를 갖지 않는�
 
 ## 관련 문서
 
-- 화면 인벤토리 25본 → [README.md](./README.md)
+- 화면 인벤토리 28본 → [README.md](./README.md)
 - 화면 공통 표준·화면 내 요소 → [01_standards.md](./01_standards.md)
 - 기능 채번 정본 → [../02_features/README.md](../02_features/README.md)
 - 요구사항 ↔ 기능 ↔ 화면 ↔ 테이블 추적성 → [../03_requirements/15_traceability.md](../03_requirements/15_traceability.md)

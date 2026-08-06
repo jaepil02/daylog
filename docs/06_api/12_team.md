@@ -2,6 +2,7 @@
 
 > **대상**: TEAM 도메인의 데이터 표면 — 팀 집계 definer 2종(team_overview · member_summary), 담당자 재지정 RPC, 팀·팀원 직접 쿼리, 팀 지표 팝업, 관리자 전용 조회 타임시트
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-06 — efficiency.invalid_period가 드는 에러 코드 전수를 61 → **80종**으로 갱신. **tasks_select의 프로젝트 축이 led_project_ids로 좁아져**(0830) 팀원이 같은 프로젝트 동료의 태스크를 더는 볼 수 없다 — 조직 축과 대칭이 됐다
 > **개정일**: 2026-08-01 — team_overview 반환 12컬럼 → **11컬럼**(avatar_url 없음) · member_summary 반환 5키 → **7키**(휴가·공휴일 포함)와 by_day의 점수·등급 반환(0670) 반영 · 효율 축 6 → **3** · 잠금 컬럼 6 → **5**(제한 시간 폐지) · 마감 초과 판정을 시각 경과로 · my_access_history를 폐지 함수로 정정
 > **원천**: daylog/src/lib/data/{queries,keys,session,mappers,team-metrics,timesheets}.ts · daylog/src/lib/data/mutations/team.ts · daylog/src/lib/supabase/types.ts(생성 타입 — 반환 컬럼 실측) · daylog/src/components/{team,timesheet}/ · db_migration/{0610_remove_timesheets,0620_team_overview_period_args,0630_efficiency_v6_three_axes,0640_drop_unused_functions,0670_member_summary_by_day_score}.sql
 
@@ -248,7 +249,7 @@ DB 트리거·RPC는 도메인 코드를 문자열로 RAISE한다. toApiError가
 | common.not_found | 404 | 팀·대상자·태스크 부재 또는 권한 밖(0행) | ✔ |
 
 - 18종이다 — team 9 · task 2 · common 3 · auth 2 · settings 1 · efficiency 1. refineTeamError 정제 표에 오르는 것은 그중 **15종**이다(settings.invalid_work_hours · common.conflict · efficiency.invalid_period 제외). task 접두 2종은 이슈 표면([06_board_tasks.md](./06_board_tasks.md) 소유)이 같은 정제 함수를 지나기 때문에 여기에 있다.
-- **efficiency.invalid_period는 전수 61종에 포함된다.** 앱 소스에 문자열이 없어도 드릴다운·효율 화면의 기간 피커가 상한을 검사하지 않아 **발화 경로가 실재**한다 — 화면은 시작일 ≤ 종료일만 보고 조회를 보낸다. 정제 계층을 거치지 않아 상태 400·코드 문자열이 그대로 토스트에 뜬다.
+- **efficiency.invalid_period는 전수 80종에 포함된다.** 앱 소스에 문자열이 없어도 드릴다운·효율 화면의 기간 피커가 상한을 검사하지 않아 **발화 경로가 실재**한다 — 화면은 시작일 ≤ 종료일만 보고 조회를 보낸다. 정제 계층을 거치지 않아 상태 400·코드 문자열이 그대로 토스트에 뜬다.
 - 직원 관리 경로의 team.handover_target_not_member · team.handover_invalid_target 2종은 [15_admin.md](./15_admin.md) 소유이며 이 둘을 더하면 team 접두는 11종이 된다.
 - 화면 계층 보정이 하나 더 있다 — 관리 컨트롤이 관리자에게만 렌더되므로 team.not_admin은 실제로는 대부분 마지막 관리자 보호이고, common.conflict는 "역할 변경을 쓰라"로 다시 쓴다. 전수 정본은 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md), 06_api 미러는 [02_errors.md](./02_errors.md)다.
 

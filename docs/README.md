@@ -2,6 +2,7 @@
 
 > **대상**: DayLog(데이로그) — 30분 단위 업무 기록·AI 요약·효율 지표에 팀 협업(하이브리드 RBAC·업무 할당·계획 뷰)과 인앱 알림을 더한 사내 업무관리 웹 서비스
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-06 — **버그 리포트 도메인과 시스템 관리자 축 신설(D-33 · D-34)**: bug_reports·bug_report_attachments(31·32번째 테이블) · profiles.is_sys_admin(세 번째 권한 축, is_admin과 **상호배타**) · bug-files 버킷 · 화면 2본(BUG-MAIN · ADMIN-MANAGERS) · 계정 발급 계층(sys_admin → admin → 팀장·팀원). **기존 결함 3건도 함께 고쳤다** — tasks_select의 프로젝트 축을 투입자 전원에서 PM·PL 한정으로 축소(0830 · 팀원에게 동료 태스크가 보이던 문제) · 담당자 표시명 결손 해소(태스크 상세·WBS) · 보드 3뷰 팀 필터 신설. 고정 기준 재계산: 도메인 **16** · 접두사 **21**(BUG) · 기능 **211** · REQ **388** · 화면 **28본** · 화면 내 요소 **35종** · 테이블 **32** · 컬럼 **269** · RLS **95+9** · 함수 **76** · definer **51** · 트리거 **52** · 인덱스 **82** · enum **17/72** · 마이그레이션 **80/79** · 앱 RPC **30** · RH **17본** · 에러 **80종 15네임스페이스** · 알림 kind **29종** · Storage 버킷 **3**
 > **개정일**: 2026-08-02(4차) — **산출물 체크리스트·크론형 알림·투입 정보 변경·재개 Phase 3-W2 반영**: project_checklist_items(0790 · 항목 기반·연결이 곧 체크) · 크론 daily-notify(알림 4종 — 로컬 실발화 미검증) · F-PMB-08 · F-PRJ-05/06 재개·보관 해제. 기능 **201** · REQ **374** · 화면 **26본** · 테이블 **30** · 컬럼 **251** · RLS **88+6** · 함수 **71** · definer **47** · 트리거 **48** · 인덱스 **77** · FK **57** · 마이그레이션 **71/70** · 에러 **71종** · 알림 kind **26종** · RH **16본**
 > **개정일**: 2026-08-02(3차) — **공수 스냅샷·가동률 Phase 3-W1 반영(D6)**: work_log_entries.project_id(0780 · 기록 시점 스냅샷·서버 강제 상속) · project_workload RPC · F-MS-06 연결 표면. 기능 **196** · REQ **367** · 컬럼 **242** · 함수 **70** · definer **46** · 인덱스 **75** · 마이그레이션 **70/69** · 앱 RPC **29**
 > **개정일**: 2026-08-02(2차) — **산출물 문서·버전관리·마일스톤 Phase 2 반영(D-31)**: documents·document_versions·document_access_logs·project_milestones 신설 · tasks.milestone_id(잠금 11컬럼) · project-docs 버킷 · RPC 5종 · 화면 2본(산출물·마일스톤). 고정 기준 재계산: 문서 도메인 **15** · 기능 접두사 **19** · 화면 **25본** · 테이블 **29** · 컬럼 **241** · RLS **84+6** · 함수 **69** · definer **45** · 트리거 **46** · enum **16/69** · 마이그레이션 **69/68** · 앱 RPC **28** · 에러 코드 **70종 14네임스페이스** · 알림 kind **22종** · Storage 버킷 **2**
@@ -24,12 +25,12 @@
 | 폴더 | 내용 | 핵심 독자 |
 |------|------|-----------|
 | [01_overview](./01_overview/README.md) | 제품 요약·목표·범위·페르소나·도메인 지도·잔여 작업·확정 의사결정 | 전원·평가자 |
-| [02_features](./02_features/README.md) | 15개 도메인 기능 명세·권한 매트릭스·정기작업 | 전 개발 |
+| [02_features](./02_features/README.md) | 16개 도메인 기능 명세·권한 매트릭스·정기작업 | 전 개발 |
 | [03_requirements](./03_requirements/README.md) | 요구사항 정본(REQ-*)·인수기준(AC)·추적성 | 전 개발·QA |
 | [04_architecture](./04_architecture/README.md) | 시스템 구조·세션·RLS·데이터 흐름·시간·LLM·메일·Realtime/Storage·배포·기술결정(ADR) | 전 개발 |
-| [05_database](./05_database/README.md) | 30개 테이블 명세·ERD·제약·RLS·함수·마이그레이션 | 전 개발 |
-| [06_api](./06_api/README.md) | 조회 쿼리·변이(브라우저 클라이언트 write·RPC 29종)·Route Handler 16본(입출력·권한·에러) | 전 개발 |
-| [07_screen](./07_screen/README.md) | 26개 화면 명세(UI 요소·기능·연동·추적성)·화면 표준 | 전 개발 |
+| [05_database](./05_database/README.md) | 32개 테이블 명세·ERD·제약·RLS·함수·마이그레이션 | 전 개발 |
+| [06_api](./06_api/README.md) | 조회 쿼리·변이(브라우저 클라이언트 write·RPC 30종)·Route Handler 17본(입출력·권한·에러) | 전 개발 |
+| [07_screen](./07_screen/README.md) | 28개 화면 명세(UI 요소·기능·연동·추적성)·화면 표준 | 전 개발 |
 | [08_tech_stack](./08_tech_stack/README.md) | 기술 스택·선정 사유 | 전 개발 |
 | [09_glossary](./09_glossary/README.md) | 도메인 용어·에러코드·enum/상태머신·ID 규약·단위·시간 | 전원(단일 참조점) |
 | [10_security](./10_security/README.md) | 인증·RLS·팀 RBAC·시크릿·LLM 보안·메일 보안·위협모델 | 전 개발 |
@@ -49,15 +50,15 @@
 
 | 항목 | 기준 |
 |------|------|
-| 문서 도메인 | 15개 — 01 인증·계정 발급·온보딩(AUTH·ONB) · 02 대시보드(DASH) · 03 업무기록(LOG) · 04 빠른기록(QUICK) · 05 주간(WEEK) · 06 보드·태스크(BOARD·TASK) · 07 AI요약(AI) · 08 효율지표(EFF) · 09 설정(SET) · 10 메일(MAIL) · 11 공통(CMN) · 12 팀·권한(TEAM) · 13 알림(NTF) · 14 프로젝트(PRJ·PMB) · **15 산출물·마일스톤·체크리스트(DOC·MS·CHK)** |
-| 기능 접두사 | 20종 — AUTH · ONB · DASH · LOG · QUICK · WEEK · BOARD · TASK · AI · EFF · SET · MAIL · CMN · TEAM · NTF · PRJ · PMB · **DOC · MS · CHK**. 화면 코드 전용 접두사로 ADMIN·PROJ를 추가로 쓴다(기능 접두사가 아니다) |
-| 기능 | **201개** — AUTH 10 · ONB 5 · DASH 5 · LOG 20 · QUICK 7 · WEEK 7 · BOARD 28 · TASK 10 · AI 9 · EFF 8 · SET 8 · MAIL 6 · CMN 9 · TEAM 18 · NTF 13 · PRJ 10 · PMB 8 · DOC 11 · MS 6 · **CHK 3**. 세는 기준은 [02_features](./02_features/README.md)의 도메인 파일 기능 목록 표 행 수이며 P0 119 · P1 74 · P2 8이다 |
-| 요구사항 | **374개** — 도메인 335 + GLB 24 + NFR 7 + TEC 8. 세는 기준은 각 요구사항 파일의 ID 열 행 수다(2026-08-02 직접 계수 · Phase 3-W2에서 CHK 4 · PRJ-24 · NTF-21·22 추가). 정본 [03_requirements/README.md](./03_requirements/README.md) |
-| 에러 코드 | **71종 · 14네임스페이스** — 세는 기준은 "앱 경로에서 발화할 수 있는가"이며 앱 소스 전수 grep 70종(네임스페이스 13)에 DB 함수 RAISE로만 존재하는 1종(efficiency.invalid_period)을 더한 값이다. 네임스페이스별은 auth 5 · common 5 · cron 1 · team 11 · task 7 · log 8 · board 7 · mail 4 · ai 3 · settings 3 · onb 1 · efficiency 1 · **project 7** · **document 8**. **board.link_cross_team은 폐지**돼 세지 않고, board.link_cross_project는 2026-08-02 정제 표 등재로 앱 소스 산출에 든다 (전수 정본 [09_glossary/02_error_codes.md](./09_glossary/02_error_codes.md)) |
-| 화면 | **26본** — 라우트 23 + 비라우트 3(QUICK-MODAL · TASK-DETAIL · TEAM-MEMBER). 주간 히트맵은 LOG-DAY 내 뷰, 메일 리포트는 SET-MAIN 내 섹션(화면 코드 없음) |
-| 화면 내 요소 | **32종**(화면 코드 없는 요소 축 — Phase 3-W2 체크리스트 항목 다이얼로그 추가). 오버레이 축으로 세면 31종이며 두 집합은 다르다 — 정의와 대조는 [07_screen/README.md](./07_screen/README.md)를 따르고 두 수치를 섞어 쓰지 않는다 |
-| 테이블 | **30개** + Supabase 관리 auth.users — 이름 집합 정본은 [05_database/README.md](./05_database/README.md)(**documents · document_versions · document_access_logs · project_milestones · project_checklist_items** · projects · project_members · task_links 포함 · timesheets 없음) |
-| 데이터 모델 | 컬럼 **251** · RLS 정책 public **88**(+storage 6) · 트리거 **48** · 함수 **71**(public 55 + private 16) · **security definer 47** · CHECK 45 · UNIQUE 13 · FK 57 · 인덱스 77 · 마이그레이션 파일 **71**(적용 **70**) (정본 [05_database/README.md](./05_database/README.md)) |
+| 문서 도메인 | 16개 — 01 인증·계정 발급·온보딩(AUTH·ONB) · 02 대시보드(DASH) · 03 업무기록(LOG) · 04 빠른기록(QUICK) · 05 주간(WEEK) · 06 보드·태스크(BOARD·TASK) · 07 AI요약(AI) · 08 효율지표(EFF) · 09 설정(SET) · 10 메일(MAIL) · 11 공통(CMN) · 12 팀·권한(TEAM) · 13 알림(NTF) · 14 프로젝트(PRJ·PMB) · **15 산출물·마일스톤·체크리스트(DOC·MS·CHK)** · **16 버그 리포트(BUG)** |
+| 기능 접두사 | 21종 — AUTH · ONB · DASH · LOG · QUICK · WEEK · BOARD · TASK · AI · EFF · SET · MAIL · CMN · TEAM · NTF · PRJ · PMB · DOC · MS · CHK · **BUG**. BUG는 기능·화면 양쪽에서 같은 접두사를 쓴다(TEAM·BOARD와 같은 축). 화면 코드 전용 접두사로 ADMIN·PROJ를 추가로 쓴다(기능 접두사가 아니다) |
+| 기능 | **211개** — AUTH 10 · ONB 5 · DASH 5 · LOG 20 · QUICK 7 · WEEK 7 · **BOARD 29** · TASK 10 · AI 9 · EFF 8 · SET 8 · MAIL 6 · CMN 9 · **TEAM 19** · NTF 13 · PRJ 10 · PMB 8 · DOC 11 · MS 6 · CHK 3 · **BUG 8**. 세는 기준은 [02_features](./02_features/README.md)의 도메인 파일 기능 목록 표 행 수이며 P0 119 · P1 **83** · P2 **9**다 |
+| 요구사항 | **388개** — 도메인 **349** + GLB 24 + NFR 7 + TEC 8. 세는 기준은 각 요구사항 파일의 ID 열 행 수다(2026-08-06 직접 계수 · **REQ-BUG 14 추가**). 정본 [03_requirements/README.md](./03_requirements/README.md) |
+| 에러 코드 | **80종 · 15네임스페이스** — 세는 기준은 "앱 경로에서 발화할 수 있는가"이며 앱 소스 전수 grep 79종(네임스페이스 14)에 DB 함수 RAISE로만 존재하는 1종(efficiency.invalid_period)을 더한 값이다. 네임스페이스별은 auth 5 · common 5 · cron 1 · **team 12** · task 7 · log 8 · board 7 · mail 4 · ai 3 · settings 3 · onb 1 · efficiency 1 · project 7 · document 8 · **bug_report 8**. **board.link_cross_team은 폐지**돼 세지 않는다 (전수 정본 [09_glossary/02_error_codes.md](./09_glossary/02_error_codes.md)) |
+| 화면 | **28본** — 라우트 **25** + 비라우트 3(QUICK-MODAL · TASK-DETAIL · TEAM-MEMBER). 2026-08-06에 **BUG-MAIN**(/bug-reports) · **ADMIN-MANAGERS**(/admin/managers) 2본이 더해졌다. 주간 히트맵은 LOG-DAY 내 뷰, 메일 리포트는 SET-MAIN 내 섹션(화면 코드 없음) |
+| 화면 내 요소 | **35종**(화면 코드 없는 요소 축 — 2026-08-06 버그 제보/수정 폼 · 버그 리포트 상세 · 관리자 발급 다이얼로그 추가). 오버레이 축으로 세면 **34종**이며 두 집합은 다르다 — 정의와 대조는 [07_screen/README.md](./07_screen/README.md)를 따르고 두 수치를 섞어 쓰지 않는다 |
+| 테이블 | **32개** + Supabase 관리 auth.users — 이름 집합 정본은 [05_database/README.md](./05_database/README.md)(**bug_reports · bug_report_attachments** · documents · document_versions · document_access_logs · project_milestones · project_checklist_items · projects · project_members · task_links 포함 · timesheets 없음) |
+| 데이터 모델 | 컬럼 **269** · RLS 정책 public **95**(+storage **9**) · 트리거 **52** · 함수 **76**(public 59 + private 17) · **security definer 51** · CHECK **51** · UNIQUE **14** · FK **61** · 인덱스 **82** · enum **17종 · 라벨 72** · Storage 버킷 **3** · 마이그레이션 파일 **80**(적용 **79**) (정본 [05_database/README.md](./05_database/README.md)) |
 | 앱 표면 | Route Handler **16본**(admin 9 · auth 1 · cron 4 · mail 1 · summary 1) · 앱 호출 RPC **29종**(definer 15 · invoker 14) (정본 [06_api/README.md](./06_api/README.md)) |
 | 알림 | kind **26종**(그룹 4 — task 6 · issue_comment 7 · team_account 11 · leave 2. 크론형 4종 중 마감 임박은 업무 그룹·나머지 셋은 팀·계정 그룹) · 스누즈 가능 **5종** · 스누즈는 알림별 snooze_until 단일 축 (정본 [02_features/15_notifications.md](./02_features/15_notifications.md)) |
 | enum | **16종 · 라벨 69** (정본 [09_glossary/03_enums_state_machines.md](./09_glossary/03_enums_state_machines.md)) |

@@ -19,6 +19,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
 import { useProfile } from "@/lib/data/queries";
+import { useDisplayNames } from "@/lib/data/displayNames";
 import { useWbsTree } from "@/lib/data/plan";
 import { addSubtask, reparentTask } from "@/lib/data/mutations/plan";
 import { useTeamRole } from "@/components/team/useTeamRole";
@@ -67,10 +68,11 @@ export function WbsView() {
   const profile = useProfile();
   const { ledTeams, isAdmin } = useTeamRole();
   /**
-   * 담당자 필터(F-TEAM-06)·프로젝트 필터(D-30)·팀원 목록·상세 열기는 허브 셸 소유 —
+   * 담당자 필터(F-TEAM-06)·프로젝트 필터(D-30)·팀 필터·팀원 목록·상세 열기는 허브 셸 소유 —
    * 3뷰 공유 상태다.
    */
-  const { assigneeFilter, projectFilter, members, openTask } = useBoardHub();
+  const { assigneeFilter, projectFilter, teamFilter, members, openTask } =
+    useBoardHub();
 
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(
     () => new Set<string>(),
@@ -84,17 +86,21 @@ export function WbsView() {
   const roots = useMemo(() => buildWbsTree(tasks ?? []), [tasks]);
   const { byId, position } = useMemo(() => indexTree(roots), [roots]);
 
-  // 담당자·프로젝트 필터를 AND로 결합한다. 둘 다 비어 있으면 match 자체를 넘기지 않아
+  // 담당자·프로젝트·팀 필터를 AND로 결합한다. 셋 다 비어 있으면 match 자체를 넘기지 않아
   // flattenTree가 필터 계산을 건너뛴다(wbs-tree.ts — match 없으면 전부 표시).
+  // 팀에는 프로젝트의 "none"(미배정)에 대응하는 값이 없다 — team_id가 NOT NULL이라
+  // 미배정 태스크가 존재하지 않는다(db_migration/0040_tasks_team_required_fix.sql).
   const matchesFilter = useMemo(() => {
-    if (assigneeFilter === null && projectFilter === null) return undefined;
+    if (assigneeFilter === null && projectFilter === null && teamFilter === null)
+      return undefined;
     return (t: Task) =>
       (assigneeFilter === null || t.userId === assigneeFilter) &&
       (projectFilter === null ||
         (projectFilter === "none"
           ? t.projectId === null
-          : t.projectId === projectFilter));
-  }, [assigneeFilter, projectFilter]);
+          : t.projectId === projectFilter)) &&
+      (teamFilter === null || t.teamId === teamFilter);
+  }, [assigneeFilter, projectFilter, teamFilter]);
 
   const rows = useMemo(
     () => flattenTree(roots, { collapsed, match: matchesFilter }),
@@ -118,12 +124,32 @@ export function WbsView() {
     setCollapsed(allCollapsed ? new Set<string>() : new Set(allBranchIds));
   }, [allCollapsed, allBranchIds]);
 
+  // ── 담당자 표시명 ────────────────────────────────────────────────────────
+  //
+  // 축이 셋이고 각각 역할이 다르다(GanttView와 같은 구조를 그대로 옮긴다):
+  //  ① members(useTeamMemberOptions — 리딩 첫 팀) — **담당자 변경 셀렉트의 선택지**.
+  //     재배정은 리더가 자기 팀 안에서 하는 일이라 이 축이 맞다(WbsRow members prop).
+  //  ② 화면에 뜬 태스크의 소유자 전체 — **표시명 해석용**. tasks_select가 ①보다 넓어
+  //     (리딩 팀 여럿·admin) 첫 팀 밖 소유자가 함께 보이는데, 그 행이 "알 수 없음"으로
+  //     뜨던 문제를 useDisplayNames가 메운다.
+  //  ③ 본인 — 팀원 계정은 ①이 비어 있어 자기 이름조차 없다.
+  //
+  // ②만으로 ①을 대신할 수 없다: profiles_select도 `본인 | 같은 팀 | admin`이라 범위 밖 id는
+  // 조용히 빠진다. 그래서 ①·③을 ② 위에 덮어써 둘 중 먼저 도착한 값이 쓰이게 한다.
+  const ownerIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const t of tasks ?? []) ids.add(t.userId);
+    return [...ids].sort();
+  }, [tasks]);
+
+  const resolvedNames = useDisplayNames(ownerIds);
+
   const nameByUserId = useMemo(() => {
-    const map = new Map<string, string>();
+    const map = new Map(resolvedNames ?? []);
     for (const m of members) map.set(m.userId, m.displayName);
     if (profile) map.set(profile.id, profile.displayName);
     return map;
-  }, [members, profile]);
+  }, [resolvedNames, members, profile]);
 
   /** 승격 — 조부모의 자식으로 올린다(부모가 루트면 parent_id = null → 루트로) */
   const handlePromote = useCallback(

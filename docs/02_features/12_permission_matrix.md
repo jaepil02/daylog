@@ -2,13 +2,14 @@
 
 > **대상**: DayLog 전 도메인 화면·데이터 접근 권한 매트릭스
 > **작성일**: 2026-07-29
-> **원천**: Supabase 라이브 실측(pg_policies·pg_proc·pg_trigger, 2026-08-01 · 2026-08-02) · db_migration/0002~0770 · 1010 · daylog/src/proxy.ts
+> **원천**: Supabase 라이브 실측(pg_policies·pg_proc·pg_trigger·pg_constraint·pg_enum, 2026-08-01 · 2026-08-02 · **2026-08-06**) · db_migration/0002~0850 · 1010 · 1020 · 1030 · 1040 · daylog/src/proxy.ts · daylog/src/app/api/admin/_lib/guard.ts
+> **개정일**: 2026-08-06 — **sys_admin 축·버그리포트 축 반영**: 역할 정의에 **시스템 관리자(직교 축)** 추가 · 테이블 30 → **32**(bug_reports · bug_report_attachments) · RLS public 88 → **95**(+storage 6 → **9**) · 화면 26 → **28본**(BUG-MAIN · ADMIN-MANAGERS) · 가드 트리거 14 → **16종**(bug_reports_column_guard · profiles_is_sys_admin_guard) · security definer 45 → **51** · 화면 내 오버레이 30 → **34종** · Storage 버킷 2 → **3** · Route Handler 16 → **17본**(requireSysAdmin 1본) · profiles_select에 sys_admin 축 추가(0850) · tasks_select의 프로젝트 축을 **PM·PL 한정**으로 정정(0830)
 > **개정일**: 2026-08-02 — 프로젝트(Phase 1)·산출물(Phase 2) 축 반영: 테이블 23 → **29** · RLS public **84**(+storage **6**) · 화면 20 → **25본**(PROJ 5 등재) · tasks 컬럼 가드 9 → **11종** · 가드 트리거 11 → **13종** · security definer **45** · 화면 내 오버레이 **30종**으로 정정. 종전 개정에서 빠져 있던 projects·project_members 행과 PROJ 화면 3본을 함께 채웠다
 > **개정일**: 2026-08-01 — 테이블 23·RLS 정책 66(+storage 3)로 갱신 · task_links(0680) 등재 · tasks 컬럼 가드를 6종에서 **9종**으로 정정(0650) · Storage 버킷을 task-files 1개로 정정(avatars·task-attachments 삭제) · 삭제된 컬럼·RPC 반영 · 화면 내 요소 23종으로 정정
 
 > **이 문서의 지위**: 본 매트릭스는 RLS 정책 정본([../05_database/08_rls_policies.md](../05_database/08_rls_policies.md))에서 파생한 **요약 뷰**다. 두 문서가 어긋나면 05_database가 우선하며 본 문서를 근거로 정책을 구현하지 않는다.
 
-역할 계층은 **관리자 ⊃ 팀장 ⊃ 팀원**이며 판정은 하이브리드다 — 관리자 여부는 profiles.is_admin 전역 판정, 팀장·팀원은 team_members.role 팀별 부여다. 기본 접근은 소유자 본인(user_id = auth.uid())이고 확장은 명시 정책으로만 연다. 확장 축은 셋이다. ① 팀장(리딩 팀)·관리자(전사)는 **tasks · leaves · notification_settings · daily_work_schedules 4종**을 읽기 확장한다. ② **work_logs·work_log_entries는 읽기 확장하지 않는다** — 팀 열람은 메모를 반환하지 않는 security definer 집계 함수(team_overview·member_summary·member_task_entries)만 통하며 호출은 team_access_logs에 감사 행을 남긴다. ③ 쓰기 예외는 tasks(생성은 리더·admin·프로젝트 PM/PL, **11컬럼 가드**) · task_links(팀 리더·프로젝트 PM/PL·admin) · task_issues·task_comments(수정·삭제 정책 없음) · task_attachments · teams/team_members/categories/app_settings(admin) · profiles(본인 또는 admin) · projects(admin 또는 PM 본인, **4컬럼 가드**) · project_members(그 프로젝트 PM 또는 admin) · documents(등록은 VIEWER 제외 참여자, 수정·폐기는 PM·admin, **3컬럼 가드**) · project_milestones·project_checklist_items(그 프로젝트 PM/PL·admin)로 한정한다. **④ 프로젝트 축은 소유자 컬럼 없이 투입 여부로 판정하고**(내 활성 투입 OR admin OR 내 리딩 팀원이 참여한 프로젝트 — 정본 [16_projects.md](./16_projects.md)) **산출물 5테이블은 그 판정을 그대로 상속한다**(정본 [17_documents.md](./17_documents.md)). **⑤ document_versions·document_access_logs에는 쓰기 정책이 아예 없다** — 버전 채번·상태 전이·감사 기록은 definer RPC가 유일한 경로이며 notifications의 선례와 같은 축이다. 모든 판정은 애플리케이션 코드가 아니라 DB 계층(RLS 88정책 + storage 6 + private 헬퍼 12종 + BEFORE 트리거 가드 14종 + definer RPC 내부 검사)에서 강제한다. 계정 발급·비활성화·인수인계만 service role Route Handler 예외이며 서버가 관리자 가드를 재확인한다.
+역할 계층은 **관리자 ⊃ 팀장 ⊃ 팀원**이며 판정은 하이브리드다 — 관리자 여부는 profiles.is_admin 전역 판정, 팀장·팀원은 team_members.role 팀별 부여다. 기본 접근은 소유자 본인(user_id = auth.uid())이고 확장은 명시 정책으로만 연다. 확장 축은 셋이다. ① 팀장(리딩 팀)·관리자(전사)는 **tasks · leaves · notification_settings · daily_work_schedules 4종**을 읽기 확장한다. ② **work_logs·work_log_entries는 읽기 확장하지 않는다** — 팀 열람은 메모를 반환하지 않는 security definer 집계 함수(team_overview·member_summary·member_task_entries)만 통하며 호출은 team_access_logs에 감사 행을 남긴다. ③ 쓰기 예외는 tasks(생성은 리더·admin·프로젝트 PM/PL, **11컬럼 가드**) · task_links(팀 리더·프로젝트 PM/PL·admin) · task_issues·task_comments(수정·삭제 정책 없음) · task_attachments · teams/team_members/categories/app_settings(admin) · profiles(본인 또는 admin) · projects(admin 또는 PM 본인, **4컬럼 가드**) · project_members(그 프로젝트 PM 또는 admin) · documents(등록은 VIEWER 제외 참여자, 수정·폐기는 PM·admin, **3컬럼 가드**) · project_milestones·project_checklist_items(그 프로젝트 PM/PL·admin)로 한정한다. **④ 프로젝트 축은 소유자 컬럼 없이 투입 여부로 판정하고**(내 활성 투입 OR admin OR 내 리딩 팀원이 참여한 프로젝트 — 정본 [16_projects.md](./16_projects.md)) **산출물 5테이블은 그 판정을 그대로 상속한다**(정본 [17_documents.md](./17_documents.md)). **⑤ document_versions·document_access_logs에는 쓰기 정책이 아예 없다** — 버전 채번·상태 전이·감사 기록은 definer RPC가 유일한 경로이며 notifications의 선례와 같은 축이다. **⑥ bug_reports·bug_report_attachments는 팀도 프로젝트도 아닌 작성자 개인 축이고 확장이 sys_admin 하나뿐이다** — 읽기는 작성자 + 전 sys_admin, 쓰기는 작성자 + PENDING 한정이며 상태 전이는 definer RPC 전용이다(정본 [18_bug_reports.md](./18_bug_reports.md)). 모든 판정은 애플리케이션 코드가 아니라 DB 계층(RLS **95**정책 + storage **9** + private 헬퍼 **13종** + BEFORE 트리거 가드 **16종**(전 트리거 52 중) + definer RPC 내부 검사)에서 강제한다. 계정 발급·비활성화·인수인계만 service role Route Handler 예외이며 서버가 관리자(또는 시스템 관리자) 가드를 재확인한다.
 
 ---
 
@@ -20,13 +21,21 @@
 | **팀장(LEADER)** | 계정 발급 시 지정 또는 관리자가 역할 변경 | 팀원 권한 + 리딩 팀 구성원의 태스크·휴가·알림 설정·일별 근무시간 읽기, 집계 함수 경유 기록 열람, 업무 생성·할당·잠금 컬럼 편집, 담당자 재지정, 의존 링크 생성·삭제, 타인 이슈 해결·첨부 업로드, 팀원 효율 조회 |
 | **관리자(ADMIN)** | 시드 또는 다른 관리자가 profiles.is_admin 부여 | 팀장 권한의 상위집합이며 **열람 범위가 전사**다. 추가로 계정 발급·비활성화·인수인계·팀 생성·역할 변경·제명·프로필 관리·카테고리 관리·회사 정책 변경·타임시트 온디맨드 조회·태스크 팀 이동 |
 
-- 역할 enum(user_role)에 ADMIN 값을 두지 않는다 — 관리자 판정은 profiles.is_admin 단일 정본이며 값은 LEADER·MEMBER 2종뿐이다.
-- 관리자는 팀에 소속되지 않아도 전역 권한을 갖는다. 화면 판정도 같은 축이라 **팀 0개 관리자도 간트 편집 권한이 열린다**. 다만 팀 목록에서 파생되는 표면(담당자 필터 칩·태스크 생성)은 함께 열리지 않는다 — 축이 다르기 때문이다.
-- 역할·멤버십 판정 헬퍼는 **12종**이다(private·security definer, 실행 권한은 authenticated에만 부여). 조직 축 5종 — **is_admin()** · **my_team_ids()** · **led_team_ids()** · **shares_team(대상)** · **is_my_member(대상)**. is_my_member는 관리자면 전역 참을 반환해 관리자 ⊃ 팀장 계층을 한 곳에서 구현한다. 프로젝트 축 6종 — my_project_ids · led_project_ids · is_project_manager · is_project_member · can_write_project · led_member_project_ids(정본 [16_projects.md](./16_projects.md)). 산출물 축 1종 — **can_author_project**(VIEWER 제외 참여 판정 · 0750). 정책이 대상 테이블을 직접 서브쿼리하지 않고 전부 이 헬퍼를 거치는 이유는 자기 정책과의 무한 재귀를 피하기 위해서다.
+**사다리 밖의 직교 축**(2026-08-06 신설):
+
+| 역할 | 부여 | 권한 요약 |
+|------|------|-----------|
+| **시스템 관리자(sys_admin)** | 데이터 시드(1040) 또는 관리자가 profiles.is_sys_admin 부여(0840이 부여 축을 sys_admin에서 admin으로 옮겼다) | **관리자와 상호배타**(CHECK profiles_admin_axes_exclusive_chk — 라이브 실측). 권한은 둘뿐이다 — ① 전사 버그리포트 열람·상태 전이 ② 관리자(admin) 계정 발급·목록 조회. 조직 축에서는 **일반 구성원**이라 팀장·팀원으로 배정될 수 있고, 화면 역할 승격(useTeamRole)도 is_admin만 보므로 조직 화면에서 자기 팀 역할 그대로 동작한다 |
+
+- 역할 enum(user_role)에 ADMIN 값을 두지 않는다 — 관리자 판정은 profiles.is_admin 단일 정본이며 값은 LEADER·MEMBER 2종뿐이다. **sys_admin도 enum 값이 아니다** — user_role에 값을 더하는 길은 0002가 봉인했고(ALTER TYPE DROP VALUE 불가), is_admin을 재사용하면 "계정·팀·정책 관리자"와 "버그 처리 담당"이 한 플래그에 묶여 한쪽만 주는 운영이 불가능해진다.
+- **sys_admin을 랭크에 끼워 넣지 않는다** — 관리자를 포함하지도 관리자에 포함되지도 않아 비교가 성립하지 않는다. 계정 계층은 **sys_admin → admin 발급 → admin이 팀장·팀원 발급**이다.
+- **sys_admin이 0명이어도 시스템은 성립한다** — 접수 알림이 아무에게도 가지 않고 상태 전이 RPC가 전원 거부될 뿐, 제보 작성·본인 조회는 그대로 동작한다. is_admin이 0명이 되면 계정 발급·팀·카테고리·정책이 전부 잠기고 자기 승격 경로가 없어 스스로 복구되지 않는 것과 대비되며, 그래서 **last_sys_admin 보호 가드를 두지 않았다**.
+- 관리자는 팀에 소속되지 않아도 전역 권한을 갖는다. 화면 판정도 같은 축이라 **팀 0개 관리자도 간트 편집 권한이 열린다**. 다만 팀 목록에서 파생되는 표면(담당자 필터 칩·태스크 생성)은 함께 열리지 않는다 — 축이 다르기 때문이다. **보드 팀 필터(F-BOARD-29)는 여기서 갈라진다** — 후보를 소속 팀이 아니라 화면에 뜬 태스크의 team_id 집합에서 뽑아 팀 없는 관리자도 쓸 수 있다.
+- 역할·멤버십 판정 헬퍼는 **13종**이다(private·security definer, 실행 권한은 authenticated에만 부여). 조직 축 5종 — **is_admin()** · **my_team_ids()** · **led_team_ids()** · **shares_team(대상)** · **is_my_member(대상)**. is_my_member는 관리자면 전역 참을 반환해 관리자 ⊃ 팀장 계층을 한 곳에서 구현한다. 프로젝트 축 6종 — my_project_ids · led_project_ids · is_project_manager · is_project_member · can_write_project · led_member_project_ids(정본 [16_projects.md](./16_projects.md)). 산출물 축 1종 — **can_author_project**(VIEWER 제외 참여 판정 · 0750). 시스템 관리 축 1종 — **is_sys_admin()**(0800 · is_admin()과 완전 동형 — language sql · stable · definer · search_path 빈 문자열 · fail-closed). 정책이 대상 테이블을 직접 서브쿼리하지 않고 전부 이 헬퍼를 거치는 이유는 자기 정책과의 무한 재귀를 피하기 위해서다.
 
 ---
 
-## 화면 접근 권한 (25본)
+## 화면 접근 권한 (28본)
 
 | 화면 코드 | 화면명 | 라우트/표면 | 비인증 | 팀원 | 팀장 | 관리자 |
 |-----------|--------|--------|:------:|:----:|:----:|:------:|
@@ -50,6 +59,8 @@
 | NOTIF-LIST | 알림센터 | /notifications | 차단→/login | 허용(본인) | 허용(본인) | 허용(본인) |
 | SET-MAIN | 설정 | /settings | 차단→/login | 허용(4섹션) | 허용(4섹션) | 허용(+카테고리·회사 정책 = 6섹션) |
 | ADMIN-USERS | 직원 관리 | /admin/users | 차단→/login | 차단→/dashboard | 차단→/dashboard | 허용 |
+| **ADMIN-MANAGERS** | 관리자 관리 | /admin/managers | 차단→/login | 차단→/dashboard | 차단→/dashboard | **차단→/dashboard**(sys_admin 단독) |
+| **BUG-MAIN** | 버그 리포트 | /bug-reports | 차단→/login | 허용(본인 리포트 · 제보·수정·삭제) | 좌동 | 좌동(**전사 열람·상태 전이는 sys_admin 단독**) |
 | **PROJ-LIST** | 프로젝트 목록 | /projects | 차단→/login | 허용(내 활성 투입 프로젝트) | 허용(+내 팀원이 참여한 프로젝트 — 읽기) | 허용(전사 · 등록 버튼 포함) |
 | **PROJ-DETAIL** | 프로젝트 개요 | /projects/[id] | 차단→/login | 허용(가시 범위 내 읽기) | 허용(가시 범위 내 읽기) | 허용(+수정·상태 전환·보관) |
 | **PROJ-MEMBERS** | 투입 인력 | /projects/[id]/members | 차단→/login | 허용(읽기) | 허용(읽기) | 허용(+투입·철수 — 해당 PM도 가능) |
@@ -58,27 +69,28 @@
 
 - 비인증 허용은 **AUTH-LOGIN·AUTH-INVITE·AUTH-FORGOT·AUTH-RESET 4본**뿐이다. 자기 회원가입 경로(/signup)는 없다.
 - **PROJ 5본에는 proxy.ts 역할 게이트가 없다** — 조직 역할과 프로젝트 역할이 독립 축이라 팀원도 자기가 투입된 프로젝트에는 들어가야 한다. 가시 범위 밖 진입은 403이 아니라 "프로젝트를 찾을 수 없습니다"로 응답해 대상의 존재를 노출하지 않는다. 위 표의 팀원·팀장 열은 **조직 역할** 기준이며, 산출물·마일스톤의 실제 조작 권한은 그 프로젝트의 역할(PM·PL·MEMBER·VIEWER)이 정한다.
-- proxy.ts의 역할 게이트는 /timesheet* · /admin* = ADMIN, /team* = LEADER(admin 포함)뿐이다 — **NOTIF-LIST·SET-MAIN에는 역할 게이트가 없다**(전원 접근, RLS로 격리). 차단은 403 화면이 아니라 /dashboard 리다이렉트다.
-- proxy는 /api/**를 타지 않는다 — Route Handler 16본의 인증은 각 라우트가 스스로 진다.
+- **표의 "관리자" 열은 is_admin 축이다.** sys_admin은 상호배타라 그 열에 들지 않으며, 표기가 필요한 두 화면(ADMIN-MANAGERS·BUG-MAIN)에만 비고로 병기했다.
+- proxy.ts의 역할 게이트는 **/admin/managers = SYS_ADMIN** · /timesheet*·그 밖의 /admin* = ADMIN · /team* = LEADER(admin 포함)뿐이다 — **NOTIF-LIST·SET-MAIN·BUG-MAIN에는 역할 게이트가 없다**(전원 접근, RLS로 격리). 차단은 403 화면이 아니라 /dashboard 리다이렉트다. **SYS_ADMIN 판정이 일반 /admin/ 규칙보다 먼저 오는 것이 규칙**이다 — 순서를 뒤집으면 두 축이 상호배타라 게이트가 정확히 반대로 작동한다(통과해야 할 sys_admin이 막히고 통과해선 안 될 admin이 들어온다).
+- proxy는 /api/**를 타지 않는다 — Route Handler **17본**의 인증은 각 라우트가 스스로 진다.
 - 화면 노출 제어는 사용성 장치이고 판정은 서버·DB다 — 네비에서 감춘 화면도 직접 진입 시 정책·가드가 다시 거부한다.
-- 화면 코드가 없는 화면 내 다이얼로그·오버레이는 **30종**이다 — 공통 다이얼로그 기반 28종 + 자체 포털 드로어 2종(팀원 드릴다운·모바일 내비). 2026-08-02에 프로젝트 축 3종(프로젝트 등록·정보 수정·인력 투입)과 산출물 축 4종(산출물 등록·버전 올리기·문서 속성 수정·마일스톤 추가/수정)이 더해졌다. **이 절은 개괄이며 전수 열거의 정본은 [../07_screen/01_standards.md](../07_screen/01_standards.md)다** — 화면 코드 없는 요소 축과 오버레이 축은 집합이 달라 두 값을 섞어 쓰지 않는다. 삭제·승격·해결·폐기·철수 확인 등은 팝업 내 팝업 금지 원칙에 따라 인라인 전환으로 처리한다.
+- 화면 코드가 없는 화면 내 다이얼로그·오버레이는 **34종**이다 — 공통 다이얼로그 기반 32종 + 자체 포털 드로어 2종(팀원 드릴다운·모바일 내비). 2026-08-02에 프로젝트 축 3종·산출물 축 4종·체크리스트 1종이, **2026-08-06에 버그 제보·수정 폼(겸용 1종)·버그 리포트 상세·관리자 발급 3종**이 더해졌다. **이 절은 개괄이며 전수 열거의 정본은 [../07_screen/01_standards.md](../07_screen/01_standards.md) §1-5다** — 화면 코드 없는 요소 축(35종)과 오버레이 축(34종)은 집합이 달라 두 값을 섞어 쓰지 않는다. 삭제·승격·해결·폐기·철수·**버그 처리 전이** 확인 등은 팝업 내 팝업 금지 원칙에 따라 인라인 전환으로 처리한다.
 
 ---
 
-## 데이터 접근 권한 (30테이블 + auth.users)
+## 데이터 접근 권한 (32테이블 + auth.users)
 
 표기: **본인**=user_id(또는 그에 준하는 소유 축)=auth.uid() · **리딩 팀**=is_my_member(대상)(관리자는 전역 참) · **같은 팀**=shares_team(대상) · **—**=해당 명령의 RLS 정책이 없어 사용자 세션은 전부 거부되고 서버 전용 경로(크론·definer 함수·service role)만 수행한다.
 
 | 테이블 | SELECT | INSERT | UPDATE | DELETE | 비고 |
 |--------|--------|--------|--------|--------|------|
-| profiles | 본인 OR 같은 팀 OR 관리자 | 본인(id=uid) | 본인 OR 관리자(is_admin 컬럼은 관리자만·컬럼 가드) | — | is_admin 컬럼 자기 상향은 profiles_admin_guard가, 마지막 관리자 강등은 profiles_last_admin_guard가 거부. avatar_url 컬럼은 0640에서 삭제 |
+| profiles | 본인 OR 같은 팀 OR 관리자 **OR sys_admin**(0850) | 본인(id=uid) | 본인 OR 관리자(is_admin·**is_sys_admin** 컬럼은 컬럼 가드) | — | is_admin 컬럼 자기 상향은 profiles_admin_guard가, 마지막 관리자 강등은 profiles_last_admin_guard가, **is_sys_admin 변경은 profiles_is_sys_admin_guard**가 거부한다. 두 축 겸임은 CHECK **profiles_admin_axes_exclusive_chk**가 23514로 막는다. **sys_admin 열람 축을 더한 근거**: 처리자가 제보 작성자와 발급 대상 관리자를 식별해야 그 일이 성립하는데, 제보 본문은 이미 전량 열려 있어 이름만 가리는 것은 보호가 아니라 결손이다(reporter_id는 어차피 보이므로 익명성이 생기지도 않는다). **UPDATE 축은 넓히지 않았다.** avatar_url 컬럼은 0640에서 삭제 |
 | notification_settings | 본인 **OR 리딩 팀**(읽기 확장) | 본인 | 본인 | — | 팀 확장 근거는 효율 분모 정합(제외 시간대·주말 설정이 여기 있어 팀장이 못 읽으면 같은 사람의 기록률이 화면마다 갈린다). snooze_minutes 컬럼은 0640에서 삭제 |
 | mail_settings | 본인 | 본인 | 본인 | — | 팀 읽기 확장 대상이 아니다 |
 | categories | 전원(인증 사용자) | 관리자(created_by=uid AND is_admin) | 관리자 | — | 전사 공용 단일 세트. 삭제 정책 없음(보관만). productivity_weight 컬럼은 0630에서 삭제 |
 | daily_work_schedules | 본인 **OR 리딩 팀**(읽기 확장) | 본인 | 본인 | 본인 | 팀장은 열람만 하고 대신 설정하지 않는다. RPC 없이 직접 DML한다 |
 | holidays | 전원 | — | — | — | 소유권 없는 전역 lookup. 쓰기는 크론(service role) 전용 |
 | leaves | 본인 **OR 리딩 팀**(읽기 확장) | 본인 | 본인 | 본인 | 등록·취소는 본인 전용, 승인 절차 없음 |
-| tasks | 본인 **OR 리딩 팀**(읽기 확장) **OR 내 프로젝트**(project_id 축) | **관할 리더·관리자**(created_by=uid AND is_my_member(user_id) AND (team_id ∈ led_team_ids() OR is_admin)) | 본인 OR 리딩 팀(**11컬럼 제외**는 컬럼 가드) | **관할 리더·관리자**(is_my_member(user_id)) | 생성·삭제 축이 동일(is_my_member)이라 만든 사람이 지운다는 대칭이 성립 |
+| tasks | 본인 **OR 리딩 팀**(읽기 확장) **OR 내가 PM·PL인 프로젝트**(0830이 투입자 전원 → 리드 한정으로 좁혔다) | **관할 리더·관리자**(created_by=uid AND is_my_member(user_id) AND (team_id ∈ led_team_ids() OR is_admin)) | 본인 OR 리딩 팀(**11컬럼 제외**는 컬럼 가드) | **관할 리더·관리자**(is_my_member(user_id)) | 생성·삭제 축이 동일(is_my_member)이라 만든 사람이 지운다는 대칭이 성립 |
 | **task_links** | 양쪽 태스크가 모두 보일 때 | **관할 리더·관리자**(created_by=uid AND 양쪽 태스크가 리딩 팀 또는 admin 범위) | 좌동(양쪽 검사) | 선행 태스크가 리딩 팀 또는 admin 범위 | 0680 신설. 무결성(존재·팀 동일·순환)은 task_links_guard(definer)가, 중복·자기참조는 제약이 막는다 |
 | task_issues | 본인(user_id) OR 보고자 본인 OR 리딩 팀(is_my_member(user_id)) | 보고자 본인(대상이 본인 OR 리딩 팀) | 보고자 본인 OR 리딩 팀(**content 불변·resolution 1회**) | **—** | 삭제 정책 없음 — 이력 보존. resolved_by·resolved_at은 트리거가 강제 세팅 |
 | task_comments | 대상 태스크 가시성 상속 | 작성자 본인(대상 태스크가 보이면) | **—** | **—** | 등록만 열려 있어 사후 위조·삭제 불가 |
@@ -100,10 +112,13 @@
 | **document_versions** | 상위 문서 가시성 상속 | **—**(definer RPC 전용) | **—** | **—** | append-only. 버전 채번·상태 전이 규칙이 RPC 안에 있어 직접 DML 정책을 두지 않는다 |
 | **document_access_logs** | 관리자 OR 그 프로젝트 PM | **—**(definer 함수 전용) | — | — | append-only 반출 감사 원장. 열람 정책은 열려 있으나 **앱에 조회 화면이 없다** |
 | **project_milestones** | projects와 동일 3축 | 그 프로젝트 PM·PL 또는 관리자 | 좌동 | 좌동 | RPC 없이 직접 DML. 삭제 시 연결 태스크의 milestone_id는 FK SET NULL로 풀린다 |
+| **bug_reports** | 작성자 본인 OR **sys_admin** | 인증 사용자 전원(reporter_id=uid — 명의 위조만 막는다) | 작성자 본인 **AND status='PENDING'**(**content 외 컬럼은 컬럼 가드**) | 좌동 | 팀·리더 확장이 없다 — 제보 본문에는 사용자가 겪은 화면·데이터가 그대로 적히므로 처리 담당 외에 넓히지 않는다. **sys_admin의 UPDATE·DELETE 정책도 두지 않는다** — 상태 전이는 전부 definer RPC 경유여야 알림 발화·해결내역 초기화가 한 트랜잭션에서 보장되고, 하드 삭제는 제품 기능이 아니다 |
+| **bug_report_attachments** | 상위 리포트 가시성 상속 | 부모가 본인 소유 **AND PENDING**(uploader_id=uid) | **—** | 좌동(부모 축) | append-only — UPDATE 정책을 두지 않는다(교체는 삭제 후 재업로드). **읽기와 쓰기의 축이 다르다** — 읽기는 sys_admin에게도 열리지만 쓰기·삭제는 작성자 전용이고 처리자는 열람만 한다 |
 
-- 정책 총수는 **public 88**이며 30테이블 전부 RLS ENABLE이다(FORCE는 0). 산출물 5테이블이 그중 14개를 갖는다(documents 4 · document_versions 1 · document_access_logs 1 · project_milestones 4 · project_checklist_items 4 — 2026-08-02 라이브 실측).
+- 정책 총수는 **public 95**이며 32테이블 전부 RLS ENABLE이다(FORCE는 0). 버그리포트 2테이블이 그중 **7개**를 갖는다(bug_reports 4 · bug_report_attachments 3 — 2026-08-06 라이브 실측).
 - auth.users는 Supabase Auth가 관리한다. 계정 비활성화·재활성화는 앱 테이블이 아니라 service role Route Handler가 Auth 상태(ban_duration)로 처리한다.
-- Storage 버킷은 **2개**다. **task-files**(비공개·10MB·정책 3개) — 읽기는 경로 첫 세그먼트 태스크가 보이는 사용자(다운로드는 60초 서명 URL), 쓰기는 그 태스크 담당자에 대해 is_my_member가 참인 사용자, 삭제는 오브젝트 소유자 또는 같은 조건. **project-docs**(비공개·50MB·MIME 18종·정책 3개) — 읽기는 경로 첫 세그먼트 프로젝트가 보이는 사용자, 쓰기는 그 프로젝트의 작성 권한자(VIEWER 제외 참여·관리자), 삭제는 관리자 전용 정리 경로다. **두 버킷 모두 UPDATE 정책이 없다** — task-files는 교체를 삭제 후 재업로드로 처리하고, project-docs는 버전이 append-only라 교체 개념 자체가 없다. **avatars·task-attachments 버킷은 0640에서 삭제**됐고 프로필 사진 기능 자체가 없다.
+- Storage 버킷은 **3개**다(라이브 실측 2026-08-06 · storage 정책 **9**). **task-files**(비공개·10MB·정책 3개) — 읽기는 경로 첫 세그먼트 태스크가 보이는 사용자(다운로드는 60초 서명 URL), 쓰기는 그 태스크 담당자에 대해 is_my_member가 참인 사용자, 삭제는 오브젝트 소유자 또는 같은 조건. **project-docs**(비공개·50MB·MIME 18종·정책 3개) — 읽기는 경로 첫 세그먼트 프로젝트가 보이는 사용자, 쓰기는 그 프로젝트의 작성 권한자(VIEWER 제외 참여·관리자), 삭제는 관리자 전용 정리 경로다. **bug-files**(비공개·10MB·정책 3개) — 경로 첫 세그먼트가 리포트 id이며 읽기는 그 리포트가 보이는 사용자(작성자·sys_admin), 쓰기·삭제는 **그 리포트가 본인 소유이고 PENDING**일 때다. **세 버킷 모두 UPDATE 정책이 없다** — 교체를 삭제 후 재업로드로 처리하거나(task-files·bug-files) 버전이 append-only라 교체 개념 자체가 없다(project-docs). **avatars·task-attachments 버킷은 0640에서 삭제**됐고 프로필 사진 기능 자체가 없다.
+- **bug-files 삭제 정책이 리포트 삭제 순서를 강제한다.** 정책이 "그 리포트가 본인 소유 + PENDING"을 EXISTS로 요구하므로 행을 먼저 지우면 그 조건이 영원히 거짓이 되어 오브젝트를 누구도 지울 수 없다(영구 고아). 그래서 앱은 **오브젝트 → 행** 순서로 지운다 — 다른 도메인과 반대인 유일한 자리다.
 
 ---
 
@@ -114,6 +129,8 @@ RLS는 행 단위만 표현하므로 컬럼 권한은 BEFORE 트리거로 강제
 | 테이블 | 가드 컬럼 | 규칙 | 위반 코드 |
 |--------|-----------|------|-----------|
 | profiles | is_admin | 본인 UPDATE에서 변경 거부(profiles_admin_guard). 마지막 관리자의 강등은 별도 가드(profiles_last_admin_guard)가 거부 | team.not_admin(403). 후자가 던지는 team.last_admin_protected(409)는 **앱 경로가 도달하지 못한다** — is_admin을 UPDATE하는 표면이 없어(발급은 INSERT 시드, 비활성화는 SELECT 검사, 프로필 저장은 이 컬럼을 제외) 에러 코드 전수에 넣지 않는다 |
+| profiles | **is_sys_admin** | 값이 그대로면 통과 → auth.uid()가 NULL인 신뢰 경로(마이그레이션·service role)는 우회 → 그 밖에는 변경 주체를 제한(profiles_is_sys_admin_guard·definer, BEFORE UPDATE OF). **0840이 그 주체를 sys_admin에서 admin으로 옮겼다** — 상호배타 아래에서 "sys_admin만 바꾼다"는 규칙은 sys_admin이 0명일 때 교착이 되기 때문이다(admin은 정의상 sys_admin이 될 수 없어 자기 부트스트랩도 불가). 자기 상향은 그대로 막힌다 — admin이 자신에게 주려 하면 CHECK가 거부한다. **앱에 이 컬럼을 UPDATE하는 표면은 아직 없다**(첫 계정은 1040이 데이터로 심는다) | bug_report.not_sys_admin(403 · P0001) · **profiles_admin_axes_exclusive_chk 위반 시 23514**(앱이 "한 계정이 관리자와 시스템 관리자를 겸할 수 없습니다."로 정제) |
+| **bug_reports** | content 외 전 컬럼(status·resolution·resolver_id·resolved_at·reporter_id 등) | 작성자의 UPDATE는 content만 허용한다(bug_reports_column_guard). updated_at은 검사에서 빼고(set_updated_at이 덮는다), auth.uid() NULL 경로는 통과시킨다. 상태·해결내역 축의 유일한 경로는 definer RPC update_bug_report_status다 | bug_report.field_locked(403) |
 | tasks | user_id·team_id·difficulty·start_date·due_at·priority·title·description·parent_id·project_id·milestone_id(**11컬럼**) | 변경 주체가 **변경 전** 팀의 리더·관리자(또는 변경 전 프로젝트의 PM·PL)가 아니면 거부(tasks_column_guard). team_id 변경은 리더로도 부족하고 admin 전용이며, project_id 변경은 admin 또는 이동 전후 프로젝트 양쪽의 PM·PL이다. INSERT 시에는 담당자의 그 팀 소속과 (프로젝트 지정 시) 그 프로젝트 멤버 여부를 검사한다 | team.field_locked(403) · team.not_member(403) · project.field_locked(403) · project.not_member(403) |
 | tasks | parent_id | 자기참조·순환·3단계 초과 차단(tasks_hierarchy_guard) | board.invalid_hierarchy(422) |
 | tasks | milestone_id | 마일스톤과 태스크의 **프로젝트 일치** 강제(tasks_milestone_guard·definer). milestone_id 또는 project_id가 실린 INSERT·UPDATE에만 걸린다. **milestone_id를 지정하는 앱 표면이 없어 현재 앱 요청으로는 발화하지 않는다** | project.milestone_mismatch(422) · common.not_found(404) |
@@ -137,16 +154,17 @@ RLS는 행 단위만 표현하므로 컬럼 권한은 BEFORE 트리거로 강제
 | categories | 인증 사용자 전원 | 관리자 | 전사 공용 단일 세트여야 팀 드릴다운·팀 간 분포 비교가 성립한다 |
 | holidays | 인증 사용자 전원 | 정책 없음(크론 service role) | 소유권 없는 전역 lookup |
 | app_settings | 인증 사용자 전원 | 관리자 | 회사 정책 단일 행 — 출근 창·기준 근무·휴게·등급 컷오프 |
-| profiles | 본인·같은 팀·관리자 | 본인·관리자(is_admin은 관리자만) | 담당자 표시·팀 화면 표시명 |
+| profiles | 본인·같은 팀·관리자·**sys_admin** | 본인·관리자(is_admin·is_sys_admin은 컬럼 가드) | 담당자 표시·팀 화면 표시명 · **버그 처리자의 작성자 식별**(0850) |
 | task-files(Storage) | 대상 태스크 가시성 상속(서명 URL 60초) | 관할 팀장·관리자(업로드) | 첨부는 팀장·관리자가 배포하고 담당자가 받는다 |
 | project-docs(Storage) | 경로 첫 세그먼트 프로젝트의 가시성 상속(서명 URL 60초) | VIEWER 제외 참여자·관리자(업로드) · 삭제는 관리자 | 납품 산출물은 참여자가 만들고 프로젝트 참여자가 받는다. 반출은 감사 원장에 남는다 |
+| **bug-files(Storage)** | 경로 첫 세그먼트 리포트의 가시성 상속(서명 URL 60초 · 작성자·sys_admin) | 작성자 본인 **AND 리포트가 PENDING**(업로드·삭제 동일 축) | 제보 첨부는 제보자가 붙이고 처리자는 읽기만 한다. 처리에 들어간 뒤에는 첨부도 잠긴다 |
 | 팀 집계(함수) | 팀장(리딩 팀)·관리자(전사) | — | 반환 타입에 메모를 담지 않는 definer 함수만 노출하고 호출 시 감사 로그를 남긴다 |
 
 ---
 
 ## 서버 전용 경로
 
-크론 4종과 관리 경로 9종은 Authorization 헤더의 Bearer CRON_SECRET 또는 세션+관리자 재확인으로 보호한다. 상세는 [13_scheduled_jobs.md](./13_scheduled_jobs.md)를 본다. Route Handler는 총 **16본**이며 전부 Node.js 런타임이다.
+크론 4종과 관리 경로 10종은 Authorization 헤더의 Bearer CRON_SECRET 또는 세션+관리자(또는 시스템 관리자) 재확인으로 보호한다. 상세는 [13_scheduled_jobs.md](./13_scheduled_jobs.md)를 본다. Route Handler는 총 **17본**이며 전부 Node.js 런타임이다.
 
 | 경로 | 인증 수단 | 설명 |
 |------|-----------|------|
@@ -154,10 +172,13 @@ RLS는 행 단위만 표현하므로 컬럼 권한은 BEFORE 트리거로 강제
 | POST /api/auth/login | 없음(공개 표면) | 로그인 — 실패를 401 단일 응답으로 수렴시킨다 |
 | POST /api/summary | 세션(본인) | AI 요약 생성 — 1일 상한 서버 원자 선점 |
 | POST /api/mail/send | 세션(본인) | 온디맨드 메일 발송 — 수신·개인 상한 판정 후에야 service role을 만든다 |
-| POST /api/admin/invite·invite/resend·invite/cancel·deactivate·reactivate·handover | 세션 + requireAdmin() | 계정 발급·관리 |
+| POST /api/admin/invite·invite/resend·invite/cancel·deactivate·reactivate·handover | 세션 + requireAdmin() | 계정 발급·관리. **invite는 body.isAdmin===true를 team.not_sys_admin(403)으로 거부한다**(2026-08-06 — 이 경로로 관리자를 만들 수 없다) |
 | GET /api/admin/handover/preview·teams·users | 세션 + requireAdmin() | 조회 전용 |
+| **GET·POST /api/admin/managers** | 세션 + **requireSysAdmin()** | 관리자(is_admin) 계정 목록·발급. 가드가 requireAdmin이 아닌 **유일한** 관리 라우트다 |
 
-requireAdmin()은 ①세션 확인 실패 시 auth.unauthenticated(401) ②같은 세션 클라이언트로 profiles.is_admin 조회 실패 시 team.not_admin(403) 순으로 판정한다. **service role 클라이언트는 가드 통과 후 필요 시점에만 생성**한다 — 순서를 뒤집으면 판정이 RLS 밖에서 이뤄져 가드가 근거를 잃는다. 인수인계와 팀 목록 조회는 service role을 쓰지 않는다(전자는 RPC가 세션 사용자를 요구하고, 후자는 admin 세션이면 RLS로 전체가 보인다).
+requireAdmin()은 ①세션 확인 실패 시 auth.unauthenticated(401) ②같은 세션 클라이언트로 profiles.is_admin 조회 실패 시 team.not_admin(403) 순으로 판정한다. **requireSysAdmin()은 같은 순서·같은 형식이며 ②에서 profiles.is_sys_admin을 보고 team.not_sys_admin(403)을 던진다.** **service role 클라이언트는 가드 통과 후 필요 시점에만 생성**한다 — 순서를 뒤집으면 판정이 RLS 밖에서 이뤄져 가드가 근거를 잃는다. 인수인계와 팀 목록 조회는 service role을 쓰지 않는다(전자는 RPC가 세션 사용자를 요구하고, 후자는 admin 세션이면 RLS로 전체가 보인다).
+
+**라우트를 나눈 것 자체가 통제다.** 발급 권한 축이 다르므로(/api/admin/invite는 admin이 팀장·팀원을, /api/admin/managers는 sys_admin이 admin을 발급) 한 라우트에 두면 가드가 본문 값에 따라 갈리고, 그런 가드는 한 번의 분기 실수로 admin이 admin을 만드는 경로를 연다. 나누면 **가드가 파일 첫 줄에서 단 하나로 확정된다**. admin이 admin을 만들 수 없는 것은 3중으로 강제된다 — ① requireSysAdmin ② invite의 isAdmin 플래그 폐지 ③ DB(profiles_admin_guard + profiles_admin_axes_exclusive_chk).
 
 ---
 
@@ -165,15 +186,15 @@ requireAdmin()은 ①세션 확인 실패 시 auth.unauthenticated(401) ②같�
 
 | 원칙 | 내용 |
 |------|------|
-| 기본 거부 | 전 테이블(29종) RLS ENABLE + 명시 정책만 허용. 정책이 없는 명령은 거부다 |
+| 기본 거부 | 전 테이블(**32종**) RLS ENABLE + 명시 정책만 허용. 정책이 없는 명령은 거부다 |
 | 소유자 기본 | 기본은 소유자 본인이며 팀·전사 확장은 명시 정책으로만 연다 |
 | 기록 비확장 | work_logs·work_log_entries는 팀 읽기 확장 대상이 아니다. 팀 열람은 메모를 반환하지 않는 definer 집계 함수 전용이며 호출은 감사 로그를 남긴다 |
 | 역할 헬퍼 | 역할·멤버십 판정은 private security definer 헬퍼로만 수행해 정책 재귀를 피한다 |
-| 컬럼 가드 | RLS로 표현할 수 없는 컬럼 권한은 BEFORE 트리거로 강제한다(가드 **13종** — 2026-08-02 projects_column_guard · tasks_project_link_guard · documents_column_guard · tasks_milestone_guard 신설) |
-| 불변식 가드 | 관리자 최소 1명은 트리거(profiles_last_admin_guard)가 지킨다 |
-| 이력 불변 | task_activities·team_access_logs·ai_usage_logs·mail_logs·notifications·**document_access_logs**는 append-only이며 사용자 세션 쓰기·삭제 경로가 제한적이다. task_comments는 INSERT만 열려 사후 위조·삭제 경로가 없다. **document_versions도 같은 축**이다 — 사용자 세션 쓰기 정책이 아예 없어 definer RPC만 행을 만들고 폐기는 삭제가 아니라 상태(OBSOLETE)로 표현한다 |
+| 컬럼 가드 | RLS로 표현할 수 없는 컬럼 권한은 BEFORE 트리거로 강제한다(가드 **16종** — 2026-08-02 projects_column_guard · tasks_project_link_guard · documents_column_guard · tasks_milestone_guard, **2026-08-06 bug_reports_column_guard · profiles_is_sys_admin_guard** 신설) |
+| 불변식 가드 | 관리자 최소 1명은 트리거(profiles_last_admin_guard)가 지킨다. **sys_admin에는 같은 가드를 두지 않는다** — 0명이 되어도 잠기는 것은 버그리포트 처리 하나뿐이고 admin이 다시 부여할 수 있어 스스로 복구된다. 두 축의 겸임 금지는 트리거가 아니라 **CHECK**가 지킨다 |
+| 이력 불변 | task_activities·team_access_logs·ai_usage_logs·mail_logs·notifications·**document_access_logs**는 append-only이며 사용자 세션 쓰기·삭제 경로가 제한적이다. task_comments는 INSERT만 열려 사후 위조·삭제 경로가 없다. **document_versions도 같은 축**이다 — 사용자 세션 쓰기 정책이 아예 없어 definer RPC만 행을 만들고 폐기는 삭제가 아니라 상태(OBSOLETE)로 표현한다. **bug_report_attachments는 UPDATE 정책만 없는 절반 축**이다 — 교체는 삭제 후 재업로드이나 작성자의 삭제 자체는 열려 있다(PENDING 한정) |
 | 효율 함수 3계층 | 산식의 유일한 정의처는 private.calc_efficiency_core(definer)이며 세션 실행 권한을 회수한다. 공개 표면은 본인 전용 definer 래퍼 calc_efficiency(대상 지정 인자 없음)와 팀 집계 definer 2종뿐이다 |
-| definer 총수 | security definer 함수는 **45종**이며 search_path 미설정 함수는 0개다(전수 정본 [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md)). 산출물 축이 더한 6종은 can_author_project · add_document_version · request_document_review · review_document_version · log_document_access · tasks_milestone_guard이며 **register_document는 invoker**다 — 최종 강제를 documents INSERT 정책에 위임한다(create_project와 같은 논증) |
+| definer 총수 | security definer 함수는 **51종**이다(public + private · 라이브 실측 2026-08-06 · 전수 정본 [../05_database/09_functions_triggers.md](../05_database/09_functions_triggers.md)). 산출물 축이 더한 6종은 can_author_project · add_document_version · request_document_review · review_document_version · log_document_access · tasks_milestone_guard이며 **register_document는 invoker**다 — 최종 강제를 documents INSERT 정책에 위임한다(create_project와 같은 논증). 버그리포트 축이 더한 것은 **private.is_sys_admin · update_bug_report_status · profiles_is_sys_admin_guard**이며, **bug_reports_column_guard는 invoker**다(documents_column_guard·notifications_column_guard와 같은 축) |
 | service role | 크론·계정 관리 경로 전용이다. 클라이언트 번들에 키를 노출하지 않는다 |
 
 ---
@@ -191,6 +212,7 @@ requireAdmin()은 ①세션 확인 실패 시 auth.unauthenticated(401) ②같�
 | [08_efficiency.md](./08_efficiency.md) | 효율 함수의 3계층 원칙과 타인 조회 검증(F-EFF-02·07) |
 | [13_scheduled_jobs.md](./13_scheduled_jobs.md) | 서버 전용 크론 경로 상세 |
 | [15_notifications.md](./15_notifications.md) | notifications의 INSERT 정책 부재·컬럼 가드 11종 |
+| [18_bug_reports.md](./18_bug_reports.md) | sys_admin 축의 정의·부여 경로·상호배타 CHECK · bug_reports 2테이블 정책 7개 · bug-files 버킷 · 상태 전이 RPC 단일 경로(F-BUG-05·06·07 · F-TEAM-19) |
 
 ---
 

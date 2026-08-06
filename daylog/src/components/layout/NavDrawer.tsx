@@ -43,7 +43,9 @@ export function NavDrawer({ open, onClose }: NavDrawerProps) {
   const pathname = usePathname();
   const router = useRouter();
   const profile = useProfile();
-  const { role, roleLoading } = useNavRole();
+  // sys_admin 축(D-32)까지 사이드바와 **같은 훅**에서 받는다 — 두 내비게이션의 노출 판정이
+  // 갈라지면 한쪽에만 보이는 메뉴가 생긴다.
+  const { role, roleLoading, isSysAdmin } = useNavRole();
   const panelRef = useRef<HTMLDivElement>(null);
 
   // onClose는 호출부가 인라인 화살표라 리렌더마다 아이덴티티가 바뀐다 —
@@ -150,7 +152,7 @@ export function NavDrawer({ open, onClose }: NavDrawerProps) {
 
         <nav className="nav-drawer__nav" aria-label="전체 메뉴">
           {NAV_SECTIONS.map((section) => {
-            const items = visibleNavItems(section, role, roleLoading);
+            const items = visibleNavItems(section, role, roleLoading, isSysAdmin);
             if (items.length === 0) return null;
             return (
               <div key={section} role="group" aria-label={section}>

@@ -1,6 +1,7 @@
 # 15. 프로젝트 (PROJ)
 
 > **대상**: PROJ-LIST · PROJ-DETAIL · PROJ-MEMBERS (+ 화면 내 요소 3종 — 프로젝트 등록 다이얼로그 · 프로젝트 수정 다이얼로그 · 인력 투입/변경 다이얼로그)
+> **개정일**: 2026-08-06 — PROJ-LIST 카드 격자의 행 높이 규칙을 정정: minmax(0,1fr) 균등 분배가 한 행뿐인 쪽에서 카드를 세로로 늘이던 문제를 **grid-auto-rows: auto + align-content: start**로 고쳤다(실화면에서 4열까지 정상 배치 확인)
 > **개정일**: 2026-08-02(2차) — Phase 3-W2 반영: CLOSED **재개**·**보관 해제** 표면(F-PRJ-05·06) · 활성 멤버 **투입 정보 변경**(F-PMB-08 — 투입 다이얼로그 변경 모드) · 하위 메뉴 4 → **5탭**(체크리스트) · 잠금 축을 CLOSED·보관 2종에서 **보관 1종**으로 정정
 > **작성일**: 2026-08-02
 > **원천**: daylog/src/app/(app)/projects/page.tsx · [id]/page.tsx · [id]/members/page.tsx · daylog/src/components/projects/{ProjectListView,ProjectDetailView,ProjectMembersView,ProjectCreateDialog,ProjectEditDialog,ProjectMemberAssignDialog,ProjectSubNav,EmployeeSelect,useProjectAccess,project-format,projects.css} · daylog/src/components/layout/Sidebar.tsx · db_migration/0700~0731
@@ -39,7 +40,7 @@
 
 **주요 UI 요소**: PageHeader(+등록 Button), 상태 필터 Chip 행, 카드 격자(Link + m3-card), ProgressBar, SectionPager, ProjectCreateDialog.
 
-**레이아웃·스크롤·모바일**: .projects-page는 flex:1 + min-height:0으로 셸의 잔여 전고를 받고 헤더·툴바는 고정, 격자만 남은 높이를 나눠 갖는다(grid-auto-rows: minmax(0,1fr)). **격자에 스크롤 컨테이너를 만들지 않는다** — 쪽 나눔이 그 역할을 한다. 열 수는 1(기본) → 2(640px) → 3(1024px) → 4(1440px)이고 1024px 미만은 셸이 높이 잠금을 풀어 페이지 스크롤로 흐른다.
+**레이아웃·스크롤·모바일**: .projects-page는 flex:1 + min-height:0으로 셸의 잔여 전고를 받고 헤더·툴바는 고정한다. **카드는 내용 높이로 서고 격자는 위에서부터 채운다**(grid-auto-rows: auto + align-content: start · 2026-08-06 개정). 종전에는 행 높이가 minmax(0,1fr)이라 가용 전고를 행 수로 **균등 분배**했고, 그래서 한 행만 있는 쪽에서 카드 하나가 세로로 길게 늘어났다. 남는 높이는 아래로 흘린다. **격자에 스크롤 컨테이너를 만들지 않는다** — 쪽 나눔이 그 역할을 한다. 열 수는 1(기본) → 2(640px) → 3(1024px) → 4(1440px)이고 1024px 미만은 셸이 높이 잠금을 풀어 페이지 스크롤로 흐른다. **4열까지 정상 배치를 실화면에서 확인했다**(2026-08-06).
 
 **상태 처리**
 

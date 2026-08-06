@@ -2,6 +2,7 @@
 
 > **대상**: 휴가 등록·취소(set_leave · delete_leave RPC), 본인·팀원 휴가 조회, 공휴일 조회(쓰기 표면 없음), refineLeaveError 정제
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-06 — 앱 호출 RPC 전수를 29 → **30종**으로 갱신(이 도메인의 쓰기 경로 2종은 불변)
 > **개정일**: 2026-08-01 — set_leave·delete_leave 2종이 이 도메인의 유일한 쓰기 경로임을 앱 RPC 전수와 대조해 재확인 · 휴가 다이얼로그의 인라인 취소 확인 흐름 반영
 > **원천**: daylog/src/lib/data/mutations/leaves.ts · daylog/src/lib/data/leaves.ts · daylog/src/components/leave/LeaveDialog.tsx · daylog/src/components/leave/leave-slots.ts (.omc/handoffs/asbuilt/app_facts.md §4 · component_facts.md §9.10)
 
@@ -19,7 +20,7 @@
 | 공휴일 쓰기 | 표면이 없다 — INSERT·UPDATE·DELETE 정책이 없어 사용자 세션은 전역 달력을 오염시킬 수 없다 |
 | 공휴일 읽기 | 인증 사용자 전원(holidays_select가 true) |
 | 승인 | 절차가 없다 — 등록이 곧 반영이며 결재·반려 상태를 두지 않는다. leaves에 상태 컬럼이 없고 승인 표면도 없다 |
-| 쓰기 경로 2종뿐 | 앱 호출 RPC 29종 중 이 도메인이 쓰는 것은 set_leave·delete_leave 둘이다. 휴가 테이블에 대한 직접 INSERT·UPDATE·DELETE 경로는 앱에 없다 |
+| 쓰기 경로 2종뿐 | 앱 호출 RPC 30종 중 이 도메인이 쓰는 것은 set_leave·delete_leave 둘이다. 휴가 테이블에 대한 직접 INSERT·UPDATE·DELETE 경로는 앱에 없다 |
 | 취소 확인 | 휴가 다이얼로그는 취소 확인을 **별도 팝업으로 겹치지 않고** 같은 다이얼로그 안의 인라인 상태 전환으로 처리한다(팝업 내 팝업 금지 원칙) |
 | 전역 규약 | 쿼리 키·에러 판정 순서·캐시 정책은 [01_conventions.md](./01_conventions.md)를 따른다 |
 
