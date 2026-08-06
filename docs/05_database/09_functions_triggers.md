@@ -2,6 +2,7 @@
 
 > **대상**: DayLog — 함수 71종(public 55 + private 16) · security definer 47 · 트리거 48 · 효율 산식 v6 코어
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-06 — **sys_admin ⊃ admin(0860 · 0861)**. 이 문서는 아직 버그리포트 축(0800~0830)의 신설 함수를 반영하지 않았다(그 전수는 [17_bug_reports.md](./17_bug_reports.md)가 정본). 여기서는 **0860이 바꾼 기존 함수만** 갱신한다 — private.is_admin(판정식 `is_admin OR is_sys_admin`) · profiles_admin_guard(축 admin → **sys_admin**) · profiles_last_admin_guard(계수 `is_admin OR is_sys_admin`) · private.notify_person_label(열람 축 확장) · **profiles_last_sys_admin_guard 신설**. **0861**은 0860이 실수로 revoke한 private.is_admin()의 authenticated EXECUTE를 복구했다(아래 proacl 표의 authenticated 목록에 is_admin이 있어야 한다 — 없으면 admin 축 RLS 37정책이 42501로 전부 실패한다)
 > **개정일**: 2026-08-02(4차) — 산출물 체크리스트(Phase 3-W2 · 0790) 반영: 트리거 함수 **checklist_document_guard**(definer — 항목·연결 문서의 프로젝트 일치 강제) 신설. 함수 70 → **71** · definer 46 → **47** · 트리거 46 → **48**(가드 14 · set_updated_at 17)
 > **개정일**: 2026-08-02(3차) — 공수 축(D6 Phase 3-W1 · 0780) 반영: **project_workload** 신설(definer 보조 집계 — 인원별 투입 분·수치만 반환·가시성 3축 검사) · **upsert_work_log 재정의**(항목 project_id — 태스크 상속·직접 지정 검증·스냅샷). 함수 69 → **70** · definer 45 → **46**
 > **개정일**: 2026-08-02(2차) — 산출물 축(D-31 Phase 2) 반영: private 헬퍼 1종(can_author_project) · 앱 RPC 5종(register_document · add_document_version · request_document_review · review_document_version · log_document_access) · 트리거 함수 2종(documents_column_guard · tasks_milestone_guard) 신설로 함수 61 → **69** · definer 39 → **45** · 트리거 42 → **46**. **가드 1종 개정** — tasks_column_guard 잠금 10 → 11컬럼(+milestone_id). 개별 함수 상세는 [16_documents.md](./16_documents.md)·[../06_api/18_documents.md](../06_api/18_documents.md)가 담는다
@@ -59,7 +60,7 @@
 | push_notification · notify_person_label | notifications에 INSERT 정책이 없고, 라벨 해석이 profiles·team_members를 가로질러 읽는다 |
 | tasks_hierarchy_guard | parent_id가 단일 컬럼 FK라 가시성 밖 태스크도 부모가 될 수 있다(FK는 RLS를 우회한다). invoker면 조상 사슬이 짧게 보여 깊이 상한이 우회된다 |
 | task_links_guard | RLS로 가려진 링크를 못 보면 **보이지 않는 링크를 지나는 순환**을 통과시킨다. 판정만 하고 쓰지 않으므로 권한 확대 위험이 없다 |
-| profiles_admin_guard · profiles_last_admin_guard | 마지막 admin 판정이 **전역 COUNT**다. invoker면 다른 팀의 admin이 안 보여 오판한다 |
+| profiles_admin_guard · profiles_last_admin_guard · **profiles_is_sys_admin_guard · profiles_last_sys_admin_guard** | 마지막 관리자 판정이 **전역 COUNT**다. invoker면 다른 팀의 admin이 안 보여 오판한다(0860 신설분도 같은 이유로 definer) |
 | team_members_delete_guard | 제명은 admin의 전역 권한이라 자기가 속하지 않은 팀에서도 일어난다. invoker면 대상 tasks가 안 보여 가드가 조용히 통과한다 |
 | task_activity_log | task_activities에 세션 INSERT 정책이 없다. 이력 행을 만들 유일한 경로다 |
 | notify_* 8종 | notifications에 INSERT 정책이 없고 수신자 판정이 team_members를 가로질러 읽는다 |
@@ -85,7 +86,8 @@
 - **push_notification도 마찬가지다** — 세션이 알림을 만들 수 없다는 성질을 EXECUTE 회수와 INSERT 정책 부재가 이중으로 보장한다.
 - **definer 호출형 10종은 전부 anon에서 REVOKE돼 있다.** invoker인데도 anon이 회수된 것이 둘 있다 — set_task_dates(0630이 시그니처를 (uuid, date, **timestamptz**)로 바꾸며 정리)와 **create_project**(0730이 처음부터 revoke·grant를 명시)다. **프로젝트 축 신설 함수 10종 전부가 revoke·grant를 명시**해 team_overview 같은 잔존 노출이 생기지 않았다(2026-08-02 proacl 실측).
 - **PUBLIC grant가 남은 함수들 중 트리거 함수는 반환형이 trigger라 직접 호출이 0A000으로 실패한다.** 0601이 알림 계열만 회수하고 0300 시대의 기존 함수는 "이 파일의 소유가 아니다"라며 남겼다.
-- **트리거 전용 definer 5종에 PUBLIC EXECUTE가 잔존한다** — profiles_admin_guard · profiles_last_admin_guard · task_activity_log · tasks_hierarchy_guard · team_members_delete_guard. Supabase 어드바이저가 anon_security_definer_function_executable·authenticated_security_definer_function_executable로 이 다섯을 WARN으로 잡는다. 인자 없는 trigger 반환 함수라 RPC로 직접 불러도 실질 악용은 어렵지만 노출면을 줄이려면 REVOKE ALL … FROM public, anon, authenticated가 필요하다. **최신 마이그레이션의 관행은 이미 REVOKE다** — 0601의 notifications_column_guard와 0680의 task_links_guard는 회수돼 있어 어드바이저에 잡히지 않는다.
+- **트리거 전용 definer에 PUBLIC EXECUTE가 잔존한다 — 2026-08-06(0860) 기준 5종 → 3종**: ~~profiles_admin_guard · profiles_last_admin_guard~~ · task_activity_log · tasks_hierarchy_guard · team_members_delete_guard. 0860이 profiles 계열 가드 4종(admin_guard · last_admin_guard · is_sys_admin_guard · **last_sys_admin_guard**)을 재정의하면서 `revoke all … from public, anon, authenticated`를 함께 걸어 앞의 둘이 목록에서 빠졌다(라이브 proacl 실측: 네 함수 모두 `postgres=X | service_role=X`). Supabase 어드바이저의 anon_security_definer_function_executable·authenticated_security_definer_function_executable WARN도 그만큼 줄었다(2026-08-06 get_advisors 실측 — 남은 3종만 보고된다).
+  > ⚠ **이 revoke 관용구는 트리거 전용 함수에만 안전하다.** 정책 표현식에서 호출되는 헬퍼(private.is_admin 등)에 같은 구문을 쓰면 authenticated가 EXECUTE를 잃어 해당 정책이 42501로 실패한다 — 0860이 실제로 그 사고를 냈고 0861이 복구했다. 인자 없는 trigger 반환 함수라 RPC로 직접 불러도 실질 악용은 어렵지만 노출면을 줄이려면 REVOKE ALL … FROM public, anon, authenticated가 필요하다. **최신 마이그레이션의 관행은 이미 REVOKE다** — 0601의 notifications_column_guard와 0680의 task_links_guard는 회수돼 있어 어드바이저에 잡히지 않는다.
 - **team_overview의 anon EXECUTE는 0640에서 닫혔다** — 0620이 시그니처를 (uuid)에서 (uuid, date, date)로 바꾸며 revoke·grant를 다시 걸지 않아 anon EXECUTE가 열려 있었다(함수 본문 첫 줄이 auth.uid() IS NULL을 28000으로 끊어 fail-closed였으므로 실질 피해는 없었다). 0640이 반환 타입에서 avatar_url을 빼려고 함수를 DROP 후 재생성하면서 revoke all(public·anon) → grant(authenticated·service_role)를 다시 걸어 정리했다.
 - **어드바이저 security 결과는 17건 전부 WARN이고 ERROR·CRITICAL은 0건이다**(2026-08-01 get_advisors 실측). 위 definer 5종 + 의도된 RPC 노출면 definer 7종 + Supabase Auth 대시보드 설정인 auth_leaked_password_protection 1건이다. rls_disabled_in_public·auth_rls_initplan·multiple_permissive_policies 지적은 **0건**이다.
 
@@ -229,7 +231,7 @@ grade = 'A' if score >= app_settings.grade_a_min (85)
 
 | 함수 | 반환 | 내용 |
 |------|------|------|
-| is_admin() | boolean | profiles.is_admin이 true인지. **전역 admin 판정의 유일한 구현** |
+| is_admin() | boolean | **`profiles.is_admin OR profiles.is_sys_admin`**(0860 — sys_admin ⊃ admin). **전역 admin 판정의 유일한 구현이며 포함관계도 여기 한 곳에서만 정의된다** — admin 축 RLS 37정책·헬퍼·RPC가 전부 이 함수를 경유하므로 정책을 하나도 고치지 않고 sys_admin에게 admin 권한 전체가 열렸다 |
 | my_team_ids() | SETOF uuid | 내가 속한 팀 id 집합 |
 | led_team_ids() | SETOF uuid | 내가 LEADER인 팀 id 집합 |
 | shares_team(p_user_id) | boolean | 대상이 나와 같은 팀에 있는지 |
@@ -313,8 +315,10 @@ grade = 'A' if score >= app_settings.grade_a_min (85)
 | tasks_hierarchy_guard | **✔** | tasks BEFORE I/U OF parent_id | 자기 참조 거부 · 재귀 CTE(상한 16) 순환 판정 · 조상+후손 깊이 합이 2를 넘으면 거부(3단계 상한) | board.invalid_hierarchy |
 | task_issues_guard | ✗ | task_issues BEFORE U | 허용 컬럼을 status·resolved_at·promoted_task_id·resolution + user_id로 한정 · content 불변 · resolution 1회 · 재오픈 거부 · resolved_by 강제 · user_id 변경은 관할 리더·admin만 | task.issue_content_immutable · task.issue_resolution_immutable · team.field_locked |
 | **task_links_guard** | **✔** | task_links BEFORE I / U OF source_id, target_id | 양쪽 태스크 존재 확인 · **같은 프로젝트 강제**(is distinct from이 NULL-safe라 양쪽 미배정이면 허용) · 재귀 탐색(상한 64) 순환 판정. **61종 중 유일하게 search_path = public, pg_temp다**. **2026-08-02 개정 — 종전에는 같은 팀을 강제하고 board.link_cross_team을 던졌으며, 존재 검사를 team_id NOT NULL이 겸했다**(project_id는 정당하게 NULL일 수 있어 존재 검사를 분리했다) | common.not_found(P0002) · **board.link_cross_project** · board.link_cycle |
-| profiles_admin_guard | **✔** | profiles BEFORE U OF is_admin | admin 세션이 아니면 is_admin 변경 거부 | team.not_admin |
-| profiles_last_admin_guard | **✔** | profiles BEFORE U OF is_admin | 전역 admin이 1명뿐일 때 강등 거부 | team.last_admin_protected |
+| profiles_admin_guard | **✔** | profiles BEFORE U OF is_admin | **sys_admin 세션이 아니면** is_admin 변경 거부(0860 개정 — 0300 원본은 admin 세션이었다. admin 계정 관리는 sys_admin 전용) | **team.not_sys_admin** |
+| profiles_last_admin_guard | **✔** | profiles BEFORE U OF is_admin | **`is_admin OR is_sys_admin` 보유자가 1명뿐일 때** 강등 거부(0860 개정 — 지키는 불변식은 "운영 권한 보유자 ≥ 1"이고 sys_admin이 그 권한을 전부 갖는다) | team.last_admin_protected |
+| **profiles_is_sys_admin_guard** | **✔** | profiles BEFORE U OF is_sys_admin | **sys_admin 세션이 아니면** is_sys_admin 변경 거부(0800 신설 → 0840 admin 이관 → **0860 sys_admin 복원**) | **team.not_sys_admin** |
+| **profiles_last_sys_admin_guard** | **✔** | profiles BEFORE U OF is_sys_admin | **0860 신설** — 마지막 sys_admin의 회수 거부(sys_admin 0명 = admin·sys_admin 발급 경로 영구 잠금) | team.last_admin_protected |
 | work_log_entries_limit_guard | ✗ | work_log_entries BEFORE INSERT | 건너뜀 슬롯에 항목 추가 거부. **항목 수 상한 검사는 없다 — 이름과 동작이 어긋난다** | log.entry_on_skipped_slot |
 | team_members_delete_guard | **✔** | team_members BEFORE DELETE | 팀이 이미 사라졌으면 통과(CASCADE 경로). 그 팀에서 담당한 미완료 태스크가 있으면 제명 거부 | team.member_has_tasks |
 | notifications_column_guard | ✗ | notifications BEFORE UPDATE | id·user_id·kind·actor_id·task_id·title·body·link_path·dedupe_key·item_count·created_at **11컬럼** 변경 거부 → 사용자가 쓸 수 있는 것은 read_at·snooze_until 2컬럼. app.notify_writer = '1'이면 면제 | notification.field_locked |

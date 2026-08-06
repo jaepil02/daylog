@@ -2,18 +2,20 @@
 
 // PROJ-MILESTONE (/projects/[id]/milestones) — 일정 마디.
 //
-// 표 구성: 단계·명칭·납기(D-N)·진척(연결 태스크 완료율)·완료·(PM·PL·admin 관리 열).
-// 수치 열은 tabular-nums라 자릿수가 흔들리지 않는다(PROJ-MEMBERS와 같은 규약).
+// **카드 격자다**(2026-08-06 — 종전 표에서 전환). 마디 하나가 카드 한 장이고 단계 배지가
+// 머리에, 명칭이 제목에, 납기(D-N)와 진척(연결 태스크 완료율) 게이지가 본문에, 완료
+// 스위치와 관리 액션이 발 줄에 온다. 수치는 tabular-nums라 자릿수가 흔들리지 않는다.
 //
-// **진척은 클라이언트 집계가 아니다** — taskCount·doneTaskCount는 조회가 채워 준다
-// (계약: useMilestones). 화면은 비율만 파생한다(§5-3 집계는 DB에서).
+// **진척 수치의 출처는 useMilestones다** — 화면은 milestoneProgress로 비율만 파생한다.
+// (조회 계층이 태스크를 접어 taskCount·doneTaskCount를 채운다 — queries.ts 실측.)
 //
 // **완료는 스위치 하나로 바꾼다**: 확인 창을 띄우지 않는다. 되돌리는 비용이 같은 조작
 // (다시 끄면 원상)이라 확인 단계를 두면 마디를 자주 다루는 PM·PL에게 마찰만 남는다.
-// 반대로 **삭제는 되돌릴 수 없어** 행 안에서 한 번 되묻는다(§3-1 — 새 팝업은 띄우지 않는다).
+// 반대로 **삭제는 되돌릴 수 없어** 카드 안에서 한 번 되묻고, 연결 태스크가 어떻게 되는지
+// (FK SET NULL — 태스크 자체는 남는다)를 그 확인 문구에 적는다(§3-1 — 새 팝업은 띄우지 않는다).
 //
-// 무스크롤(§5-4): 표에 스크롤 축을 두지 않고 usePaged + SectionPager로 쪽을 나눈다.
-// 768px 미만은 표를 카드 목록으로 바꾼다(td[data-label]).
+// 무스크롤(§5-4): 격자에 스크롤 축을 두지 않고 usePaged + SectionPager로 쪽을 나눈다.
+// 카드라 768px 경계에서 표→카드 전환 규칙이 따로 필요 없다 — 열 수만 줄어든다(§5-5).
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
@@ -30,7 +32,6 @@ import { useToast } from "@/components/ui/Toast";
 import { useMilestones, useProject, useProjectMembers } from "@/lib/data/queries";
 import { deleteMilestone, updateMilestone } from "@/lib/data/mutations/milestones";
 import type { Milestone, Project } from "@/lib/types";
-import { cn } from "@/lib/utils";
 import {
   PROJECT_STATUS_BADGE,
   PROJECT_STATUS_ICON,
@@ -38,6 +39,19 @@ import {
   isProjectLocked,
   projectLockReason,
 } from "../project-format";
+import {
+  CardActions,
+  CardBadges,
+  CardCell,
+  CardConfirm,
+  CardControl,
+  CardFoot,
+  CardGauge,
+  CardGrid,
+  CardTitle,
+  CardTop,
+  EntityCard,
+} from "../ProjectCards";
 import { ProjectSubNav } from "../ProjectSubNav";
 import {
   MILESTONE_PHASE_BADGE,
@@ -51,8 +65,12 @@ import { MilestoneFormDialog } from "./MilestoneFormDialog";
 import { useMilestoneAccess } from "./useMilestoneAccess";
 import "../projects.css";
 
-/** 한 쪽 행 수 — 헤더·하위 메뉴·요약 줄·쪽 컨트롤을 뺀 기준 뷰포트 잔여 높이에 맞춘 값 */
-const PER_PAGE = 8;
+/**
+ * 한 쪽 카드 수 — 뒤로 링크·헤더·하위 메뉴·요약 줄·쪽 컨트롤을 뺀 잔여 높이 기준.
+ * 표(행 ~44px)에서 카드(~170px)로 바뀌어 종전 8을 6으로 줄였다 — 3열 기준 2행이다.
+ * 정확한 상한은 브라우저 실측이 필요하다(§5-4 — 넘치면 더 줄인다).
+ */
+const PER_PAGE = 6;
 
 interface MilestoneListViewProps {
   projectId: string;
@@ -261,101 +279,50 @@ function MilestonesBody({ project, canManage }: MilestonesBodyProps) {
           )
         ) : (
           <>
-            <div className="doc-panel">
-              <table className="ms-table">
-                <caption className="sr-only">
-                  마일스톤 — 단계·명칭·납기·진척·완료 여부
-                  {showManage && "·수정과 삭제"}. 납기가 지났는데 완료되지 않은 마디에는
-                  지연 배지가 붙습니다. 진척은 이 마일스톤에 연결된 태스크 중 완료된
-                  비율입니다.
-                </caption>
-                <thead>
-                  <tr>
-                    <th scope="col">단계</th>
-                    <th scope="col">마일스톤</th>
-                    <th scope="col">납기</th>
-                    <th scope="col">진척</th>
-                    <th scope="col" className="ms-table__cell--done">
-                      완료
-                    </th>
-                    {showManage && (
-                      <th scope="col" className="ms-table__cell--actions">
-                        관리
-                      </th>
-                    )}
-                  </tr>
-                </thead>
-                <tbody>
-                  {paged.items.map((milestone) => {
-                    const due = milestoneDue(milestone);
-                    const pct = milestoneProgress(milestone);
-                    const confirming = pendingDelete === milestone.id;
-                    return (
-                      <tr
-                        key={milestone.id}
-                        className={cn(
-                          "ms-row",
-                          milestone.done && "ms-row--done",
-                        )}
-                      >
-                        <td data-label="단계">
-                          <Badge
-                            variant={MILESTONE_PHASE_BADGE[milestone.phase]}
-                            icon={MILESTONE_PHASE_ICON[milestone.phase]}
-                          >
-                            {MILESTONE_PHASE_LABEL[milestone.phase]}
-                          </Badge>
-                        </td>
-
-                        <td data-label="마일스톤">
-                          <span className="ms-name">
-                            <span className="ms-name__text" title={milestone.name}>
-                              {milestone.name}
-                            </span>
-                            {/* 색만으로 알리지 않는다 — 배지에 문구를 함께 담는다 */}
-                            {due.overdue && (
-                              <Badge variant="error" icon="warning">
-                                지연
-                              </Badge>
-                            )}
-                          </span>
-                        </td>
-
-                        <td data-label="납기" className="ms-due">
-                          <span className="ms-due__date">{due.date}</span>
-                          {due.note && (
-                            <span className="ms-due__note">{due.note}</span>
+            <p className="sr-only">
+              마일스톤 카드 목록 — 카드마다 단계·명칭·납기·진척·완료 여부가 들어갑니다
+              {showManage && "(관리 권한이 있으면 완료 스위치와 수정·삭제 버튼이 함께 붙습니다)"}.
+              납기가 지났는데 완료되지 않은 마디에는 지연 배지가 붙습니다. 진척은 이
+              마일스톤에 연결된 태스크 중 완료된 비율입니다.
+            </p>
+            <CardGrid cols={3} label="마일스톤">
+              {paged.items.map((milestone) => {
+                const due = milestoneDue(milestone);
+                const pct = milestoneProgress(milestone);
+                const confirming = pendingDelete === milestone.id;
+                /* 완료 전환이 도는 동안에는 그 화면의 다른 전환·수정·삭제를 함께 잠근다
+                   (F-MS-03 — 연타로 두 카드가 동시에 흔들리지 않게 한다). 종전에는
+                   스위치만 잠기고 수정·삭제는 열려 있었다. */
+                const busy = togglingId !== null || deleting;
+                return (
+                  <CardCell key={milestone.id}>
+                    <EntityCard
+                      muted={milestone.done}
+                      tone={
+                        due.overdue
+                          ? "error"
+                          : milestone.done
+                            ? "success"
+                            : undefined
+                      }
+                    >
+                      <CardTop>
+                        <Badge
+                          variant={MILESTONE_PHASE_BADGE[milestone.phase]}
+                          icon={MILESTONE_PHASE_ICON[milestone.phase]}
+                        >
+                          {MILESTONE_PHASE_LABEL[milestone.phase]}
+                        </Badge>
+                        <CardBadges>
+                          {/* 색만으로 알리지 않는다 — 배지에 문구를 함께 담는다.
+                              완료 스위치는 aria-label만 갖고 눈에 보이는 글자가 없어서
+                              (Switch.tsx 실측) 이 배지가 완료 여부의 **유일한 시각 텍스트**다. */}
+                          {due.overdue && (
+                            <Badge variant="error" icon="warning">
+                              지연
+                            </Badge>
                           )}
-                        </td>
-
-                        <td data-label="진척">
-                          {pct === null ? (
-                            <span
-                              className="ms-table__muted"
-                              title="이 마일스톤에 연결된 태스크가 없습니다."
-                            >
-                              연결 태스크 없음
-                            </span>
-                          ) : (
-                            <span className="ms-progress">
-                              <ProgressBar value={pct} size="sm" />
-                              <span className="ms-progress__label">
-                                {milestone.doneTaskCount}/{milestone.taskCount}건 ·{" "}
-                                {Math.round(pct)}%
-                              </span>
-                            </span>
-                          )}
-                        </td>
-
-                        <td data-label="완료" className="ms-table__cell--done">
-                          {showManage ? (
-                            <Switch
-                              checked={milestone.done}
-                              disabled={togglingId !== null || deleting}
-                              label={`${milestone.name} 완료 여부`}
-                              onChange={(next) => void toggleDone(milestone, next)}
-                            />
-                          ) : milestone.done ? (
+                          {milestone.done ? (
                             <Badge variant="success" icon="check_circle">
                               완료
                             </Badge>
@@ -364,66 +331,87 @@ function MilestonesBody({ project, canManage }: MilestonesBodyProps) {
                               진행 중
                             </Badge>
                           )}
-                        </td>
+                        </CardBadges>
+                      </CardTop>
 
-                        {showManage && (
-                          <td
-                            data-label="관리"
-                            className="ms-table__cell--actions"
-                          >
-                            {confirming ? (
-                              /* 삭제 확인 — 그 행에서 바로 묻는다(팝업을 하나 더 띄우지 않는다) */
-                              <span className="project-members__confirm">
-                                <span className="project-members__confirm-text">
-                                  삭제하면 되돌릴 수 없습니다.
-                                </span>
-                                <Button
-                                  variant="text"
-                                  size="sm"
-                                  disabled={deleting}
-                                  onClick={() => setPendingDelete(null)}
-                                >
-                                  취소
-                                </Button>
-                                <Button
-                                  variant="danger"
-                                  size="sm"
-                                  loading={deleting}
-                                  onClick={() => void remove(milestone)}
-                                >
-                                  삭제
-                                </Button>
-                              </span>
-                            ) : (
-                              <span className="ms-actions">
-                                <Button
-                                  variant="text"
-                                  size="sm"
-                                  icon="edit"
-                                  disabled={deleting}
-                                  onClick={() => setFormTarget(milestone)}
-                                >
-                                  수정
-                                </Button>
-                                <Button
-                                  variant="danger-text"
-                                  size="sm"
-                                  icon="delete"
-                                  disabled={deleting}
-                                  onClick={() => setPendingDelete(milestone.id)}
-                                >
-                                  삭제
-                                </Button>
-                              </span>
-                            )}
-                          </td>
-                        )}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                      <CardTitle title={milestone.name}>{milestone.name}</CardTitle>
+
+                      {/* 진척 게이지 — 연결 태스크가 없으면 빈 트랙을 둔다(0% 바는
+                          "아직 시작 안 함"으로 오독된다 · milestoneProgress 규약) */}
+                      <CardGauge
+                        head={due.date}
+                        note={due.note}
+                        noteTone={due.overdue ? "error" : undefined}
+                        bar={pct === null ? null : <ProgressBar value={pct} size="sm" />}
+                      />
+                      <p className="pcard__chip">
+                        {pct === null
+                          ? "연결 태스크 없음"
+                          : `연결 태스크 ${milestone.doneTaskCount}/${milestone.taskCount}건 · ${Math.round(pct)}%`}
+                      </p>
+
+                      {showManage && (
+                        <CardFoot split>
+                          <CardControl className="pcard__foot-lead">
+                            <Switch
+                              checked={milestone.done}
+                              disabled={busy}
+                              label={`${milestone.name} 완료 여부`}
+                              onChange={(next) => void toggleDone(milestone, next)}
+                            />
+                            완료 처리
+                          </CardControl>
+                          {confirming ? (
+                            /* 삭제 확인 — 그 카드 안에서 바로 묻는다(팝업을 하나 더 띄우지
+                               않는다). 연결 태스크는 FK SET NULL로 풀려 태스크 자체는
+                               남는다는 사실을 문구에 적는다(F-MS-04). */
+                            <CardConfirm text="삭제하면 되돌릴 수 없습니다. 연결된 태스크는 지워지지 않고 마일스톤 연결만 풀립니다.">
+                              <Button
+                                variant="text"
+                                size="sm"
+                                disabled={deleting}
+                                onClick={() => setPendingDelete(null)}
+                              >
+                                취소
+                              </Button>
+                              <Button
+                                variant="danger"
+                                size="sm"
+                                loading={deleting}
+                                onClick={() => void remove(milestone)}
+                              >
+                                삭제
+                              </Button>
+                            </CardConfirm>
+                          ) : (
+                            <CardActions>
+                              <Button
+                                variant="text"
+                                size="sm"
+                                icon="edit"
+                                disabled={busy}
+                                onClick={() => setFormTarget(milestone)}
+                              >
+                                수정
+                              </Button>
+                              <Button
+                                variant="danger-text"
+                                size="sm"
+                                icon="delete"
+                                disabled={busy}
+                                onClick={() => setPendingDelete(milestone.id)}
+                              >
+                                삭제
+                              </Button>
+                            </CardActions>
+                          )}
+                        </CardFoot>
+                      )}
+                    </EntityCard>
+                  </CardCell>
+                );
+              })}
+            </CardGrid>
             <SectionPager
               pageIndex={paged.pageIndex}
               pageCount={paged.pageCount}
@@ -455,16 +443,27 @@ function BackLink({ projectId }: { projectId: string }) {
   );
 }
 
+/** 실제 카드와 같은 골격 — 데이터 도착 시 레이아웃 시프트가 없다(§5-2) */
 function TableSkeleton() {
   return (
     <>
-      <div className="doc-panel" aria-hidden>
-        <div className="doc-table__skeleton">
-          {Array.from({ length: PER_PAGE }, (_, i) => (
-            <Skeleton key={i} className="h-12 w-full" />
-          ))}
-        </div>
-      </div>
+      <CardGrid cols={3} ariaHidden>
+        {Array.from({ length: PER_PAGE }, (_, i) => (
+          <CardCell key={i}>
+            <EntityCard>
+              <CardTop>
+                <Skeleton className="h-5 w-16 rounded-m3-full" />
+                <Skeleton className="h-5 w-16 rounded-m3-full" />
+              </CardTop>
+              <Skeleton className="h-5 w-4/5" />
+              <div className="pcard__gauge">
+                <Skeleton className="h-3 w-full" />
+                <Skeleton className="h-1 w-full" />
+              </div>
+            </EntityCard>
+          </CardCell>
+        ))}
+      </CardGrid>
       <p className="sr-only" role="status">
         마일스톤을 불러오는 중입니다.
       </p>

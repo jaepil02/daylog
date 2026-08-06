@@ -4,10 +4,17 @@
 //
 // 구조: 페이지 헤더(+admin 등록 액션) → 상태 필터 칩 → 카드 격자 + 쪽 나눔.
 //
+// **카드 룩은 ProjectCards가 소유한다**(2026-08-06 수정). 종전에는
+// `className="m3-card m3-card--outlined … project-card"` 문자열로 룩을 얹었는데,
+// .m3-card 규칙은 ui/Card.css에만 있고 그 파일은 Card.tsx를 import한 라우트에만
+// 주입된다. /projects 라우트 트리에는 Card를 import하는 컴포넌트가 없어 **배경·
+// 테두리·모서리가 통째로 빠진 채** 렌더됐다(실측: .next/server/app/projects.html이
+// Card.css 청크를 링크하지 않는다). 카드가 자기 CSS를 import하는 컴포넌트가 되어
+// 이 함정이 구조적으로 사라졌다 — ProjectCards.tsx 머리말 참조.
+//
 // **무스크롤**(§5-4·UI 원칙): 격자는 스크롤 컨테이너가 아니라 usePaged로 쪽을 나눈다.
-// 행 높이는 grid-auto-rows:minmax(0,1fr)이 가용 높이를 나눠 가지므로 데스크톱에서
-// 잘림도 스크롤도 생기지 않는다. 모바일(<1024px)은 셸이 높이 잠금을 풀어 페이지 스크롤로
-// 흐른다(AppShell.css 계약).
+// 카드는 내용 높이로 서고 격자는 위에서부터 채운다(align-content:start). 모바일
+// (<1024px)은 셸이 높이 잠금을 풀어 페이지 스크롤로 흐른다(AppShell.css 계약).
 //
 // 상태 필터는 SegmentedButton이 아니라 **Chip**을 쓴다 — 5개 항목이라 390px에서
 // SegmentedButton은 가로가 넘치고 줄바꿈 규격이 없다. ADMIN-USERS 상태 필터가 같은
@@ -19,21 +26,18 @@
 // 그 계약이 바뀌어 보관 건이 섞여 들어와도 정체가 드러나도록 남겨 둔 방어 표기다.
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { SectionPager, usePaged } from "@/components/board/SectionPager";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { Icon } from "@/components/ui/Icon";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useTeamRole } from "@/components/team/useTeamRole";
 import { useDisplayNames } from "@/lib/data/displayNames";
 import { useProjects } from "@/lib/data/queries";
 import type { Project, ProjectStatus } from "@/lib/types";
-import { cn } from "@/lib/utils";
 import {
   PROJECT_STATUSES,
   PROJECT_STATUS_BADGE,
@@ -42,6 +46,18 @@ import {
   initialOf,
   periodProgress,
 } from "./project-format";
+import {
+  CardBadges,
+  CardCell,
+  CardChip,
+  CardChips,
+  CardEyebrow,
+  CardGauge,
+  CardGrid,
+  CardTitle,
+  CardTop,
+  EntityCard,
+} from "./ProjectCards";
 import { ProjectCreateDialog } from "./ProjectCreateDialog";
 import "./projects.css";
 
@@ -163,7 +179,13 @@ export function ProjectListView() {
             className="projects-page__state"
           />
         ) : total === 0 ? (
-          isAdmin ? (
+          /* 역할 미확정 구간에는 admin 분기를 고르지 않는다 — useTeamRole은 확정 전
+             isAdmin:false를 돌려주므로(useTeamRole.ts) 그대로 쓰면 admin 세션도 한순간
+             '열람 권한 없음' 문안을 본다. 헤더 액션이 !roleLoading으로 거는 것과 같은
+             게이트를 빈 상태에도 건다(깜빡임 방지 — 01_standards §4). */
+          roleLoading ? (
+            <ProjectGridSkeleton />
+          ) : isAdmin ? (
             <EmptyState
               icon="create_new_folder"
               title="아직 등록된 프로젝트가 없습니다"
@@ -199,9 +221,9 @@ export function ProjectListView() {
           />
         ) : (
           <>
-            <ul className="project-grid">
+            <CardGrid cols={4} label="프로젝트 목록">
               {paged.items.map((project) => (
-                <li key={project.id} className="project-grid__cell">
+                <CardCell key={project.id}>
                   <ProjectCard
                     project={project}
                     managerName={
@@ -213,9 +235,9 @@ export function ProjectListView() {
                         : "미지정"
                     }
                   />
-                </li>
+                </CardCell>
               ))}
-            </ul>
+            </CardGrid>
             <SectionPager
               pageIndex={paged.pageIndex}
               pageCount={paged.pageCount}
@@ -245,18 +267,16 @@ function ProjectCard({ project, managerName }: ProjectCardProps) {
   const archived = project.archivedAt !== null;
 
   return (
-    // LinkButton이 m3-btn 클래스를 직접 얹는 것과 같은 방식으로 카드 룩을 링크에 입힌다
-    // (Card는 div라 라우트 이동 시맨틱을 갖지 못한다).
-    <Link
+    // 카드 전체가 라우트 이동 링크다 — 카드 안에 별도 버튼을 두지 않으므로
+    // 링크 시맨틱이 깨지지 않는다(Card는 div라 이 시맨틱을 갖지 못한다).
+    <EntityCard
       href={`/projects/${project.id}`}
-      className={cn(
-        "m3-card m3-card--outlined m3-card--interactive state-layer project-card",
-        archived && "project-card--archived",
-      )}
+      muted={archived}
+      tone={archived ? "neutral" : undefined}
     >
-      <div className="project-card__top">
-        <span className="project-card__code">{project.code}</span>
-        <span className="project-card__badges">
+      <CardTop>
+        <CardEyebrow>{project.code}</CardEyebrow>
+        <CardBadges>
           {archived && (
             <Badge variant="neutral" icon="inventory_2">
               보관
@@ -268,48 +288,51 @@ function ProjectCard({ project, managerName }: ProjectCardProps) {
           >
             {PROJECT_STATUS_LABEL[project.status]}
           </Badge>
-        </span>
-      </div>
+        </CardBadges>
+      </CardTop>
 
-      <p className="project-card__name" title={project.name}>
+      <CardTitle size="lg" title={project.name}>
         {project.name}
-      </p>
+      </CardTitle>
 
-      <p className="project-card__client">
-        <Icon name="apartment" size={14} />
-        <span
-          className="project-card__ellipsis"
-          title={project.clientName ?? undefined}
+      {/* 고객사·PM은 **항상 각각 한 줄**이다(stack). 줄바꿈에 맡기면 긴 고객사명
+          하나가 그 카드만 2줄로 만들어 같은 행의 카드 높이가 갈린다(실측: 173px vs 149px).
+          넘치는 이름은 말줄임 + title 툴팁으로 수납한다(§5-5). */}
+      <CardChips stack>
+        <CardChip
+          icon="apartment"
+          ellipsis
+          title={project.clientName ?? "고객사 미지정"}
         >
           {project.clientName ?? "고객사 미지정"}
-        </span>
-      </p>
-
-      <div className="project-card__period">
-        <div className="project-card__period-head">
-          <span className="project-card__ellipsis" title={progress.range}>
-            {progress.range}
-          </span>
-          <span className="project-card__period-note">{progress.note}</span>
-        </div>
-        {/* 게이지 채움 끝이 오늘 위치다. 비율이 정의되지 않으면(한쪽만 지정·미정)
-            0% 바를 그리지 않는다 — "아직 시작 안 함"으로 오독되기 때문이다. */}
-        {progress.pct !== null ? (
-          <ProgressBar value={progress.pct} size="sm" />
-        ) : (
-          <div className="project-card__period-none" aria-hidden />
-        )}
-      </div>
-
-      <p className="project-card__pm">
-        <span className="project-card__avatar" aria-hidden>
-          {managerName ? initialOf(managerName) : "·"}
-        </span>
-        <span className="project-card__ellipsis">
+        </CardChip>
+        <CardChip
+          avatar={managerName ? initialOf(managerName) : "·"}
+          ellipsis
+          title={`PM ${managerName ?? "…"}`}
+        >
           PM {managerName ?? "…"}
-        </span>
-      </p>
-    </Link>
+        </CardChip>
+      </CardChips>
+
+      {/* 게이지 채움 끝이 오늘 위치다. 비율이 정의되지 않으면(한쪽만 지정·미정)
+          0% 바를 그리지 않는다 — "아직 시작 안 함"으로 오독되기 때문이다.
+
+          **오른쪽 칸에는 짧은 축만 둔다**: D-116 · 시작 203일차 · 종료 98일 경과처럼
+          한눈에 읽히는 값이다. 기간이 전부 미정인 프로젝트의 note는 "시작·종료일이 아직
+          정해지지 않았습니다"라는 **문장**이라(periodProgress) 이 칸을 다 먹고 왼쪽
+          라벨까지 "기간 …"으로 잘라 버린다(2026-08-06 실측). 그때는 오른쪽을 비워
+          왼쪽의 "기간 미정"이 온전히 읽히게 한다 — 문장은 상세 화면이 받는다. */}
+      <CardGauge
+        head={progress.range}
+        note={progress.phase === "unset" ? null : progress.note}
+        bar={
+          progress.pct !== null ? (
+            <ProgressBar value={progress.pct} size="sm" />
+          ) : null
+        }
+      />
+    </EntityCard>
   );
 }
 
@@ -320,25 +343,24 @@ function ProjectCard({ project, managerName }: ProjectCardProps) {
 function ProjectGridSkeleton() {
   return (
     <>
-      <ul className="project-grid" aria-hidden>
+      <CardGrid cols={4} ariaHidden>
         {Array.from({ length: PER_PAGE }, (_, i) => (
-          <li key={i} className="project-grid__cell">
-            <div className="m3-card m3-card--outlined project-card">
-              <div className="project-card__top">
+          <CardCell key={i}>
+            <EntityCard>
+              <CardTop>
                 <Skeleton className="h-4 w-20" />
                 <Skeleton className="h-5 w-14 rounded-m3-full" />
-              </div>
+              </CardTop>
               <Skeleton className="h-5 w-3/4" />
               <Skeleton className="h-4 w-1/2" />
-              <div className="project-card__period">
+              <div className="pcard__gauge">
                 <Skeleton className="h-3 w-full" />
                 <Skeleton className="h-1 w-full" />
               </div>
-              <Skeleton className="h-6 w-2/5" />
-            </div>
-          </li>
+            </EntityCard>
+          </CardCell>
         ))}
-      </ul>
+      </CardGrid>
       <p className="sr-only" role="status">
         프로젝트 목록을 불러오는 중입니다.
       </p>

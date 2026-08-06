@@ -147,6 +147,22 @@ export function isWeekend(dateStr: string): boolean {
   return day === 0 || day === 6;
 }
 
+/**
+ * 주말 종류 — "sat"(토)·"sun"(일), 평일은 null.
+ *
+ * 날짜가 나오는 화면(타임테이블·히트맵·타임시트)의 주말 시각 강조(토=청·일=적, 한국 달력
+ * 관례)가 전부 이 함수 하나로만 판정한다 — 화면마다 `getDay()`를 따로 부르면 판정이
+ * 갈릴 수 있다(2026-08-06 사용자 확정). 공휴일·휴가가 있는 날은 그 표시가 우선이므로,
+ * 이 값을 쓰는 쪽에서 해당 날짜에 한해 결과를 무시(null 취급)한다.
+ */
+export type WeekendKind = "sat" | "sun" | null;
+export function weekendKind(dateStr: string): WeekendKind {
+  const day = fromDateStr(dateStr).getDay();
+  if (day === 6) return "sat";
+  if (day === 0) return "sun";
+  return null;
+}
+
 /** 현재 시각이 속한(방금 지난) 슬롯 시작 "HH:MM" */
 export function currentSlotHm(now = new Date()): string {
   const m = now.getMinutes() >= 30 ? 30 : 0;

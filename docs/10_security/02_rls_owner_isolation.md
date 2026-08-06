@@ -106,17 +106,18 @@ work_logs · work_log_entries는 각각 소유자 4정책(S·I·U·D)만 갖는�
 | 4 | B 세션으로 A의 mail_settings·notification_settings SELECT | 0행 |
 | 5 | B 세션으로 user_id를 A로 지정한 work_logs INSERT | 정책 위반 오류 |
 | 6 | B 세션으로 A의 profiles UPDATE | 0행 갱신 |
-| 7 | B 세션으로 자기 profiles의 is_admin을 true로 UPDATE | team.not_admin |
+| 7 | B 세션으로 자기 profiles의 is_admin을 true로 UPDATE | **team.not_sys_admin**(0860 개정 — profiles_admin_guard의 축이 admin → sys_admin. ~~team.not_admin~~은 0840판까지의 기대값이다) |
 | 8 | B 세션으로 notifications INSERT 시도 | 정책 부재로 거부 |
 | 9 | B 세션으로 team_access_logs·mail_logs INSERT 시도 | 정책 부재로 거부 |
-| **10** | **B 세션으로 자기 profiles의 is_sys_admin을 true로 UPDATE** | **team.not_admin**(0840 가드 — 부여 권한은 admin에게 있다) |
+| **10** | **B 세션으로 자기 profiles의 is_sys_admin을 true로 UPDATE** | **team.not_sys_admin**(0860 가드 — 부여 권한은 **sys_admin**에게 있다. 0840이 admin으로 옮겼던 축을 되돌렸다) |
+| **16** | **마지막 sys_admin 세션으로 자기 is_sys_admin을 false로 UPDATE** | **team.last_admin_protected**(0860 신설 profiles_last_sys_admin_guard) |
 | **11** | **admin 계정에 is_sys_admin을 부여**(또는 sys_admin 계정에 is_admin 부여) | **23514**(상호배타 CHECK — 신뢰 경로도 예외 없다) |
 | **12** | **B 세션으로 A의 bug_reports SELECT**(B는 sys_admin이 아님) | **0행** |
 | **13** | **비sys_admin 세션으로 update_bug_report_status 호출** | **bug_report.not_sys_admin** |
 | **14** | **작성자 세션으로 자기 리포트의 status·resolution 직접 UPDATE** | **bug_report.field_locked**(컬럼 가드) |
 | **15** | **작성자 세션으로 PENDING이 아닌 자기 리포트 수정·삭제** | **0행**(정책식의 status='PENDING') |
 
-10~15는 2026-08-06에 라이브 실측으로 확인했다(JWT 시뮬레이션 + 실브라우저).
+10~15는 2026-08-06에 라이브 실측으로 확인했다(JWT 시뮬레이션 + 실브라우저). **7·10·16은 0860 적용 후 같은 날 재실측했다** — 일반 사용자 세션의 `update profiles set is_admin = true` → `P0001 team.not_sys_admin`(profiles_admin_guard), `set is_sys_admin = true` → `P0001 team.not_sys_admin`(profiles_is_sys_admin_guard), 마지막 sys_admin의 자기 회수 → `P0001 team.last_admin_protected`(profiles_last_sys_admin_guard).
 
 ---
 

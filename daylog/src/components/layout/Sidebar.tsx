@@ -28,13 +28,15 @@ export interface NavItem {
   /** 이 역할 이상에게만 노출. 없으면 전원 노출. 최종 접근 강제는 proxy 가드 + RLS다 */
   minRole?: UserRole;
   /**
-   * **sys_admin 축 전용 노출**(profiles.is_sys_admin · 2026-08-06 D-32).
+   * **sys_admin 축 전용 노출**(profiles.is_sys_admin · 2026-08-06 D-32 · 0860 개정).
    *
-   * minRole과 **다른 축**이라 별도 필드다 — minRole은 MEMBER<LEADER<ADMIN 순서를 가진 랭크지만
-   * sys_admin은 그 사다리 위가 아니라 옆이다(is_admin과 상호배타 —
-   * profiles_admin_axes_exclusive_chk). minRole에 "SYS_ADMIN"을 끼워 넣으면 ROLE_RANK 비교가
-   * 성립하지 않고(ADMIN보다 높지도 낮지도 않다), 기존 항목들의 노출 판정까지 그 랭크에 물린다.
-   * 두 필드를 동시에 두는 항목은 없다(AND가 아니라 서로 다른 축의 게이트다).
+   * minRole과 **다른 축**이라 별도 필드다. 0860으로 sys_admin은 admin의 상위 집합이 됐지만
+   * (그래서 minRole:"ADMIN" 항목은 sys_admin에게도 보인다 — useTeamRole이 승격한다),
+   * 그렇다고 minRole 랭크에 "SYS_ADMIN"을 얹을 수는 없다: UserRole은 DB user_role enum
+   * (MEMBER·LEADER)에 하이브리드 ADMIN을 더한 타입이고 sys_admin 값이 없다. 얹으면
+   * ROLE_RANK 비교가 팀 역할 축과 관리자 축을 한 사다리에 섞어 기존 항목의 판정까지 물린다.
+   * **이 필드는 "sys_admin만"을 뜻한다** — 포함관계의 예외(admin 계정 관리)를 표현하는
+   * 유일한 수단이다. 두 필드를 동시에 두는 항목은 없다(AND가 아니라 서로 다른 축의 게이트다).
    */
   sysAdminOnly?: boolean;
 }
@@ -106,9 +108,10 @@ export const NAV_ITEMS: NavItem[] = [
   },
   // 관리자 관리(ADMIN-MANAGERS, D-32) — **sys_admin 전용**. 관리자 계정을 발급·조회한다.
   // "관리" 섹션 **맨 뒤**에 붙인다: 기존 세 항목(팀·직원 관리·타임시트)의 순서를 흔들지 않기
-  // 위해서다. 애초에 이 항목과 기존 항목은 한 사용자에게 함께 보이지 않는다 — sys_admin은
-  // is_admin=false라 직원 관리·타임시트가 보이지 않고, admin은 sys_admin이 아니라 이 항목이
-  // 보이지 않는다(두 축은 상호배타다).
+  // 위해서다. **0860 이후 sys_admin에게는 이 항목이 기존 세 항목과 함께 보인다** —
+  // sys_admin이 admin의 상위 집합이 되면서 minRole:"ADMIN" 항목도 전부 노출되기 때문이다
+  // (종전 주석의 "함께 보이지 않는다"는 상호배타 해석에 근거한 것이라 더는 성립하지 않는다).
+  // admin에게는 여전히 이 항목만 보이지 않는다 — admin 계정 관리는 sys_admin 전용이다.
   {
     href: "/admin/managers",
     label: "관리자 관리",
@@ -166,14 +169,15 @@ export function isNavVisible(
 /**
  * 네비 노출 판정용 역할 — 사이드바와 모바일 드로어가 **같은 값**을 쓰도록 한 곳에 둔다.
  *
- * 하이브리드 admin(profiles.is_admin)이 전역 정본이다(F-AUTH-12 · ADR-25).
+ * 하이브리드 admin(profiles.is_admin OR is_sys_admin — 0860)이 전역 정본이다(F-AUTH-12 · ADR-25).
  * team_members.role='ADMIN'은 0880에서 봉인돼 팀 역할만으로는 admin을 알 수 없어,
  * useTeamRole이 이미 admin을 실효 ADMIN으로 승격해 role에 실어 준다(admin ⊃ leader).
+ * **0860 이후 sys_admin도 이 승격을 탄다**(sys_admin ⊃ admin).
  *
- * **sys_admin 축(D-32)은 여기서 따로 읽는다** — useTeamRole은 is_admin만 보고 sys_admin을
- * 승격시키지 않는다(0840 주석: sys_admin은 조직 화면에서 자기 팀 역할 그대로 동작한다).
- * 그래서 role에 섞지 않고 **별도 값**으로 내보낸다. roleLoading과도 분리한다: 두 조회는
- * 서로 다른 쿼리라 완료 시점이 다르고, 하나로 합치면 늦은 쪽이 빠른 쪽 항목까지 붙잡는다.
+ * **그래도 sys_admin 축은 여기서 따로 읽는다**(D-32) — role은 "ADMIN 이상"까지만 구분하므로
+ * 포함관계의 **예외**(admin 계정 관리 = sys_admin 전용)를 표현하지 못한다. sysAdminOnly 항목의
+ * 판정 근거가 이 값이다. roleLoading과도 분리한다: 두 조회는 서로 다른 쿼리라 완료 시점이
+ * 다르고, 하나로 합치면 늦은 쪽이 빠른 쪽 항목까지 붙잡는다.
  */
 export function useNavRole(): {
   role: UserRole | null;

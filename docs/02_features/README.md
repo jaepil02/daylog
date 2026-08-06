@@ -60,7 +60,7 @@
 | 에러 코드 | **80종 · 15 네임스페이스** — 앱 소스 매핑 79종(ai 3 · auth 5 · board 7 · **bug_report 8** · common 5 · cron 1 · document 8 · log 8 · mail 4 · onb 1 · project 7 · settings 3 · task 7 · team **12**) + DB 함수 RAISE 전용 **1종**(efficiency.invalid_period). 2026-08-06에 bug_report 8종이 신설되고 team에 **team.not_sys_admin**이 더해졌다. 세는 기준은 종전과 같다 — "앱 경로에서 발화할 수 있는가" |
 | 알림 kind | **29종**(그룹은 4 그대로 — 버그리포트 3종은 그룹을 신설하지 않는다) |
 | 효율 산식 | **v6 3축** — 납기 준수율 45 · 기록 충실도 30 · 이행 난이도 비중 25 |
-| 역할 축 | 조직 사다리 3단(관리자 ⊃ 팀장 ⊃ 팀원)과 **직교하는 축**으로 시스템 관리자(profiles.**is_sys_admin**)가 있다. 관리자와 **상호배타**(CHECK profiles_admin_axes_exclusive_chk)이며 조직 축에서는 일반 구성원이라 팀장·팀원으로 배정될 수 있다 |
+| 역할 축 | 조직 사다리는 **시스템 관리자 ⊃ 관리자 ⊃ 팀장 ⊃ 팀원** 4단이다(0860 · D-35). 시스템 관리자(profiles.**is_sys_admin**)는 관리자 권한을 전부 포함하며 — `private.is_admin()` = `is_admin OR is_sys_admin` — 차이는 **버그리포트 해결 처리**와 **관리자 계정 관리** 둘뿐이다. 두 **컬럼**은 여전히 상호배타다(CHECK profiles_admin_axes_exclusive_chk — 데이터는 배타, 권한은 포함관계) |
 | 우선순위 | P0(핵심 경로 — 없으면 서비스가 성립하지 않음) · P1(실사용 보완) · P2(선택·후속) |
 | 완료 기준 | 기능 목록·에러 코드·관련 테이블이 코드·라이브 DB 실측과 일치하고, 접두사별 집계가 표에서 직접 센 값과 211에 대조돼야 한다 |
 
@@ -117,7 +117,7 @@ Phase 2 시점 194 = 116·70·8이었고, **Phase 3-W1이 P1 2건**(F-LOG-20 · 
 |------|------|
 | 소유·접근 | 전 32테이블 RLS 활성. 기본은 소유자 본인이며 확장은 명시 정책으로만 — 팀장(리딩 팀)·관리자(전사)의 tasks·leaves·notification_settings·daily_work_schedules 4종 읽기 확장, 쓰기 예외(태스크 생성·할당·삭제·의존 링크·첨부 등록·관리자 관리), 공유 자원(categories·holidays·app_settings·profiles). **projects·project_members는 소유자 축이 없고 투입 여부로 판정하며**(정본 [16_projects.md](./16_projects.md)) **documents·document_versions·document_access_logs·project_milestones·project_checklist_items 5종은 그 판정을 그대로 상속한다**(정본 [17_documents.md](./17_documents.md)). **bug_reports·bug_report_attachments 2종은 팀도 프로젝트도 아닌 작성자 개인 축이며 확장은 sys_admin 하나뿐이다**(정본 [18_bug_reports.md](./18_bug_reports.md)). 정본 [12_permission_matrix.md](./12_permission_matrix.md) |
 | 기록 열람 | work_logs·work_log_entries는 팀 읽기 확장 대상이 아니다. 팀장·관리자는 메모 원문을 반환하지 않는 security definer 집계 함수로만 팀원 기록을 보며 호출은 team_access_logs에 감사 행을 남긴다 |
-| 역할 | 하이브리드 — 관리자는 profiles.is_admin 전역 판정, 팀장·팀원은 team_members.role 팀별 부여. 계층은 관리자 ⊃ 팀장 ⊃ 팀원이며 관리자의 열람 범위는 전사다. **시스템 관리자(profiles.is_sys_admin)는 이 사다리와 직교하는 축**이고 관리자와 상호배타이며(CHECK) 권한 범위는 버그리포트 처리 + 관리자 계정 발급 둘뿐이다. tasks의 잠금 컬럼은 담당자·팀·난이도·시작일·마감 시각·우선순위·제목·설명·상위·프로젝트·**마일스톤 11컬럼**이고 팀원에게 남는 편집 축은 status 하나다. **프로젝트 역할(PM·PL·MEMBER·VIEWER)은 이 계층과 독립 축**이며 태스크 편집권에 OR로 더해진다. 산출물 축은 그 역할을 다시 3등급으로 가른다 — 작성(VIEWER 제외 참여) ⊂ 승인(PM·PL) ⊂ 문서 관리(PM)이며 관리자는 전 등급을 갖는다 |
+| 역할 | 하이브리드 — 관리자는 profiles의 관리자 두 컬럼(`is_admin OR is_sys_admin`) 전역 판정, 팀장·팀원은 team_members.role 팀별 부여. 계층은 **시스템 관리자 ⊃ 관리자 ⊃ 팀장 ⊃ 팀원**이며 관리자의 열람 범위는 전사다. **시스템 관리자(profiles.is_sys_admin)는 관리자 권한을 전부 포함하는 최상위 축**이고(0860 · D-35) 관리자에게 없는 것은 버그리포트 해결 처리 + 관리자 계정 관리 둘뿐이다. 두 컬럼 자체는 상호배타다(CHECK). tasks의 잠금 컬럼은 담당자·팀·난이도·시작일·마감 시각·우선순위·제목·설명·상위·프로젝트·**마일스톤 11컬럼**이고 팀원에게 남는 편집 축은 status 하나다. **프로젝트 역할(PM·PL·MEMBER·VIEWER)은 이 계층과 독립 축**이며 태스크 편집권에 OR로 더해진다. 산출물 축은 그 역할을 다시 3등급으로 가른다 — 작성(VIEWER 제외 참여) ⊂ 승인(PM·PL) ⊂ 문서 관리(PM)이며 관리자는 전 등급을 갖는다 |
 | 계정 수명주기 | 자기 회원가입 없음 — 관리자 초대 발급 → 초대 수락(비밀번호 설정) → 최초 로그인 확인. 퇴사는 삭제가 아니라 비활성화 + 업무 일괄 인수인계다. 발급·비활성화·인수인계는 관리자 가드를 통과한 Route Handler 전용이다. **발급 계층은 2026-08-06에 3단으로 확정됐다** — sys_admin이 admin을, admin이 팀장·팀원을 발급한다. admin이 admin을 만드는 경로는 라우트 가드·플래그 폐지·DB CHECK 3중으로 닫혀 있다 |
 | 슬롯·항목 | 업무 기록은 슬롯 원장 1행(work_logs) + 항목 N행(work_log_entries) 구조다. 슬롯당 항목 수 상한은 없다. 시간 축은 **둘** — 투입 분(항목이 놓인 슬롯당 30)·점유 분(기록 슬롯 수 × 30). 배분 투입 분은 효율 v6에서 폐지됐다 |
 | 시간 단위 | 기록 슬롯 격자는 **30분**, 시각 입력(근무시간·제외 시간대·출근 창)은 **10분**, 태스크 마감 시각은 **정시**(0~23시)다 — 세 축을 섞지 않는다 |

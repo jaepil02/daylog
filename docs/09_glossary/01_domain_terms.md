@@ -2,6 +2,7 @@
 
 > **대상**: DayLog 전 문서·구현·검증의 도메인 용어 정의
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-06(2차) — **sys_admin ⊃ admin(D-35 · 0860)**: 시스템 관리자 용어 정의를 "사다리에 들지 않는 별개 축 · 권한 둘뿐"에서 **관리자 권한을 전부 포함하는 최상위 권한**으로 개정한다. 사다리는 **sys_admin ⊃ 관리자 ⊃ 팀장 ⊃ 팀원**이고, 관리자에게 없는 것은 버그리포트 해결 처리 · 관리자 계정 관리 둘뿐이다. 두 판정 컬럼의 상호배타는 유지된다(데이터는 배타, 권한은 포함관계)
 > **개정일**: 2026-08-06 — 계정 계층(D-32 · db_migration/0800·0840) 반영: **시스템 관리자(sys_admin) · 계정 계층 · 버그 제보** 용어 신설 · 역할 판정 헬퍼 5종 → **6종**(private.is_sys_admin)
 > **개정일**: 2026-08-01 — 효율 v6(db_migration/0630)·간트 링크(0680)·미사용 오브젝트 정리(0640) 반영. 폐지 용어 5종(배분 투입 분·생산성 가중치·제한 시간·타임시트 확정/스냅샷·전역 스누즈)을 걷어내고 신설 용어 5종을 등재. 시간 축을 셋에서 **둘**로 축소
 > **원천**: [../02_features](../02_features/README.md) · [../05_database](../05_database/README.md) · .omc/handoffs/asbuilt/{app_facts,db_facts,notifications_facts}.md · 라이브 Supabase 실측(2026-08-01)
@@ -115,7 +116,7 @@ DayLog 설계 문서 전반에서 쓰는 도메인 용어를 단일하게 정의
 | 팀 | teams의 한 행. 사용자는 team_members로 소속되며 역할은 팀별로 부여된다 |
 | 리딩 팀 | 어떤 사용자가 팀장 역할을 가진 팀들. private.led_team_ids가 반환하며 관리자에게는 전사로 확대된다 |
 | 역할 판정 헬퍼 | private 스키마의 security definer 함수군 중 **조직 축** 판정 — led_team_ids · my_team_ids · is_admin · is_my_member · shares_team · **is_sys_admin** 6종(2026-08-06 · 0800). is_sys_admin은 private.is_admin과 완전 동형이며(language sql · stable · definer · fail-closed) profiles.is_sys_admin 한 컬럼만 본다. 프로젝트 축 헬퍼(my_project_ids · led_project_ids 등)는 별도 축이다 |
-| **시스템 관리자(sys_admin)** | profiles.is_sys_admin이 참인 계정. 권한 범위는 **버그리포트 처리와 관리자(admin) 계정 발급 둘뿐**이며 운영 관리자(is_admin)와 **상호배타**다(profiles_admin_axes_exclusive_chk · 0840). 조직 축에서는 일반 구성원이라 팀장·팀원으로 배정될 수 있고, 화면 역할 승격(useTeamRole)도 is_admin만 보므로 조직 화면에서는 자기 팀 역할 그대로 동작한다. 관리자 ⊃ 팀장 ⊃ 팀원 사다리에 **들지 않는 별개 축**이다 |
+| **시스템 관리자(sys_admin)** | profiles.is_sys_admin이 참인 계정으로 **운영 관리자(admin) 권한을 전부 포함하는 최상위 권한**이다(0860 · D-35 — `private.is_admin()`이 `is_admin OR is_sys_admin`을 본다). 사다리는 **sys_admin ⊃ 관리자 ⊃ 팀장 ⊃ 팀원**이며, admin에게 없는 것은 **① 버그리포트 해결 처리 ② admin 계정 관리(is_admin·is_sys_admin 부여·회수) 둘뿐**이다. 그 두 예외만 포함관계가 없는 `private.is_sys_admin()`이 판정한다. 조직 축에서도 admin과 같아 팀 소속 없이 전역으로 동작하며(useTeamRole이 실효 ADMIN으로 승격) 팀장·팀원으로 배정될 수도 있다. **두 컬럼 자체는 여전히 상호배타다**(profiles_admin_axes_exclusive_chk · 0840 — 데이터는 배타, 권한은 코드의 포함관계) |
 | **계정 계층** | 계정 발급의 3단 위계 — sys_admin이 admin을 발급하고(/api/admin/managers), admin이 팀장·팀원을 발급한다(/api/admin/invite). **admin은 admin을 만들 수 없다** — 라우트를 나눠 가드를 파일 첫 줄에서 하나로 확정하고, invite 경로에서 isAdmin 플래그를 폐지했으며, DB가 상호배타 CHECK로 마지막을 막는다(3중 강제 · 2026-08-06 D-32) |
 | **버그 제보** | bug_reports의 한 행. 전 구성원이 작성하고 **본인 것만 보이며**(bug_reports_select = 작성자 OR sys_admin), 작성자는 **PENDING일 때만** 내용 수정·삭제할 수 있다. 상태·해결내역은 sys_admin 전용 RPC(update_bug_report_status)만 바꾼다. 첨부는 bug-files 버킷(비공개 · 10MB · 리포트당 5개)에 두고 **append-only**라 교체는 삭제 후 재업로드다. 태스크 이슈(task_issues)와 다른 축이다 — 이슈는 특정 태스크에 종속한 업무 사건이고 제보는 제품 결함 신고다 |
 | 할당 | 팀장·관리자가 tasks.user_id를 팀원으로 지정해 태스크를 만드는 것. 팀원은 태스크를 생성·삭제하지 않는다 |

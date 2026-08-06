@@ -295,7 +295,7 @@ UPDATE·DELETE는 RLS의 USING을 통과하지 못하면 오류가 아니라 **0
 
 | 코드 | HTTP | 상황 |
 |------|:----:|------|
-| team.not_admin | 403 | 관리자 권한이 필요한 작업을 비관리자가 시도. **마지막 관리자 보호·자기 계정 조작 차단도 이 코드다.** 2026-08-06부터 **is_sys_admin 부여·회수**(profiles_is_sys_admin_guard)도 이 코드를 쓴다 |
+| team.not_admin | 403 | 관리자 권한이 필요한 작업을 비관리자가 시도. **마지막 관리자 보호·자기 계정 조작 차단도 이 코드다.** 판정식은 **0860부터 `is_admin OR is_sys_admin`**이라 sys_admin은 이 403을 받지 않는다. ~~is_sys_admin 부여·회수도 이 코드~~는 **0840판까지의 규칙이고, 0860이 team.not_sys_admin으로 되돌렸다**(is_admin 부여도 같이 옮겨 갔다) |
 | **team.not_sys_admin** | 403 | 시스템 관리자 권한이 필요한 작업을 비-sys_admin이 시도 — GET·POST /api/admin/managers 진입 가드, 그리고 **POST /api/admin/invite에 폐지된 isAdmin 플래그를 전달한 경우**(admin이 admin을 만드는 경로 차단) |
 | team.not_leader | 403 | 팀장 권한이 필요한 조회·할당·컬럼 편집을 팀원이 시도 |
 | team.not_member | 403 | 대상 사용자가 해당 팀 소속이 아님 |

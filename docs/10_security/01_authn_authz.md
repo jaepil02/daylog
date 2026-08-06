@@ -2,6 +2,7 @@
 
 > **대상**: DayLog — 쿠키 세션 · 계정 열거 방지 · 초대 발급 · 비활성화 · 가드 3계층(프록시 → Route Handler → RLS) · 역할 기반 인가 · 인증 에러 코드
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-06(2차) — **sys_admin ⊃ admin 재정의(D-35 · 0860 · 0861)**: `private.is_admin()`·proxy의 isAdmin·requireAdmin이 모두 `is_admin OR is_sys_admin`이 되어 **sys_admin이 admin 라우트·API·데이터에 전부 통과한다**. 포함관계의 예외는 둘 — 버그리포트 해결 처리(`private.is_sys_admin()`)와 `/admin/managers`·is_admin 부여(requireSysAdmin · profiles_admin_guard). **is_admin·is_sys_admin 부여 가드의 축을 둘 다 sys_admin으로 고정**했고(에러 team.not_sys_admin) **profiles_last_sys_admin_guard**로 마지막 sys_admin을 보호한다. 종전 실측 중 "sys_admin 세션의 /admin/users·/timesheet → 307 /dashboard"는 **폐기**된다
 > **개정일**: 2026-08-06 — **시스템 관리자(sys_admin) 축 신설과 권한 계층 확정(D-33 · D-34)**: 프록시에 /admin/managers = SYS_ADMIN 게이트 추가(첫 일치 규칙 · 일반 /admin/*보다 앞) · requireSysAdmin() 가드 신설 · /api/admin/invite의 isAdmin 플래그 폐지(403 거부) · is_admin과 is_sys_admin은 DB CHECK로 **상호배타**. 계정 발급 계층은 **sys_admin → admin → 팀장·팀원**이며 각 단계가 자기보다 아래만 발급한다. 실제 세션 쿠키로 가드 차단을 end-to-end 실측 검증했다
 > **개정일**: 2026-08-01 — RLS 수치(66+3)·에러코드(56종·12네임스페이스, efficiency.invalid_period 포함)를 2026-08-01 실측으로 정합, 역할 게이트 차단이 403이 아니라 /dashboard 리다이렉트임을 실브라우저 확인(screen_verify_20260801)으로 명시
 > **원천**: daylog/src/proxy.ts · daylog/src/app/api/auth/login/route.ts · daylog/src/app/api/admin/_lib/guard.ts · daylog/src/app/api/admin/** · daylog/src/lib/cron/auth.ts · db_migration/0200·0210·0300계 · .omc/handoffs/asbuilt/{db_facts,screen_verify_20260801}.md · 라이브 pg_policies·pg_proc 실측(2026-07-28/2026-08-01)
@@ -41,7 +42,9 @@
 | /team · /team/* | is_admin 또는 team_members.role='LEADER' |
 | 그 외 인증 화면 | 세션 + 온보딩 완료 |
 
-**게이트 판정은 첫 일치다 — /admin/managers 규칙이 일반 /admin/* 규칙보다 앞에 온다.** 순서가 뒤바뀌면 넓은 규칙이 먼저 잡아 sys_admin 전용 화면이 admin 게이트로 판정된다. 두 축이 상호배타(D-34)이므로 이 순서가 곧 "admin은 관리자 관리 화면에 들어갈 수 없다"를 뜻한다 — 실측으로 admin 세션의 /admin/managers 진입이 **307 → /dashboard**, sys_admin 세션의 /admin/users·/timesheet 진입도 **307 → /dashboard**임을 확인했다(2026-08-06).
+**게이트 판정은 첫 일치다 — /admin/managers 규칙이 일반 /admin/* 규칙보다 앞에 온다.** 순서가 뒤바뀌면 넓은 규칙이 먼저 잡아 sys_admin 전용 화면이 admin 게이트로 판정되고, 그러면 통과해선 안 될 admin이 들어온다. 이 경로는 포함관계(sys_admin ⊃ admin · D-35)의 **예외**다.
+
+> ⚠ **2026-08-06 0860으로 절반이 바뀌었다.** ADMIN·LEADER 게이트의 판정식이 `is_admin OR is_sys_admin`이 되어 **sys_admin은 /admin/users·/timesheet에 정상 진입한다**. 종전 실측이던 "sys_admin 세션의 /admin/users·/timesheet 진입 → 307 → /dashboard"는 **더 이상 성립하지 않는다**(이 문서에서 폐기). admin 세션의 /admin/managers 진입 → **307 → /dashboard**는 그대로다. 브라우저 재실측은 아직 하지 않았다 — 근거는 proxy.ts 소스와 DB RLS 실측이다.
 
 ---
 
@@ -59,7 +62,7 @@ requireAdmin()의 판정 순서는 **① 세션 getUser()(실패 401) → ② �
 
 **가드를 본문 값이 아니라 라우트로 가른 것이 설계 지점이다.** 한 라우트에서 role·isAdmin 같은 본문 값으로 갈리면 분기 한 번의 실수가 곧 권한 상승 경로가 된다. 나누면 가드가 파일 첫 줄에서 하나로 확정된다. 같은 맥락에서 **/api/admin/invite의 isAdmin 플래그는 폐지됐다** — 무시가 아니라 403 거부다(조용히 떨어뜨리면 호출부가 "권한을 줬다"고 오해한다). 그 결과 **admin은 어떤 경로로도 admin을 만들 수 없다**.
 
-세 겹으로 강제된다: ① 라우트 가드(requireSysAdmin) ② invite의 isAdmin 거부 ③ DB의 profiles_admin_guard(UPDATE 한정)와 상호배타 CHECK(23514). 실측 검증(2026-08-06 · 실제 세션 쿠키): admin 세션의 /api/admin/managers GET·POST → **403 team.not_sys_admin**, /api/admin/invite {isAdmin:true} → **403**, 미인증 → **401 auth.unauthenticated**.
+세 겹으로 강제된다: ① 라우트 가드(requireSysAdmin — `is_sys_admin` 단독 판정이라 0860의 포함관계가 적용되지 않는다) ② invite의 isAdmin 거부 ③ DB의 **profiles_admin_guard(0860 개정 — is_admin UPDATE를 sys_admin 세션으로 한정, `P0001 team.not_sys_admin`)** 와 상호배타 CHECK(23514). 실측 검증(2026-08-06 · 실제 세션 쿠키): admin 세션의 /api/admin/managers GET·POST → **403 team.not_sys_admin**, /api/admin/invite {isAdmin:true} → **403**, 미인증 → **401 auth.unauthenticated**. ③의 DB 계층은 0860 적용 후 RLS 세션 시뮬레이션으로 재확인했다 — admin 세션의 `update profiles set is_admin = true` → **P0001 team.not_sys_admin**, sys_admin 세션의 같은 UPDATE → **성공**.
 
 | 설계 지점 | 근거 |
 |-----------|------|

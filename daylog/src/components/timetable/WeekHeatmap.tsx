@@ -30,6 +30,7 @@ import {
   todayStr,
   weekDates,
   weekdayKo,
+  weekendKind,
 } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
@@ -366,21 +367,39 @@ export function WeekHeatmap({
           <div className="wh-corner" />
           {days.map((d) => {
             const off = settings.excludeWeekends && isWeekend(d);
+            // WeekHeatmap은 공휴일·휴가를 조회하지 않는 화면이라(WeekCanvas와 달리
+            // useHolidays/useLeaves 미사용) 억제할 대상이 없다 — 그대로 판정한다.
+            const kind = weekendKind(d);
+            const isToday = d === today;
             return (
               <button
                 key={d}
                 type="button"
                 className={cn(
                   "wh-day",
-                  d === today && "wh-day--today",
+                  isToday && "wh-day--today",
                   off && "wh-day--off",
                   hover?.day === d && "wh-day--hover",
                 )}
                 onClick={() => onDayOpen(d)}
                 title={`${formatDateKo(d)} 타임라인 열기`}
               >
-                <span className="wh-day__weekday">{weekdayKo(d)}</span>
-                <span className="wh-day__date">{fromDateStr(d).getDate()}</span>
+                <span
+                  className={cn(
+                    "wh-day__weekday",
+                    kind && `wh-day__weekday--${kind}`,
+                  )}
+                >
+                  {weekdayKo(d)}
+                </span>
+                <span
+                  className={cn(
+                    "wh-day__date",
+                    !isToday && kind && `wh-day__date--${kind}`,
+                  )}
+                >
+                  {fromDateStr(d).getDate()}
+                </span>
               </button>
             );
           })}

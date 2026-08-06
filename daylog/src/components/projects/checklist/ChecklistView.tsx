@@ -2,15 +2,20 @@
 
 // PROJ-CHECKLIST (/projects/[id]/checklist) — 산출물 체크리스트(항목 기반 · 0790).
 //
-// 표 구성: 이름·분류·필수·연결 문서·완료(+PM·PL·admin 관리 열). "내야 할 산출물"의 계획 대
-// 실적 대조표다 — 산출물 화면(PROJ-DOCS)이 등록된 문서만 보이는 것과 달리, 여기는
-// **안 낸 것이 드러난다**(미연결·미승인 행).
+// **카드 격자다**(2026-08-06 — 종전 표에서 전환). 항목 하나가 카드 한 장이고 필수 여부와
+// 완료 판정 배지가 머리에, 이름이 제목에, 참고 분류와 연결 문서 셀렉트가 본문에 온다.
+// "내야 할 산출물"의 계획 대 실적 대조표다 — 산출물 화면(PROJ-DOCS)이 등록된 문서만
+// 보이는 것과 달리, 여기는 **안 낸 것이 드러난다**(미연결·미승인 카드).
 //
-// **문서 연결이 곧 체크다**: 행 안 인라인 셀렉트로 그 프로젝트의 문서를 연결하면 완료
+// **문서 연결이 곧 체크다**: 카드 안 인라인 셀렉트로 그 프로젝트의 문서를 연결하면 완료
 // 판정이 파생된다(승인 필요 문서는 정본이 APPROVED여야 완료 — 판정은 useChecklist가
 // 담당하고 화면은 표시만 한다). 연결 변경에 다이얼로그를 띄우지 않는다(§3-1).
 //
-// 무스크롤(§5-4): usePaged + SectionPager 쪽 나눔, 768px 미만 카드 전환(td[data-label]).
+// 정렬은 sort_order → **필수 먼저** → 이름순이다(checklist-format.ts) — 필수 항목이
+// 선택 항목에 밀려 뒤쪽 쪽으로 넘어가면 이 화면이 제 일을 하지 못한다.
+//
+// 무스크롤(§5-4): usePaged + SectionPager 쪽 나눔. 카드라 768px 경계에서 표→카드 전환
+// 규칙이 따로 필요 없다 — 열 수만 줄어든다(§5-5).
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
@@ -38,7 +43,6 @@ import {
   type ChecklistItem,
   type Project,
 } from "@/lib/types";
-import { cn } from "@/lib/utils";
 import {
   PROJECT_STATUS_BADGE,
   PROJECT_STATUS_ICON,
@@ -46,14 +50,32 @@ import {
   isProjectLocked,
   projectLockReason,
 } from "../project-format";
+import {
+  CardActions,
+  CardBadges,
+  CardCell,
+  CardConfirm,
+  CardControl,
+  CardField,
+  CardFields,
+  CardFoot,
+  CardGrid,
+  CardTitle,
+  CardTop,
+  EntityCard,
+} from "../ProjectCards";
 import { ProjectSubNav } from "../ProjectSubNav";
 import { checklistSummary, sortChecklist } from "./checklist-format";
 import { ChecklistItemDialog } from "./ChecklistItemDialog";
 import { useChecklistAccess } from "./useChecklistAccess";
 import "../projects.css";
 
-/** 한 쪽 행 수 — 헤더·하위 메뉴·요약 줄·쪽 컨트롤을 뺀 기준 뷰포트 잔여 높이에 맞춘 값 */
-const PER_PAGE = 8;
+/**
+ * 한 쪽 카드 수 — 뒤로 링크·헤더·하위 메뉴·요약 줄·쪽 컨트롤을 뺀 잔여 높이 기준.
+ * 표(행 ~44px)에서 카드(~180px — 연결 문서 셀렉트가 한 줄을 더 먹는다)로 바뀌어 종전 8을
+ * 6으로 줄였다 — 3열 기준 2행이다. 정확한 상한은 브라우저 실측이 필요하다(§5-4).
+ */
+const PER_PAGE = 6;
 
 interface ChecklistViewProps {
   projectId: string;
@@ -269,86 +291,38 @@ function ChecklistBody({ project, canManage }: ChecklistBodyProps) {
           )
         ) : (
           <>
-            <div className="project-members__panel">
-              <table className="project-members__table">
-                <caption className="sr-only">
-                  산출물 체크리스트 — 항목 이름·참고 분류·필수 여부·연결 문서·완료
-                  {showManage && "·관리"}. 완료는 연결 문서의 정본 상태에서
-                  판정됩니다(승인 필요 문서는 승인본이 있어야 완료).
-                </caption>
-                <thead>
-                  <tr>
-                    <th scope="col">항목</th>
-                    <th scope="col">분류</th>
-                    <th scope="col">필수</th>
-                    <th scope="col">연결 문서</th>
-                    <th scope="col">완료</th>
-                    {showManage && (
-                      <th scope="col" className="project-members__cell--actions">
-                        관리
-                      </th>
-                    )}
-                  </tr>
-                </thead>
-                <tbody>
-                  {paged.items.map((item) => {
-                    const confirming = pendingDelete === item.id;
-                    return (
-                      <tr key={item.id} className="project-members__row">
-                        <td data-label="항목">
-                          <span
-                            className="project-members__display"
-                            title={item.name}
-                          >
-                            {item.name}
-                          </span>
-                        </td>
-                        <td data-label="분류">
-                          {item.docType ? (
-                            DOCUMENT_TYPE_LABEL[item.docType]
-                          ) : (
-                            <span className="project-members__muted">—</span>
-                          )}
-                        </td>
-                        <td data-label="필수">
-                          {item.required ? (
-                            <Badge variant="warning" icon="priority_high">
-                              필수
-                            </Badge>
-                          ) : (
-                            <span className="project-members__muted">선택</span>
-                          )}
-                        </td>
-                        <td data-label="연결 문서">
-                          {showManage ? (
-                            <Select
-                              aria-label={`${item.name} 연결 문서`}
-                              className="checklist-table__doc-select"
-                              value={item.documentId ?? ""}
-                              disabled={
-                                linkingId !== null ||
-                                deleting ||
-                                docs === null ||
-                                docsQuery.isError
-                              }
-                              onChange={(e) =>
-                                void link(item, e.target.value || null)
-                              }
-                            >
-                              <option value="">연결 안 함</option>
-                              {(docs ?? []).map((d) => (
-                                <option key={d.id} value={d.id}>
-                                  {d.docNo} · {d.title}
-                                </option>
-                              ))}
-                            </Select>
-                          ) : item.docNo ? (
-                            item.docNo
-                          ) : (
-                            <span className="project-members__muted">미연결</span>
-                          )}
-                        </td>
-                        <td data-label="완료">
+            <p className="sr-only">
+              산출물 체크리스트 카드 목록 — 카드마다 항목 이름·참고 분류·필수 여부·연결
+              문서·완료 판정이 들어갑니다{showManage && "(관리 권한이 있으면 수정·삭제 버튼이 함께 붙습니다)"}.
+              완료는 연결 문서의 정본 상태에서 판정됩니다(승인 필요 문서는 승인본이 있어야
+              완료).
+            </p>
+            <CardGrid cols={3} label="산출물 체크리스트">
+              {paged.items.map((item) => {
+                const confirming = pendingDelete === item.id;
+                const busy = deleting || linkingId !== null;
+                return (
+                  <CardCell key={item.id}>
+                    <EntityCard
+                      tone={
+                        item.done
+                          ? "success"
+                          : item.required
+                            ? "warning"
+                            : undefined
+                      }
+                    >
+                      <CardTop>
+                        {item.required ? (
+                          <Badge variant="warning" icon="priority_high">
+                            필수
+                          </Badge>
+                        ) : (
+                          <Badge variant="neutral" icon="check_box_outline_blank">
+                            선택
+                          </Badge>
+                        )}
+                        <CardBadges>
                           {item.done ? (
                             <Badge variant="success" icon="check_circle">
                               완료
@@ -363,64 +337,98 @@ function ChecklistBody({ project, canManage }: ChecklistBodyProps) {
                               미비
                             </Badge>
                           )}
-                        </td>
-                        {showManage && (
-                          <td
-                            data-label="관리"
-                            className="project-members__cell--actions"
-                          >
-                            {confirming ? (
-                              <span className="project-members__confirm">
-                                <span className="project-members__confirm-text">
-                                  항목을 삭제할까요?
-                                </span>
-                                <Button
-                                  variant="text"
-                                  size="sm"
-                                  disabled={deleting}
-                                  onClick={() => setPendingDelete(null)}
-                                >
-                                  취소
-                                </Button>
-                                <Button
-                                  variant="danger"
-                                  size="sm"
-                                  loading={deleting}
-                                  onClick={() => void remove(item)}
-                                >
-                                  삭제
-                                </Button>
-                              </span>
-                            ) : (
-                              <>
-                                <Button
-                                  variant="text"
-                                  size="sm"
-                                  icon="edit"
-                                  disabled={deleting || linkingId !== null}
-                                  onClick={() => setFormTarget(item)}
-                                >
-                                  수정
-                                </Button>
-                                <Button
-                                  variant="text"
-                                  size="sm"
-                                  icon="delete"
-                                  disabled={deleting || linkingId !== null}
-                                  onClick={() => setPendingDelete(item.id)}
-                                >
-                                  삭제
-                                </Button>
-                              </>
-                            )}
-                          </td>
-                        )}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                        </CardBadges>
+                      </CardTop>
+
+                      <CardTitle title={item.name}>{item.name}</CardTitle>
+
+                      <CardFields>
+                        <CardField label="참고 분류">
+                          {item.docType ? (
+                            DOCUMENT_TYPE_LABEL[item.docType]
+                          ) : (
+                            <span className="pcard__chip--muted">—</span>
+                          )}
+                        </CardField>
+                        <CardField label="연결 문서" wide={showManage}>
+                          {showManage ? (
+                            <CardControl className="pcard__control--block">
+                              <Select
+                                aria-label={`${item.name} 연결 문서`}
+                                value={item.documentId ?? ""}
+                                disabled={
+                                  busy || docs === null || docsQuery.isError
+                                }
+                                onChange={(e) =>
+                                  void link(item, e.target.value || null)
+                                }
+                              >
+                                <option value="">연결 안 함</option>
+                                {(docs ?? []).map((d) => (
+                                  <option key={d.id} value={d.id}>
+                                    {d.docNo} · {d.title}
+                                  </option>
+                                ))}
+                              </Select>
+                            </CardControl>
+                          ) : item.docNo ? (
+                            item.docNo
+                          ) : (
+                            <span className="pcard__chip--muted">미연결</span>
+                          )}
+                        </CardField>
+                      </CardFields>
+
+                      {showManage && (
+                        <CardFoot>
+                          {confirming ? (
+                            <CardConfirm text="항목을 삭제할까요?">
+                              <Button
+                                variant="text"
+                                size="sm"
+                                disabled={deleting}
+                                onClick={() => setPendingDelete(null)}
+                              >
+                                취소
+                              </Button>
+                              <Button
+                                variant="danger"
+                                size="sm"
+                                loading={deleting}
+                                onClick={() => void remove(item)}
+                              >
+                                삭제
+                              </Button>
+                            </CardConfirm>
+                          ) : (
+                            <CardActions>
+                              <Button
+                                variant="text"
+                                size="sm"
+                                icon="edit"
+                                disabled={busy}
+                                onClick={() => setFormTarget(item)}
+                              >
+                                수정
+                              </Button>
+                              <Button
+                                variant="danger-text"
+                                size="sm"
+                                icon="delete"
+                                disabled={busy}
+                                onClick={() => setPendingDelete(item.id)}
+                              >
+                                삭제
+                              </Button>
+                            </CardActions>
+                          )}
+                        </CardFoot>
+                      )}
+                    </EntityCard>
+                  </CardCell>
+                );
+              })}
+            </CardGrid>
             <SectionPager
               pageIndex={paged.pageIndex}
               pageCount={paged.pageCount}
@@ -452,16 +460,24 @@ function BackLink({ projectId }: { projectId: string }) {
   );
 }
 
+/** 실제 카드와 같은 골격 — 데이터 도착 시 레이아웃 시프트가 없다(§5-2) */
 function TableSkeleton() {
   return (
     <>
-      <div className="project-members__panel" aria-hidden>
-        <div className="project-members__skeleton">
-          {Array.from({ length: PER_PAGE }, (_, i) => (
-            <Skeleton key={i} className="h-12 w-full" />
-          ))}
-        </div>
-      </div>
+      <CardGrid cols={3} ariaHidden>
+        {Array.from({ length: PER_PAGE }, (_, i) => (
+          <CardCell key={i}>
+            <EntityCard>
+              <CardTop>
+                <Skeleton className="h-5 w-14 rounded-m3-full" />
+                <Skeleton className="h-5 w-16 rounded-m3-full" />
+              </CardTop>
+              <Skeleton className="h-5 w-4/5" />
+              <Skeleton className="h-9 w-full" />
+            </EntityCard>
+          </CardCell>
+        ))}
+      </CardGrid>
       <p className="sr-only" role="status">
         체크리스트를 불러오는 중입니다.
       </p>

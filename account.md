@@ -13,20 +13,27 @@
 - sys_admin uid: `b7c1f0e2-3a4d-4c5b-9e8f-1a2b3c4d5e6f` (`is_admin = false` · `is_sys_admin = true`)
 - 둘 다 온보딩 완료(`onboarded_at`·`disclosure_ack_at` 기록), 근무 기본값 `Asia/Seoul` · 09:00~18:00
 
-> ⚠️ **두 축은 상호배타다**(DB CHECK `profiles_admin_axes_exclusive_chk`). 한 계정이 admin이면서 sys_admin일 수 없다 — 2026-08-05까지 admin 계정이 겸하던 sys_admin 권한은 0840에서 회수됐다.
+> ⚠️ **두 컬럼은 상호배타다**(DB CHECK `profiles_admin_axes_exclusive_chk`). 한 계정의 `is_admin`과 `is_sys_admin`이 동시에 true일 수 없다 — 2026-08-05까지 admin 계정이 겸하던 is_sys_admin은 0840에서 회수됐다.
+>
+> **그러나 권한은 포함관계다(0860, 2026-08-06).** 컬럼이 배타인 것과 권한이 배타인 것은 다르다 — `private.is_admin()`이 `is_admin OR is_sys_admin`을 보므로 **sys_admin은 admin이 할 수 있는 모든 것을 할 수 있다.**
 
 ## 권한 계층
 
-**sys_admin → admin 계정 발급 → admin이 팀장·팀원 발급.** 각 단계는 자기보다 아래만 만든다.
+**sys_admin ⊃ admin ⊃ 팀장 ⊃ 팀원.** sys_admin은 admin 권한을 전부 포함하는 최상위 권한이고, 계정 발급은 자기보다 아래만 만든다(sys_admin → admin 발급 → admin이 팀장·팀원 발급).
+
+**sys_admin에게만 있고 admin에게 없는 것은 딱 두 가지다.**
 
 | | sys_admin | admin |
 |---|---|---|
-| 계정 발급 | **admin 계정**(관리자 관리 화면) | 팀장·팀원(직원 관리 화면) |
-| 버그리포트 | **전체 열람 · 상태 전이 · 해결내역 작성** | 본인 것만(일반 사용자와 동일) |
-| 팀·프로젝트·카테고리·정책·타임시트 | 없음 | 전부 |
-| 전용 화면 | `/admin/managers`(관리자 관리) | `/admin/users`(직원 관리) · `/timesheet` |
+| **① 버그리포트 해결 처리** | **전체 열람 · 상태 전이 · 해결내역 작성** | 본인 것만(일반 사용자와 동일) |
+| **② admin 계정 관리** | **admin 계정 발급·목록**(관리자 관리 화면) · `is_admin`/`is_sys_admin` 부여·회수 | 불가(403 `team.not_sys_admin`) |
+| 팀·프로젝트·카테고리·정책·타임시트 | **전부**(0860 이후) | 전부 |
+| 직원(팀장·팀원) 계정 발급 | **가능**(0860 이후) | 가능 |
+| 전용 화면 | `/admin/managers` + admin 화면 전부(`/admin/users` · `/timesheet` · `/team` …) | `/admin/users` · `/timesheet` · `/team` … (`/admin/managers`만 불통과) |
 
-서로의 전용 화면에는 URL로 직접 들어가도 대시보드로 되돌려진다(2026-08-06 실측). sys_admin은 조직 축에서 일반 구성원이라 **팀장·팀원으로 배정될 수 있고**, 배정되면 그 팀 역할대로 동작한다(admin처럼 전역 역할로 승격되지 않는다).
+`/admin/managers`에 admin이 URL로 직접 들어가면 대시보드로 되돌려진다(proxy SYS_ADMIN 게이트). 반대 방향의 차단은 **0860으로 사라졌다** — sys_admin은 admin 화면에 정상 진입한다. sys_admin도 admin처럼 팀 소속 없이 전역으로 동작하며(useTeamRole이 실효 ADMIN으로 승격한다), 원하면 팀장·팀원으로 배정될 수도 있다(`team_members.role`은 독립 컬럼이다).
+
+> **마지막 한 명 보호**: is_admin·is_sys_admin 부여 권한이 모두 sys_admin에게 있으므로 sys_admin이 0명이면 영구 잠금이다. `profiles_last_sys_admin_guard`(0860)가 마지막 sys_admin의 회수를 막는다(`team.last_admin_protected`). 인수인계는 새 sys_admin을 먼저 부여하면 열린다.
 
 ## admin이 볼 수 있는 것
 

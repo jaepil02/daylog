@@ -6,7 +6,7 @@
 
 버그 리포트는 **제품 자체에 대한 제보 창구**다. 업무 산출물(태스크·기록·산출물)과 축이 다르므로 업무 화면군에 섞지 않고 설정 곁의 유틸리티로 둔다(네비 배치 근거는 §비고).
 
-접근 축이 이 화면의 특징이다. **라우트 게이트가 없어 인증 사용자 전원이 들어오지만**, 보이는 범위는 RLS(bug_reports_select = 작성자 본인 OR private.is_sys_admin())와 화면 내 스코프 분기가 좁힌다. 처리 권한은 **sys_admin**(profiles.is_sys_admin) 단일 축이며 이는 운영 관리자(is_admin)와 **상호배타**다(CHECK profiles_admin_axes_exclusive_chk) — 즉 admin은 이 화면에서 일반 제보자일 뿐이고, sys_admin은 조직 축에서 일반 구성원이라 팀장·팀원으로 배정될 수 있다. 접근권한 표기 규약([01_standards.md](./01_standards.md) §1-2)의 4값 축과 직교하는 축이라 이 문서는 4값 뒤에 **sys_admin** 열을 병기한다.
+접근 축이 이 화면의 특징이다. **라우트 게이트가 없어 인증 사용자 전원이 들어오지만**, 보이는 범위는 RLS(bug_reports_select = 작성자 본인 OR private.is_sys_admin())와 화면 내 스코프 분기가 좁힌다. 처리 권한은 **sys_admin**(profiles.is_sys_admin) 단일 축이다. **이 화면은 sys_admin ⊃ admin 포함관계(0860)의 예외 두 개 중 하나다** — `private.is_admin()`이 넓어져 admin 화면 전체가 sys_admin에게 열렸지만, 여기서 쓰는 판정은 포함관계가 없는 `private.is_sys_admin()`이라 **admin은 이 화면에서 여전히 일반 제보자일 뿐이다**(실측: admin 세션의 `select count(*) from bug_reports` = 0, 전체 1건). sys_admin은 admin과 마찬가지로 팀 소속 없이 전역으로 동작하며 팀장·팀원으로 배정될 수도 있다. 접근권한 표기 규약([01_standards.md](./01_standards.md) §1-2)의 4값 축으로는 이 예외를 표현할 수 없어 이 문서는 4값 뒤에 **sys_admin** 열을 병기한다.
 
 ---
 
@@ -64,7 +64,7 @@
 
 - **네비 위치는 "설정" 섹션이다.** "업무"(대시보드~효율 지표 — 일상 업무 수행 화면)에도 "관리"(역할 게이트가 걸린 조직 관리 화면)에도 속하지 않는다 — 버그 제보는 업무 산출물이 아니라 "이 제품을 어떻게 쓸지"에 관한 유틸리티 행위라, 마찬가지로 전원 노출 유틸리티인 설정 뒤에 이어 붙였다. 항목에 minRole이 없어 전원에게 보인다.
 - **useSearchParams를 쓰므로 페이지가 Suspense로 감싼다**(team/page.tsx 선례 — 프리렌더 시 Suspense 경계 밖이면 빌드가 막힌다). fallback은 null이고 로딩 스켈레톤은 BugReportView 내부가 담당한다.
-- **접근권한 4값 축과 sys_admin 축은 직교한다.** 상호배타 CHECK 때문에 관리자(is_admin) 열은 이 화면에서 팀원과 동일하며, sys_admin 계정은 팀 배정 여부와 무관하게 처리 컨트롤을 받는다. 이 축을 4값 사다리(MEMBER → LEADER → ADMIN 랭크)에 끼워 넣지 않는 이유는 랭크 비교가 성립하지 않기 때문이다(Sidebar의 sysAdminOnly가 minRole과 별도 필드인 것과 같은 논거).
+- **이 화면에서만 4값 축과 sys_admin 축이 갈린다.** 다른 관리 화면은 0860의 포함관계로 sys_admin이 관리자 열을 그대로 상속하지만, 여기서는 판정이 `private.is_sys_admin()`(포함관계 없음)이라 **관리자(is_admin) 열이 팀원과 동일**하다. sys_admin 계정은 팀 배정 여부와 무관하게 처리 컨트롤을 받는다. 이 축을 4값 사다리(MEMBER → LEADER → ADMIN 랭크)에 끼워 넣지 않는 이유는 UserRole 타입에 sys_admin 값이 없어 랭크 비교가 성립하지 않기 때문이다(Sidebar의 sysAdminOnly가 minRole과 별도 필드인 것과 같은 논거).
 - **⚠ 검증 못 함** — 첨부 업로드·다운로드(bug-files 버킷)와 상태 전이 알림의 실발화는 실브라우저로 확인하지 못했다. 위 서술은 코드·마이그레이션 정독과 라이브 DB 스키마 실측 기준이며 실동작으로 단정하지 않는다. 딥링크 스코프 승격만 2026-08-06 실화면에서 확인된 항목이다.
 
 ---

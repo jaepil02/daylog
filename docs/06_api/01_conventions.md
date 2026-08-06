@@ -2,6 +2,7 @@
 
 > **대상**: docs/06_api 전 문서가 공유하는 규약 — 표면 3계층 · Supabase 클라이언트 3종 · 인증 · 에러 응답 규격 · toApiError 판정 순서 · refine 정제 계층 · 쿼리 키 · 캐시·낙관적 갱신 · 페이지네이션 · 시간·직렬화
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-06(2차) — **sys_admin ⊃ admin(D-35 · 0860)**: requireAdmin의 판정식을 `is_admin OR is_sys_admin`으로, requireSysAdmin은 **is_sys_admin 단독**(포함관계 없음)으로 명시한다. 가드 2종·에러 코드는 불변
 > **개정일**: 2026-08-06 — 앱 RPC 29 → **30종**(update_bug_report_status) · definer 15 → **16** · Route Handler 16 → **17본**(/api/admin/managers) · 관리자 가드 2종(requireAdmin · requireSysAdmin) · refine 계층에 refineBugReportError 추가
 > **개정일**: 2026-08-02 — 앱 RPC 19 → **23종**(프로젝트 축 4종) · definer 7 → **10** · refine 계층 8 → **9종**(refineProjectError) · RLS 정책 수 62 → **74** 정정
 > **개정일**: 2026-08-01 — 앱 RPC 18종 → 19종(task_promotion_chain 반영) · 폐지 함수 절 정정 · Realtime 등재 테이블 3종 · 시간 축 2종(배분 투입 분 폐지) · refine 계층 8종
@@ -59,7 +60,7 @@ service role 모듈에는 "use client"가 없고 Route Handler에서만 import�
 | 직접 쿼리 · RPC | 변이 함수는 requireUserId()로 세션을 먼저 확인하고(없으면 auth.unauthenticated 401), 최종 강제는 RLS·트리거가 한다 |
 | Route Handler(일반) | 세션 getUser() 확인 |
 | Route Handler(관리자 9본) | requireAdmin() — ① 세션 getUser() 실패 시 auth.unauthenticated 401 → ② **같은 세션 클라이언트로** profiles.is_admin 조회, 아니면 team.not_admin 403 |
-| Route Handler(시스템 관리자 1본) | requireSysAdmin() — 순서·형식이 위와 같고 판정 컬럼만 **profiles.is_sys_admin**이다. 실패는 team.not_sys_admin 403. 두 축은 상호배타(0840)라 admin은 이 가드를 통과하지 못한다 |
+| Route Handler(시스템 관리자 1본) | requireSysAdmin() — 순서·형식이 위와 같고 판정 컬럼만 **profiles.is_sys_admin 단독**이다(포함관계 없음). 실패는 team.not_sys_admin 403. 두 컬럼이 상호배타(0840)라 admin은 이 가드를 통과하지 못한다. **requireAdmin과 달리 이 가드만 축이 좁다** — requireAdmin은 0860부터 `is_admin OR is_sys_admin`이라 sys_admin도 통과시킨다 |
 | Route Handler(크론 4본) | Authorization 헤더의 Bearer 크론 시크릿을 상수 시간 비교 |
 | 라우트 접근 | proxy.ts가 인증·온보딩·역할을 fail-closed로 가드한다 |
 

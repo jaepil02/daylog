@@ -2,6 +2,7 @@
 
 > **대상**: DayLog 데이터 접근 표면 3계층 — 직접 쿼리 · 앱 RPC 30종 · Route Handler 17본의 입출력·권한·에러
 > **작성일**: 2026-07-25
+> **개정일**: 2026-08-06(2차) — **sys_admin ⊃ admin(D-35 · 0860)**: **requireAdmin의 판정식이 `is_admin OR is_sys_admin`이 되어 /api/admin/* 전 라우트가 sys_admin에게 열린다**(requireSysAdmin만 is_sys_admin 단독 유지). 그래서 requireSysAdmin을 별도로 두는 근거가 "두 축이 상호배타라서"에서 **"requireAdmin이 sys_admin도 통과시키므로 그 가드로는 admin만 막을 수 없어서"** 로 바뀐다. 라우트 수·에러 코드 종수는 불변
 > **개정일**: 2026-08-06 — 버그리포트 축(0800~0820 · 1020) · 계정 계층(0840~0850) 반영: 앱 RPC 29 → **30종**(update_bug_report_status — definer 15 → **16**) · Route Handler 16 → **17본**(/api/admin/managers — 관리자 9 → **10**) · 도메인 파일 [19_bug_reports.md](./19_bug_reports.md) 신설 · 표면 166 → **176** · 에러 코드 71 → **80종 15네임스페이스**(bug_report 8 · team.not_sys_admin) · **/api/admin/invite의 isAdmin 플래그 폐지**(전달 시 team.not_sys_admin 403). 고정 기준의 DB 함수·definer·enum·Storage·테이블 수치를 2026-08-06 라이브 실측으로 재확정
 > **개정일**: 2026-07-26 — 관리자 API 표면을 행위별 분리 라우트로 정정
 > **개정일**: 2026-08-02(4차) — Phase 3-W2 반영: Route Handler 15 → **16본**(크론 daily-notify) · 표면 158 → **166** · 에러 코드 70 → **71종**(project.checklist_mismatch) · 체크리스트 표면 4개(18_documents) · unarchiveProject(17_projects) · 알림 kind 22 → **26종**
@@ -100,7 +101,7 @@ copy_previous_slot · week_grid · dashboard_today · wbs_tree · my_access_hist
 - 구성은 관리자 **10** · 크론 **4** · 인증 1 · 메일 1 · AI 1이다. **이 17본이 서버 전용 표면 전량이며 이 밖의 기능을 Route Handler로 올리지 않는다.**
 - 17본 전부 런타임을 nodejs로 고정한다. maxDuration을 선언하는 것은 **5본**이다 — /api/summary가 60초, 크론 4본이 각 300초다. dynamic·revalidate 선언은 어느 라우트에도 없다.
 - **관리자 경로는 진입에서 세션으로 profiles.is_admin을 재확인한 뒤에만 service role 클라이언트를 만든다.** 화면 가드는 사용성이고 판정은 서버다.
-- **관리자 가드는 2026-08-06부터 둘이다** — requireAdmin(profiles.is_admin)과 **requireSysAdmin**(profiles.is_sys_admin). 순서·형식이 같고 판정 컬럼만 다르며, 실패 코드는 각각 team.not_admin·**team.not_sys_admin**(둘 다 403)이다. **requireSysAdmin이 requireAdmin을 재사용하지 않는 이유**는 두 축이 상호배타이기 때문이다(profiles_admin_axes_exclusive_chk · 0840) — admin은 is_sys_admin이 false라 requireAdmin을 통과해도 이 가드는 통과하지 못하며, **그것이 이 가드의 존재 이유**다. 두 가드 모두 본인 profiles 행을 읽으므로 profiles_select의 id = auth.uid() 분기로 축과 무관하게 조회가 성립한다.
+- **관리자 가드는 2026-08-06부터 둘이다** — requireAdmin(**`is_admin OR is_sys_admin`** · 0860)과 **requireSysAdmin**(profiles.is_sys_admin **단독**). 순서·형식이 같고 판정식만 다르며, 실패 코드는 각각 team.not_admin·**team.not_sys_admin**(둘 다 403)이다. **requireSysAdmin이 requireAdmin을 재사용하지 않는 이유**는 0860으로 **requireAdmin이 sys_admin도 통과시키기 때문**이다(sys_admin ⊃ admin) — 그 가드로는 "admin은 막고 sys_admin만 통과"를 표현할 수 없다. admin은 상호배타 CHECK(profiles_admin_axes_exclusive_chk · 0840)로 is_sys_admin이 false라 이 가드에서만 걸러지며, **그것이 이 가드의 존재 이유**다. 두 가드 모두 본인 profiles 행을 읽으므로 profiles_select의 id = auth.uid() 분기로 축과 무관하게 조회가 성립한다.
 - **admin이 admin을 만들 수 없는 것은 3중으로 강제된다**(계정 계층 sys_admin → admin → 팀장·팀원) — ① /api/admin/managers가 requireSysAdmin이라 admin은 403 · ② /api/admin/invite의 **isAdmin 플래그가 폐지**돼 admin의 발급 경로에서 is_admin을 켤 수단이 없고, 플래그가 전달되면 **다른 입력 검증보다 먼저** team.not_sys_admin(403)으로 거부한다(형식만 고치면 되는 요청으로 읽히지 않게 하려는 순서다) · ③ DB의 profiles_admin_guard(is_admin UPDATE를 admin 세션으로 한정)와 상호배타 CHECK(23514)가 마지막을 막는다. 라우트를 나눈 이유도 같다 — 한 라우트에 두면 가드가 본문 값에 따라 갈라지고, 그런 가드는 한 번의 분기 실수로 admin이 admin을 만드는 경로를 연다. **라우트를 나누면 가드가 파일 첫 줄에서 단 하나로 확정된다.**
 - **/api/admin/managers는 팀·역할을 받지 않는다** — is_admin의 권한 범위가 조직 축에서 전역이라 팀 소속이 성립 요건이 아니다. 그래서 _lib/seed.ts의 teamId·role이 optional로 바뀌어 team_members 단계를 건너뛴 시드가 가능해졌다(기존 호출부 동작은 불변이다).
 - **service role을 쓰지 않는 관리자 라우트가 둘 있다.** /api/admin/teams는 teams 조회 정책이 관리자에게 전체를 열어 주므로 세션 클라이언트로 충분하고, /api/admin/handover는 handover_user가 auth.uid()로 관리자를 재확인하므로 service role로 부르면 오히려 거부된다.
@@ -193,7 +194,7 @@ copy_previous_slot · week_grid · dashboard_today · wbs_tree · my_access_hist
 | Realtime | **3종** — tasks · notifications · task_links |
 | Storage 버킷 | **3종** — task-files(10MB · 15종) · project-docs(50MB · 18종) · **bug-files(10MB · 15종)**. 셋 다 비공개 · 60초 서명 URL |
 | 기능 · 화면 | 정본을 참조한다 — [../02_features/README.md](../02_features/README.md) · [../07_screen/README.md](../07_screen/README.md). 본 폴더는 개수를 인용하지 않는다 |
-| 역할 | 3단계 — 관리자(ADMIN) ⊃ 팀장(LEADER) ⊃ 팀원(MEMBER). DB enum user_role은 LEADER·MEMBER 2값이고 관리자는 profiles.is_admin 단일 정본이다. **시스템 관리자는 profiles.is_sys_admin 별개 축**이며 is_admin과 상호배타라 이 사다리에 들지 않는다 |
+| 역할 | **4단계 — 시스템 관리자 ⊃ 관리자(ADMIN) ⊃ 팀장(LEADER) ⊃ 팀원(MEMBER)**(0860 · D-35). DB enum user_role은 LEADER·MEMBER 2값이고 관리자 판정은 profiles의 관리자 두 컬럼(`is_admin OR is_sys_admin`)이 정본이다. **시스템 관리자는 관리자 권한을 전부 포함**하며 차이는 버그리포트 해결 처리 · 관리자 계정 관리 둘뿐이다. 두 **컬럼**은 상호배타다 |
 
 ## 관련 문서
 

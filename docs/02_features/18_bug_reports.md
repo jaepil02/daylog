@@ -20,10 +20,10 @@
 | 운영 관리자 | profiles.**is_admin** | 계정 발급·팀·프로젝트·카테고리·회사 정책·타임시트 | 시드 또는 sys_admin이 /admin/managers에서 발급 |
 | 시스템 관리자 | profiles.**is_sys_admin** | **버그리포트 처리 하나뿐** + 관리자 계정 발급·조회 | 데이터 시드(1040) 또는 admin이 profiles를 갱신 |
 
-- **두 축은 상호배타다** — CHECK profiles_admin_axes_exclusive_chk(NOT (is_admin AND is_sys_admin))가 강제한다(라이브 실측 2026-08-06). user_role enum에도 is_admin에도 값을 더하지 않고 컬럼 하나 + private.is_sys_admin() definer 헬퍼로 private.is_admin()과 완전 동형의 축을 세웠다.
-- **sys_admin은 조직 축에서 일반 구성원이다.** team_members.role과 독립이라 팀장·팀원으로 배정될 수 있고 배정되어야 한다. 화면 역할 승격(useTeamRole)도 is_admin만 보므로 sys_admin은 조직 화면에서 자기 팀 역할 그대로 동작한다.
+- **두 컬럼은 상호배타지만 권한은 포함관계다**(0860 · D-35). CHECK profiles_admin_axes_exclusive_chk(NOT (is_admin AND is_sys_admin))가 컬럼 겸임을 막는 것은 그대로이나, **`private.is_admin()`이 `is_admin OR is_sys_admin`을 보므로 sys_admin은 admin 권한을 전부 갖는다.** user_role enum에도 is_admin에도 값을 더하지 않고 컬럼 하나 + private.is_sys_admin() definer 헬퍼를 세운 구조는 유지된다 — 다만 is_sys_admin()은 포함관계가 **없는** 단독 판정이라 admin이 통과하지 못하며, 그 성질이 버그리포트 처리를 admin과 가르는 근거다.
+- **sys_admin은 조직 축에서도 admin과 같다**(0860 개정). team_members.role과 독립이라 팀장·팀원으로 배정될 **수는** 있지만 배정이 필수는 아니다 — 화면 역할 승격(useTeamRole → useIsAdmin)이 `is_admin OR is_sys_admin`을 보므로 sys_admin은 admin처럼 **팀 소속 없이 실효 ADMIN으로 동작한다**. 종전의 "일반 구성원이라 자기 팀 역할 그대로 동작한다"는 서술은 폐기됐다(브라우저 실측 2026-08-06: sys_admin 세션에 팀·직원 관리·타임시트 메뉴가 모두 노출되고 `/projects` 전건이 보인다).
 - **계정 계층은 sys_admin → admin 발급 → admin이 팀장·팀원 발급**이다. 이 계층의 화면·API 표면은 팀 도메인이 채번한다(F-TEAM-19, [14_team.md](./14_team.md)) — 본 문서는 버그 처리 축만 담는다.
-- **부여 권한의 소재는 0800에서 0840으로 옮겨졌다.** 0800의 profiles_is_sys_admin_guard는 "sys_admin만 is_sys_admin을 바꾼다"였는데 상호배타 아래에서는 교착이 된다(sys_admin이 0명이면 아무도 첫 sys_admin을 만들 수 없고 admin은 정의상 sys_admin이 될 수 없다). 0840이 부여·회수를 admin의 손에 두고, 첫 sys_admin은 1040이 데이터로 심는다.
+- **부여 권한의 소재는 0800 → 0840 → 0860으로 두 번 옮겼고 지금은 sys_admin이다.** 0800("sys_admin만 is_sys_admin을 바꾼다") → 0840(교착 우려로 **admin**에게 이관) → **0860(다시 sys_admin으로 복원)**. 0840의 교착 논거는 부트스트랩 문제였고 실제 부트스트랩은 auth.uid() NULL 우회구(1030·1040)가 담당한다. 0860에서 축을 되돌린 이유는 넓어진 `private.is_admin()` 아래 admin이 admin·sys_admin을 발급할 수 있게 되기 때문이다. **is_admin 부여 가드(profiles_admin_guard)도 같은 개정에서 sys_admin 축이 됐고**, 잠금 방지로 **profiles_last_sys_admin_guard**가 신설됐다. 첫 sys_admin은 1040이 데이터로 심는다.
 - **sys_admin이 0명이어도 제보 자체는 성립한다** — 접수 알림이 아무에게도 가지 않고 상태 전이 RPC가 전원 거부될 뿐, 작성·본인 조회는 그대로 동작한다.
 
 ---

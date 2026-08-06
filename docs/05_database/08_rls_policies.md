@@ -2,6 +2,7 @@
 
 > **대상**: DayLog — public 32테이블의 RLS 정책 95개 + storage.objects 정책 9개 전수
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-06(3차) — **sys_admin ⊃ admin(0860 · 0861)**: `private.is_admin()`이 `is_admin OR is_sys_admin`이 되면서 **is_admin()을 쓰는 정책 37건이 그대로 sys_admin에게 열린다**. 정책 표현식·정책 총수(**95**)는 불변이다 — 포함관계를 정책이 아니라 헬퍼 함수 한 곳에서 구현했기 때문이다. 라이브 실측(RLS 세션 시뮬레이션, 0860 적용 후): sys_admin 세션의 projects 0 → **1** · teams 0 → **1** · team_members 0 → **3** · tasks 0 → **2**(전건), 반면 bug_reports는 admin 세션에서 여전히 **0**(전체 1건)이다. **⚠ private.is_admin()의 authenticated EXECUTE를 revoke하면 이 정책들이 42501로 전부 실패한다**(정책 표현식은 질의 롤 권한으로 평가된다) — 0861이 그 회귀를 복구했다
 > **개정일**: 2026-08-06(2차) — **profiles_select에 sys_admin 축 추가(0850)**: id = uid OR shares_team(id) OR is_admin() OR **is_sys_admin()** 4축. 0840이 두 전역 축을 상호배타로 가르면서 sys_admin은 **어느 팀에도 속하지 않고 is_admin도 아닌 계정**이 됐고, 종전 3축으로는 자기 프로필 외에 아무도 읽지 못해 ① 버그리포트 목록의 작성자명이 전부 "확인 불가"로 뜨고 ② sys_admin이 관리할 admin 계정 목록도 빈 목록이 됐다(실화면 실측). 제보 본문은 이미 전량 열려 있는데 작성자 이름만 가리는 것은 보호가 아니라 결손이며, 가려도 reporter_id는 보여 익명성이 생기지도 않는다. **UPDATE 축은 건드리지 않았다** — sys_admin은 남의 프로필을 고칠 일이 없다. 정책 총수는 재정의라 **95 불변**
 > **개정일**: 2026-08-06 — 버그리포트 축(0810) 반영: bug_reports 4 · bug_report_attachments 3 정책 추가로 88 → **95**(SELECT 32 · INSERT 24 · UPDATE 22 · DELETE 17) · storage에 bug-files 3정책 추가로 6 → **9** · private 헬퍼 12 → **13종**(is_sys_admin) · **tasks_select 개정**(프로젝트 축 my_project_ids → led_project_ids, 0830)
 > **개정일**: 2026-08-02(3차) — 산출물 체크리스트(Phase 3-W2 · 0790) 반영: project_checklist_items 4정책 추가로 84 → **88**(SELECT 30 · INSERT 22 · UPDATE 21 · DELETE 15)
@@ -22,8 +23,8 @@
 |------|-----|
 | **—** | 그 명령의 정책이 **없다**. RLS는 정책 없는 명령을 기본 거부하므로 대시는 "그 명령이 봉인돼 있다"는 뜻이다 |
 | uid | (select auth.uid()) — 서브쿼리로 감싸 initPlan 캐싱을 유도하는 관용구. **auth.uid()를 참조하는 정책 전부가 이 형태를 쓴다** |
-| is_admin() | (select private.is_admin()) |
-| **is_sys_admin()** | (select private.is_sys_admin()) — profiles.is_sys_admin 판정. **is_admin과 별개 축**이며 버그리포트 열람 확장에만 쓰인다 |
+| is_admin() | (select private.is_admin()) — **0860부터 `is_admin OR is_sys_admin`이다**(sys_admin ⊃ admin). 아래 표에서 is_admin()이 나오는 **37개 정책 전부가 sys_admin에게도 열린다.** 정책 표현식 자체는 하나도 바뀌지 않았다 |
+| **is_sys_admin()** | (select private.is_sys_admin()) — profiles.is_sys_admin **단독** 판정. is_admin()과 달리 포함관계가 없어 **admin은 통과하지 못한다**. 포함관계의 예외 둘(버그리포트 열람·처리, admin 계정 관리 가드)에만 쓰인다 |
 | is_my_member(x) | (select private.is_my_member(x)) — admin이면 전역 true |
 | shares_team(x) | (select private.shares_team(x)) |
 | ∈ my_team_ids() / led_team_ids() | in (select private.my_team_ids()) / led_team_ids() |

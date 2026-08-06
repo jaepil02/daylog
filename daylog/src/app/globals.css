@@ -52,6 +52,22 @@
   --color-warning-container: #ffddb8;
   --color-on-warning-container: #331c00;
 
+  /* --- 주말 강조 (M3 확장 역할, 2026-08-06) — 한국 달력 관례: 토=청, 일=적.
+     error(#ba1a1a) 계열과 색상각을 다르게 잡아 공휴일 표시(error-container)와 겹치지
+     않는다 — 주말은 부가 정보이고 공휴일 표시가 우선이므로, 화면들은 공휴일·휴가가 있는
+     날에는 이 토큰을 적용하지 않는다(각 컴포넌트 판정).
+     대비 실측(WCAG 2.1, 실측 스크립트): saturday/sunday 텍스트는 surface 계열 배경 위에서
+     5.8~7.0:1, on-*-container 텍스트는 각 container 배경 위에서 13:1 이상 — 모두 AA(4.5:1)
+     여유 통과. container는 primary-container(#dee0ff)·tertiary-container(#ffd7f5)와
+     밝기가 비슷한 "아주 옅은 틴트"다. */
+  --color-saturday: #0061a4;
+  --color-saturday-container: #d1e4ff;
+  --color-on-saturday-container: #001d36;
+
+  --color-sunday: #ad1457;
+  --color-sunday-container: #ffd9e2;
+  --color-on-sunday-container: #3f001d;
+
   --color-surface: #fbf8ff;
   --color-surface-dim: #dbd9e4;
   --color-surface-bright: #fbf8ff;

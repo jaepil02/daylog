@@ -2,6 +2,7 @@
 
 > **대상**: DayLog — 버그리포트 2테이블(bug_reports · bug_report_attachments) + sys_admin 권한 축(profiles.is_sys_admin · private.is_sys_admin())
 > **작성일**: 2026-08-06
+> **개정일**: 2026-08-06(3차) — **sys_admin ⊃ admin 재정의(0860 · 0861)**: `private.is_admin()`을 `is_admin OR is_sys_admin`으로 넓혀 admin 권한 전체를 sys_admin에게 연다(정책 재작성 없음 — 37정책이 전부 이 함수를 경유) · **profiles_admin_guard·profiles_is_sys_admin_guard의 축을 sys_admin으로 고정**(0840의 admin 이관을 되돌림, 에러 **team.not_sys_admin**) · **profiles_last_sys_admin_guard 신설** · profiles_last_admin_guard 계수를 `is_admin OR is_sys_admin`으로 확장 · private.notify_person_label의 열람 축도 확장 · 상호배타 CHECK **유지** · **0861은 0860이 실수로 revoke한 private.is_admin()의 authenticated EXECUTE 복구**
 > **개정일**: 2026-08-06(2차) — **admin·sys_admin 권한 분리(D-34 · 0840 · 0850 · 1040)**: 두 축 상호배타 CHECK 신설 · is_sys_admin 부여 권한을 sys_admin → **admin**으로 이관(가드 에러 코드도 bug_report.not_sys_admin → **team.not_admin**) · profiles_select에 sys_admin 축 추가(0850) · 1030 무효화 및 **1040 전용 계정 시드**로 대체
 > **원천**: db_migration/0800_bug_reports.sql · 0810_bug_report_rls.sql · 0820_rpc_bug_reports.sql · 1020_bug_files_bucket.sql · 1030_sys_admin_bootstrap.sql · 라이브 Supabase 실측(2026-08-06 — information_schema.columns 17컬럼 · pg_policies qual·with_check 전문 7정책 + storage 3 · pg_proc prosecdef·proacl·proconfig · pg_trigger 4 · pg_constraint 집계 · storage.buckets · get_advisors security)
 
@@ -18,7 +19,7 @@
 | 축 | 정본 | 판정 헬퍼 | 범위 |
 |----|------|-----------|------|
 | 전역 운영 관리 | profiles.**is_admin** | private.is_admin() | 계정 발급·팀 편성·카테고리·정책 |
-| **시스템 관리(신설)** | profiles.**is_sys_admin** | **private.is_sys_admin()** | 버그리포트 열람·상태 전이·해결내역 |
+| **시스템 관리(신설)** | profiles.**is_sys_admin** | **private.is_sys_admin()** | 버그리포트 열람·상태 전이·해결내역 + **admin 계정 관리**. 그 밖의 admin 능력은 `private.is_admin()`이 이 컬럼도 보므로(0860) 자동으로 포함된다 |
 | 팀 역할 | team_members.role | private.is_my_member() 등 | 팀별 LEADER·MEMBER |
 | 프로젝트 역할 | project_members.role | private.led_project_ids() 등 | 프로젝트별 PM·PL·MEMBER·VIEWER |
 
@@ -28,27 +29,54 @@
 
 **private.is_sys_admin()**은 STABLE · security definer · SET search_path = '' 이고 authenticated에만 EXECUTE가 있다(public·anon revoke) — private.is_admin()과 같은 형태다. definer인 이유도 같다: 판정이 profiles를 읽어야 하는데 invoker면 profiles_select 범위(본인 OR shares_team OR is_admin)에 가려 판정이 흔들린다. 반환이 boolean뿐이라 행 내용이 새지 않고, auth.uid()가 NULL이면 exists가 false라 fail-closed다.
 
-### 두 전역 축은 상호배타다 (D-34 · 0840)
+### sys_admin ⊃ admin — 포함관계 (0860, 2026-08-06 확정)
 
-**profiles_admin_axes_exclusive_chk**가 not (is_admin and is_sys_admin)을 강제한다. 한 사람이 운영 관리자이면서 시스템 관리자일 수 없다.
+**사용자 확정 요구**: sys_admin은 admin 권한을 **전부 포함하는 최상위 권한**이다. 차이는 정확히 둘 — ① 버그리포트 해결 처리 ② admin 계정 관리. 그 밖의 admin 능력(팀·프로젝트·카테고리·회사 정책·타임시트·직원 관리)은 sys_admin도 전부 갖는다.
+
+**구현 지점은 `private.is_admin()` 한 곳이다.**
+
+```sql
+-- 0860
+select exists (select 1 from public.profiles p
+                where p.id = (select auth.uid())
+                  and (p.is_admin or p.is_sys_admin));
+```
+
+라이브 실측(2026-08-06 pg_policies 전수)으로 **admin 축을 보는 정책 37건이 전부 이 함수를 경유하고, is_admin 컬럼을 직접 보는 정책은 0건**이었다. 헬퍼(can_author_project · can_write_project · is_my_member)와 RPC·트리거 가드도 같은 함수를 거친다. 그래서 함수 하나를 넓히면 admin 권한 전체가 sys_admin에게 열리며, 정책 37건을 개별 재작성할 때 생기는 누락 구멍이 원천적으로 없다.
+
+**①은 영향을 받지 않는다** — bug_reports_select(0810)와 update_bug_report_status·bug_reports_column_guard(0820)는 `private.is_sys_admin()`을 보므로 admin은 여전히 남의 리포트를 읽지도 상태를 바꾸지도 못한다. 실측(RLS 세션 시뮬레이션, 0860 적용 후): admin 세션 `select count(*) from bug_reports` = **0**(전체 1건), sys_admin 세션 = 1.
+
+**⚠ private.is_admin()의 authenticated EXECUTE 권한을 절대 revoke하지 마라(0861).** RLS 정책 표현식은 질의를 실행하는 롤의 권한으로 평가되므로, authenticated에 EXECUTE가 없으면 이 함수를 참조하는 모든 정책이 데이터 판정 이전에 **42501 permission denied for function is_admin**으로 실패한다 — 로그인 사용자 전원의 조회가 막힌다. 0860이 실수로 revoke했고 0861이 `grant execute … to authenticated`로 복구했다(0200_rls_helpers.sql:93-94의 원래 계약).
+
+### 상호배타 CHECK는 유지된다 (D-34 · 0840)
+
+**profiles_admin_axes_exclusive_chk**가 not (is_admin and is_sys_admin)을 강제한다. 0860은 이 CHECK를 건드리지 않았다 — **데이터는 배타(한 사람의 등급은 하나), 권한은 코드의 포함관계**로 표현한다. 그래야 "관리자 목록"(listAccounts adminOnly = `is_admin = true`)과 마지막 관리자 계수 같은 집계가 단순하게 유지되고, 두 컬럼이 동시에 true인 상태를 각 호출부가 어떻게 다룰지 매번 결정할 필요가 없다.
 
 트리거가 아니라 **CHECK 제약**으로 둔 이유는 판정이 같은 행의 두 컬럼만 보므로 표현식으로 끝나기 때문이다. 그리고 CHECK에는 **우회구가 없다** — 가드 트리거들이 auth.uid() NULL 경로(마이그레이션·service role)를 통과시키는 것과 달리, 이 규칙은 어느 경로로도 뚫리지 않는다. 위반은 SQLSTATE **23514**로 올라오며 앱이 한국어 문안으로 정제한다.
 
-왜 겸임을 막는가: 권한 계층이 **sys_admin → admin 계정 발급 → admin이 팀장·팀원 발급**이기 때문이다. 겸임 계정을 허용하면 발급자와 피발급자가 한 사람 안에서 겹쳐 계층이 성립하지 않는다. 그래서 **1030이 admin에게 부여했던 is_sys_admin은 0840이 회수했다**(is_admin을 남기고 is_sys_admin을 뗐다 — 운영 관리자의 기존 권한을 끊는 쪽이 훨씬 파괴적이므로).
+권한 계층은 **sys_admin → admin 계정 발급 → admin이 팀장·팀원 발급**이다. 그래서 **1030이 admin에게 부여했던 is_sys_admin은 0840이 회수했다**(is_admin을 남기고 is_sys_admin을 뗐다 — 운영 관리자의 기존 권한을 끊는 쪽이 훨씬 파괴적이므로).
 
-### 부여 통제 — profiles_is_sys_admin_guard (0840에서 축 이관)
+### 부여 통제 — 두 가드 모두 sys_admin 축이다 (0860)
 
-profiles BEFORE UPDATE OF is_sys_admin에 붙는 definer 가드이며 profiles_admin_guard와 세 분기의 순서·의미가 같다.
+profiles BEFORE UPDATE OF에 붙는 definer 가드 두 개(**profiles_admin_guard** = is_admin · **profiles_is_sys_admin_guard** = is_sys_admin)는 세 분기의 순서·의미가 같다.
 
 1. 값이 그대로면 통과(BEFORE UPDATE OF는 컬럼이 UPDATE 목록에 있기만 해도 발화한다)
 2. auth.uid()가 NULL인 신뢰 경로(마이그레이션·service role Route Handler)는 우회 — 계정 발급 API가 이 구멍을 통과한다
-3. 그 외에는 **admin 세션만** 변경할 수 있다
+3. 그 외에는 **sys_admin 세션만** 변경할 수 있다 — 에러 **team.not_sys_admin(P0001)**
 
-**③의 축이 sys_admin에서 admin으로 바뀐 것이 0840의 핵심 개정이다.** 0800판은 "sys_admin만 sys_admin을 준다"였는데, 상호배타가 도입되면 그 규칙은 **교착**이 된다 — sys_admin이 0명이면 첫 부여를 아무도 못 하고, admin은 정의상 sys_admin이 될 수 없어 스스로 부트스트랩할 수도 없다. 계정 발급·역할 변경이 원래 admin의 일이므로(profiles_update = 본인 OR is_admin) 부여·회수도 같은 손에 둔다.
+**③이 0860의 핵심 개정이다.** 0840은 profiles_is_sys_admin_guard의 축을 sys_admin → admin으로 옮겼고 그 근거는 "상호배타 아래에서 sys_admin 0명이면 첫 부여가 불가능해 교착"이었다. 그 논거는 **부트스트랩 문제이지 권한 설계가 아니며**, 실제 부트스트랩은 1030·1040이 auth.uid() NULL 우회구로 이미 해결하고 있었다. 요구 ②("admin 계정 관리는 sys_admin만")를 지키려면 두 가드 모두 sys_admin 축이어야 한다 — 0840판을 그대로 두면 0860으로 넓어진 `private.is_admin()` 때문에 **admin이 admin을, admin이 sys_admin을 발급할 수 있게 된다**. 교착 방지는 축 이관이 아니라 **마지막 sys_admin 보호**로 푼다(아래).
 
-**자기 상향은 여전히 불가능하다** — admin이 자기 행의 is_sys_admin을 켜면 상호배타 CHECK가 23514로 거부하고, admin이 아닌 사람은 이 가드 ③에서 거부된다. 에러 코드도 축에 맞춰 **team.not_admin(P0001)**으로 바뀌었다(종전 bug_report.not_sys_admin은 요구 권한이 admin이 된 지금 사실과 어긋난다).
+에러 코드를 team.not_admin → **team.not_sys_admin**으로 바꾼 이유: 요구 권한이 sys_admin이므로 종전 코드는 "관리자인데 관리자 권한이 없다"는 문안을 낳는다. team.not_sys_admin은 2026-08-06 신설된 등재 코드이며 앱 매핑(managers/route.ts SEED_ERROR_TEXT)이 이미 문안을 갖고 있다.
 
-**트리거 발화 순서는 이름 알파벳 순이다.** profiles BEFORE UPDATE 기준 profiles_admin_guard → profiles_is_sys_admin_guard → profiles_last_admin_guard → profiles_set_updated_at이 되도록 이름을 잡았다(i < l < se). 기존 3개가 지켜 온 "거부 판정이 set_updated_at보다 먼저"가 유지되며, 세 가드는 서로 다른 컬럼을 보므로 가드끼리의 상대 순서에는 의존이 없다.
+**라이브 검증**(RLS 세션 시뮬레이션, 0860 적용 후):
+
+| 시도 | 결과 |
+|---|---|
+| admin이 sys_admin 계정의 is_admin을 켬 | **P0001 team.not_sys_admin** (profiles_admin_guard) |
+| admin이 일반 직원에게 is_sys_admin 부여 | **P0001 team.not_sys_admin** (profiles_is_sys_admin_guard) |
+| sys_admin이 일반 직원에게 is_admin 부여 | **성공**(is_admin=true 반환) |
+
+**트리거 발화 순서는 이름 알파벳 순이다.** profiles BEFORE UPDATE 기준 profiles_admin_guard → profiles_is_sys_admin_guard → profiles_last_admin_guard → **profiles_last_sys_admin_guard** → profiles_set_updated_at이다(0860 신설분 포함 · a < i < la < ls < se — 라이브 pg_trigger 실측). 권한 판정(is_sys_admin_guard)이 잠금 판정(last_sys_admin_guard)보다 **먼저** 오므로, 권한 없는 세션에는 잠금 사유가 아니라 권한 부족이 보고된다. "거부 판정이 set_updated_at보다 먼저"도 유지된다.
 
 ### 첫 sys_admin은 데이터로 심는다 (1040)
 
@@ -58,11 +86,24 @@ profiles BEFORE UPDATE OF is_sys_admin에 붙는 definer 가드이며 profiles_a
 
 ### sys_admin은 조직 축과 독립이다
 
-team_members.role(LEADER·MEMBER)과 is_sys_admin은 서로 다른 컬럼이므로 **sys_admin도 팀장·팀원으로 배정될 수 있고 배정되어야 한다** — 별도 DDL이 필요 없다. 화면의 역할 승격(useTeamRole)도 is_admin만 보므로 sys_admin은 조직 화면에서 자기 팀 역할 그대로 동작한다. admin이 "팀 소속 없이 전역"인 것과 대비되는 지점이다.
+team_members.role(LEADER·MEMBER)과 is_sys_admin은 서로 다른 컬럼이므로 **sys_admin도 팀장·팀원으로 배정될 수 있다** — 별도 DDL이 필요 없다. 다만 **0860 이후 배정이 필수는 아니다**: 화면 역할 승격(useTeamRole → useIsAdmin)이 `is_admin OR is_sys_admin`을 보므로 sys_admin은 admin과 똑같이 "팀 소속 없이 전역"으로 동작한다. 종전 문서의 "sys_admin은 조직 화면에서 자기 팀 역할 그대로 동작한다"는 서술은 0860으로 **폐기됐다**.
 
-### last_sys_admin 보호 가드를 두지 않은 근거
+### 마지막 한 명 보호 — 두 가드 (0860)
 
-profiles_last_admin_guard의 대응물을 만들지 않았다. is_admin은 0명이 되면 계정 발급·팀·카테고리·정책이 전부 잠기고 자기 승격 경로가 없어 스스로 복구되지 않는다. **sys_admin이 0명이면 막히는 것은 버그리포트 처리와 admin 계정 발급 둘뿐**이고, admin이 부여 권한을 갖고 있어(0840) 언제든 다시 세울 수 있으므로 같은 논증이 서지 않는다.
+**profiles_last_sys_admin_guard [신설]**. 0860으로 두 축의 부여 권한이 모두 sys_admin에게 모였으므로 **sys_admin 0명은 admin·sys_admin 발급 경로의 영구 잠금**이다(복구는 SQL 우회구뿐). 마지막 한 명의 회수를 막아 그 상태에 도달하지 않게 한다. 인수인계는 가능하다 — 새 sys_admin을 먼저 부여하면 계수가 2가 되어 회수가 열린다. profiles_last_admin_guard와 같은 구조·같은 우회구(auth.uid() NULL)를 쓰고, 에러 코드도 기존 **team.last_admin_protected**를 재사용한다(보호 대상이 "마지막 최상위 관리자"로 같고, 새 코드를 만들면 앱 매핑 없는 미등재 코드가 하나 더 는다).
+
+> 종전 문서의 "last_sys_admin 보호 가드를 두지 않았다"는 근거는 **폐기됐다.** 그 논거("admin이 부여 권한을 갖고 있어 언제든 다시 세울 수 있다")가 0860으로 성립하지 않는다.
+
+**profiles_last_admin_guard [개정]**. 0300판은 `is_admin` 계수만 봤다. 포함관계 도입 후 그 계수는 보호하려는 불변식과 어긋난다 — 지키려는 것은 "is_admin 컬럼이 하나 이상"이 아니라 **"운영 권한을 가진 계정이 하나 이상"** 이고 sys_admin이 그 권한을 전부 갖기 때문이다. 계수를 `is_admin or is_sys_admin`으로 넓혔다. 결과적으로 sys_admin이 존재하면 마지막 admin의 강등이 허용되는데, 그 상태에서도 팀·프로젝트·정책 관리는 sys_admin이 그대로 수행하므로 잠금이 아니다.
+
+**라이브 검증**(RLS 세션 시뮬레이션, 0860 적용 후):
+
+| 시도 | 결과 |
+|---|---|
+| 마지막 sys_admin이 자기 is_sys_admin 회수 | **P0001 team.last_admin_protected** (profiles_last_sys_admin_guard) |
+| sys_admin이 마지막 admin을 강등 | **성공**(is_admin=false 반환 — sys_admin이 남아 잠금이 아니다) |
+
+앱 표면인 `/api/admin/deactivate`의 자체 검사는 여전히 is_admin 계수만 보므로 더 엄격하다 — 이 가드가 느슨해져도 그 경로의 동작은 바뀌지 않는다.
 
 ---
 
@@ -187,7 +228,9 @@ profiles_last_admin_guard의 대응물을 만들지 않았다. is_admin은 0명�
 
 | 트리거 | 함수 | definer | 부착 | 내용 | 에러 |
 |--------|------|:-------:|------|------|------|
-| profiles_is_sys_admin_guard | profiles_is_sys_admin_guard | **✔** | profiles BEFORE UPDATE OF is_sys_admin | **admin 세션만** 부여·회수 가능(0840에서 축 이관). 자기 상향은 상호배타 CHECK가 막는다. auth.uid() NULL 우회 | **team.not_admin** |
+| profiles_is_sys_admin_guard | profiles_is_sys_admin_guard | **✔** | profiles BEFORE UPDATE OF is_sys_admin | **sys_admin 세션만** 부여·회수 가능(**0860에서 축 복원** — 0840의 admin 이관을 되돌렸다). 자기 상향은 상호배타 CHECK가 막는다. auth.uid() NULL 우회 | **team.not_sys_admin** |
+| profiles_admin_guard | profiles_admin_guard | **✔** | profiles BEFORE UPDATE OF is_admin | **sys_admin 세션만** 부여·회수 가능(**0860 개정** — 0300 원본은 admin 세션이었다). auth.uid() NULL 우회 | **team.not_sys_admin** |
+| profiles_last_sys_admin_guard | profiles_last_sys_admin_guard | **✔** | profiles BEFORE UPDATE OF is_sys_admin | **0860 신설** — 마지막 sys_admin의 회수를 막는다(0명 = 발급 경로 영구 잠금). auth.uid() NULL 우회 | **team.last_admin_protected** |
 | bug_reports_column_guard | bug_reports_column_guard | ✗ | bug_reports BEFORE UPDATE | id·reporter_id·status·resolution·resolver_id·resolved_at·created_at **7컬럼 변경 거부** → 작성자에게 열린 컬럼은 content 하나. sys_admin 세션과 auth.uid() NULL 경로는 면제 | bug_report.field_locked |
 | bug_reports_set_updated_at | set_updated_at | ✗ | bug_reports BEFORE UPDATE | new.updated_at := now() | — |
 | bug_reports_notify_insert | notify_bug_report | **✔** | bug_reports AFTER INSERT | 전 sys_admin에게 BUG_REPORT_SUBMITTED 발화 | — |
@@ -291,7 +334,8 @@ owner = auth.uid() 축을 OR로 열어 이 문제를 피하는 길(task_files_de
 | **bug_report.not_sys_admin**(P0001) | update_bug_report_status | sys_admin 세션이 아니다 |
 | **bug_report.field_locked**(P0001) | bug_reports_column_guard | content 외 컬럼을 바꾸려 했다 |
 | **bug_report.invalid_transition**(P0001) | update_bug_report_status | 같은 상태로의 전이다 |
-| **team.not_admin**(P0001) | profiles_is_sys_admin_guard | is_sys_admin을 바꾸려는 세션이 admin이 아니다(0840에서 축 이관 — 기존 코드 재사용) |
+| **team.not_sys_admin**(P0001) | profiles_is_sys_admin_guard · **profiles_admin_guard** | is_sys_admin·is_admin을 바꾸려는 세션이 sys_admin이 아니다(**0860** — 0840판의 team.not_admin을 대체) |
+| **team.last_admin_protected**(P0001) | profiles_last_admin_guard · **profiles_last_sys_admin_guard** | 마지막 최상위 관리자를 회수하려 한다(0860 신설분 포함) |
 | **team.not_sys_admin**(403) | /api/admin/managers 가드 · /api/admin/invite의 관리자 부여 거부 | Route Handler 계층. DB 코드가 아니다 |
 | SQLSTATE **23514** | profiles_admin_axes_exclusive_chk | 두 전역 축을 겸하려 했다(0840). 앱이 한국어 문안으로 정제한다 |
 | auth.unauthenticated(28000) | update_bug_report_status | 기존 코드 재사용 |
@@ -299,7 +343,7 @@ owner = auth.uid() 축을 OR로 열어 이 문제를 피하는 길(task_files_de
 
 위 표는 **DB 계층이 발화하는 것만** 담는다 — 네임스페이스 bug_report는 신설이고 그중 DB 발화는 3종이다. 앱 계층(daylog/src/lib/data/mutations/bug-reports.ts)이 첨부 선검증·권한 판정에서 내는 5종(attachment_too_large · attachment_type_not_allowed · attachment_forbidden · attachment_limit · forbidden)을 더해 **bug_report 네임스페이스 전체는 8종**이다. 이 절은 개괄이며 **전수의 정본은 [../09_glossary/02_error_codes.md](../09_glossary/02_error_codes.md)** 다(2026-08-06 실측 — 전체 80종 · 15네임스페이스).
 
-**profiles_is_sys_admin_guard의 코드는 0840에서 bug_report.not_sys_admin → team.not_admin으로 바뀌었다** — 요구 권한이 admin이 된 이상 종전 코드가 사실과 어긋나기 때문이다. 그 결과 **bug_report.not_sys_admin의 발화처는 update_bug_report_status 단일 지점**이다.
+**profiles_is_sys_admin_guard의 코드는 두 번 바뀌었다** — 0800: bug_report.not_sys_admin → 0840: team.not_admin(요구 권한이 admin으로 이관) → **0860: team.not_sys_admin**(축이 sys_admin으로 복원). 같은 개정에서 profiles_admin_guard도 team.not_admin → team.not_sys_admin이 됐다. 그 결과 **bug_report.not_sys_admin의 발화처는 update_bug_report_status 단일 지점**이라는 사실은 0840 이후 그대로다.
 
 ---
 

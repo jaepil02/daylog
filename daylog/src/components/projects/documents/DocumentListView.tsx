@@ -2,21 +2,26 @@
 
 // PROJ-DOCS (/projects/[id]/documents) — 산출물 목록 + 버전 타임라인.
 //
-// 표 구성: 문서번호·제목·분류·정본 버전·담당자·납품 대상. 수치·번호 열은 tabular-nums라
-// 자릿수가 흔들리지 않는다(ProjectMembersView와 같은 규약).
+// **카드 격자다**(2026-08-06 — 종전 표에서 전환). 문서 한 건이 카드 한 장이고
+// 문서번호(펼침 토글)·분류 배지가 머리에, 제목·담당자·납품 여부가 본문에, 정본 버전과
+// 그 상태가 발 줄에 온다. 번호는 tabular-nums라 자릿수가 흔들리지 않는다.
 //
-// **행 클릭 → 제자리 확장**: 버전 이력은 새 다이얼로그가 아니라 그 행 아래로 펼친다.
-// 창을 띄우면 그 안에서 다시 업로드 창을 띄워야 해 팝업 내 팝업이 되기 때문이다(§3-1).
-// 업로드·속성 수정 다이얼로그는 표 밖(이 컴포넌트)이 소유해 언제나 유일한 1층 레이어다.
+// **카드 클릭 → 제자리 확장**: 버전 이력은 새 다이얼로그가 아니라 격자 폭을 가로지르는
+// 패널로 그 카드 아래에 펼친다(CardSpan). 창을 띄우면 그 안에서 다시 업로드 창을 띄워야
+// 해 팝업 내 팝업이 되기 때문이다(§3-1). 업로드·속성 수정 다이얼로그는 격자 밖(이
+// 컴포넌트)이 소유해 언제나 유일한 1층 레이어다.
+//   · 카드 한 칸(최대 1/3 폭)에 타임라인을 넣으면 아무것도 읽히지 않아 폭을 가로지른다.
 //
-// **무스크롤(§5-4)**: 표에 스크롤 축을 두지 않는다.
-//   · 접힘 상태는 쪽당 8행, 한 행이 펼쳐지면 쪽당 4행으로 줄여 확장 영역이 쓸 세로를 낸다.
-//   · 펼칠 때 그 문서가 있는 쪽으로 함께 이동한다(쪽 크기가 바뀌어 위치가 밀리므로).
+// **무스크롤(§5-4)**: 격자에 스크롤 축을 두지 않는다.
+//   · 접힘 상태는 쪽당 8장, 한 장이 펼쳐지면 쪽당 4장으로 줄여 확장 영역이 쓸 세로를 낸다.
+//   · 펼친 문서가 있으면 **그 문서가 있는 쪽**을 보여 준다(F-DOC-02 — 아래 pageIndex 파생).
 //   · 버전 이력 자체도 쪽 나눔이라(DocumentVersionTimeline) 이력 길이와 무관하게 높이가 상수다.
-// 768px 미만은 표를 카드 목록으로 바꾼다(td[data-label] — ADMIN-USERS·PROJ-MEMBERS 선례).
+// 카드라 768px 경계에서 표→카드 전환 규칙이 따로 필요 없다 — 열 수만 줄어든다(§5-5).
 //
-// **폐기 문서를 숨기지 않는다**: 행 삭제가 아니라 archived_at 기록이 이력이므로(0740 설계)
-// 회색 처리 + '폐기' 배지로 구분만 한다. 색만으로 가르지 않도록 배지 텍스트를 함께 둔다.
+// **폐기 문서 표기는 방어 표기다**: archived_at 기록이 이력이라 흐림 처리 + '폐기' 배지를
+// 준비해 두지만, useProjectDocuments가 조회 단계에서 `.is("archived_at", null)`로 이미
+// 걸러 내려(queries.ts 실측) 이 분기는 앱 경로로 도달하지 않는다. 그 계약이 바뀌어 폐기
+// 건이 섞여 들어와도 정체가 드러나도록 남겨 둔다(PROJ-LIST의 '보관' 배지와 같은 판단).
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
@@ -30,7 +35,6 @@ import { LinkButton } from "@/components/ui/LinkButton";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useProject, useProjectDocuments, useProjectMembers } from "@/lib/data/queries";
 import type { DocumentType, DocumentVersionStatus, Project, ProjectDocument } from "@/lib/types";
-import { cn } from "@/lib/utils";
 import {
   PROJECT_STATUS_BADGE,
   PROJECT_STATUS_ICON,
@@ -39,6 +43,21 @@ import {
   projectLockReason,
 } from "../project-format";
 import { ProjectSubNav } from "../ProjectSubNav";
+import {
+  CardBadges,
+  CardCell,
+  CardChip,
+  CardChips,
+  CardEyebrow,
+  CardFoot,
+  CardFootLead,
+  CardGrid,
+  CardSpan,
+  CardTitle,
+  CardToggle,
+  CardTop,
+  EntityCard,
+} from "../ProjectCards";
 import {
   DOCUMENT_TYPES,
   DOCUMENT_TYPE_BADGE,
@@ -58,10 +77,14 @@ import { DocumentVersionUploadDialog } from "./DocumentVersionUploadDialog";
 import { useDocumentAccess } from "./useDocumentAccess";
 import "../projects.css";
 
-/** 접힘 상태의 쪽당 행 수 — 헤더·하위 메뉴·툴바·쪽 컨트롤을 뺀 잔여 높이 기준 */
-const PER_PAGE = 8;
-/** 한 행이 펼쳐졌을 때의 쪽당 행 수 — 줄인 4행분이 곧 확장 영역의 세로 예산이다 */
-const PER_PAGE_EXPANDED = 4;
+/**
+ * 접힘 상태의 쪽당 카드 수 — 뒤로 링크·헤더·하위 메뉴·필터 2군·쪽 컨트롤을 뺀 잔여 높이 기준.
+ * 표(행 ~44px)에서 카드(~165px)로 바뀌어 종전 8을 6으로 줄였다 — 3열 기준 2행이다.
+ * 정확한 상한은 브라우저 실측이 필요하다(§5-4 — 넘치면 더 줄인다).
+ */
+const PER_PAGE = 6;
+/** 한 장이 펼쳐졌을 때의 쪽당 카드 수 — 줄인 3장(1행)분이 곧 확장 패널의 세로 예산이다 */
+const PER_PAGE_EXPANDED = 3;
 
 type TypeFilter = "ALL" | DocumentType;
 /** NONE = 아직 버전이 올라오지 않은 문서 — "정본 없음"도 하나의 상태다 */
@@ -181,12 +204,27 @@ function DocumentsBody({ project, access }: DocumentsBodyProps) {
 
   // 필터가 바뀌어 펼친 문서가 목록에서 빠지면 쪽 크기를 원래대로 되돌린다
   // (상태를 이펙트로 되맞추지 않고 파생에서 조인다 — usePaged와 같은 방식).
-  const openId =
-    expandedId !== null && filtered.some((d) => d.id === expandedId)
-      ? expandedId
-      : null;
+  const openIndex =
+    expandedId === null ? -1 : filtered.findIndex((d) => d.id === expandedId);
+  const openId = openIndex >= 0 ? expandedId : null;
   const perPage = openId === null ? PER_PAGE : PER_PAGE_EXPANDED;
   const paged = usePaged<ProjectDocument>(filtered, perPage);
+
+  /**
+   * **펼친 문서가 있으면 그 문서가 있는 쪽이 정본이다**(F-DOC-02 수정).
+   *
+   * 펼치면 쪽 크기가 8→4로 줄어 그 문서가 다른 쪽으로 밀린다. 종전에는 카드 클릭
+   * 경로에서만 setPageIndex로 따라갔고, **등록 직후 자동 펼침**(onRegistered)에는 그
+   * 보정이 없었다 — 목록은 등록이 끝난 뒤 도착하므로 그 시점에 새 문서의 위치를 알
+   * 수 없어 명령형 이동이 애초에 불가능했다. 쪽 번호를 명령형으로 옮기는 대신
+   * **펼친 문서의 위치에서 파생**하면 두 경로가 같은 규칙 하나로 맞는다.
+   */
+  const pageIndex =
+    openIndex >= 0 ? Math.floor(openIndex / perPage) : paged.pageIndex;
+  const items =
+    pageIndex === paged.pageIndex
+      ? paged.items
+      : filtered.slice(pageIndex * perPage, pageIndex * perPage + perPage);
 
   const total = documents?.length ?? 0;
   const isFiltered = typeFilter !== "ALL" || statusFilter !== "ALL";
@@ -199,17 +237,12 @@ function DocumentsBody({ project, access }: DocumentsBodyProps) {
   };
 
   /**
-   * 행 펼침/접기. 펼칠 때는 쪽 크기가 8→4로 줄어 그 문서가 다른 쪽으로 밀리므로
-   * 새 쪽 크기 기준의 쪽으로 함께 이동한다 — 눌렀는데 아무 일도 안 일어나 보이는 것을 막는다.
+   * 카드 펼침/접기. 쪽 이동은 여기서 명령형으로 하지 않는다 — 위 pageIndex 파생이
+   * 펼친 문서가 있는 쪽을 그대로 보여 주므로 클릭 경로와 등록 직후 자동 펼침 경로가
+   * 같은 규칙 하나를 탄다(F-DOC-02).
    */
   const toggle = (doc: ProjectDocument) => {
-    if (openId === doc.id) {
-      setExpandedId(null);
-      return;
-    }
-    const index = filtered.findIndex((d) => d.id === doc.id);
-    setExpandedId(doc.id);
-    if (index >= 0) paged.setPageIndex(Math.floor(index / PER_PAGE_EXPANDED));
+    setExpandedId(openId === doc.id ? null : doc.id);
   };
 
   return (
@@ -366,155 +399,117 @@ function DocumentsBody({ project, access }: DocumentsBodyProps) {
           />
         ) : (
           <>
-            <div className="doc-panel">
-              <table className="doc-table">
-                <caption className="sr-only">
-                  산출물 목록 — 문서번호·제목·분류·정본 버전·담당자·납품 대상. 행을
-                  선택하면 그 아래로 버전 이력이 펼쳐집니다. 정본 버전은 승인이 필요한
-                  문서면 승인된 버전을, 그렇지 않으면 최신 버전을 가리킵니다. 폐기된
-                  문서는 회색으로 표시되고 폐기 배지가 함께 붙습니다.
-                </caption>
-                <thead>
-                  <tr>
-                    <th scope="col">문서번호</th>
-                    <th scope="col">제목</th>
-                    <th scope="col">분류</th>
-                    <th scope="col">정본 버전</th>
-                    <th scope="col">담당자</th>
-                    <th scope="col" className="doc-table__cell--deliverable">
-                      납품
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {paged.items.map((doc) => {
-                    const open = openId === doc.id;
-                    const archived = isDocumentArchived(doc);
-                    const panelId = `doc-versions-${doc.id}`;
-                    return [
-                      <tr
-                        key={doc.id}
-                        className={cn(
-                          "doc-table__row",
-                          open && "doc-table__row--open",
-                          archived && "doc-table__row--archived",
-                        )}
-                        onClick={() => toggle(doc)}
-                      >
-                        <td data-label="문서번호">
-                          {/* 키보드 경로 — 행 클릭과 같은 동작을 버튼이 갖는다(§5-2) */}
-                          <button
-                            type="button"
-                            className="doc-table__toggle"
-                            aria-expanded={open}
-                            aria-controls={panelId}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              toggle(doc);
-                            }}
-                          >
-                            <Icon
-                              name={open ? "expand_more" : "chevron_right"}
-                              size={18}
-                            />
-                            <span className="doc-table__no" title={doc.docNo}>
-                              {doc.docNo}
-                            </span>
-                          </button>
-                        </td>
-                        <td data-label="제목">
-                          <span className="doc-table__title-cell">
-                            <span className="doc-table__title" title={doc.title}>
-                              {doc.title}
-                            </span>
-                            {archived && (
-                              <Badge variant="neutral" icon="inventory_2">
-                                폐기
-                              </Badge>
-                            )}
-                            {!doc.requiresApproval && (
-                              <Badge variant="neutral" icon="bolt">
-                                승인 불필요
-                              </Badge>
-                            )}
-                          </span>
-                        </td>
-                        <td data-label="분류">
+            <p className="sr-only">
+              산출물 카드 목록 — 카드마다 문서번호·제목·분류·담당자·납품 대상과 정본 버전이
+              들어갑니다. 카드를 선택하면 그 아래로 버전 이력이 펼쳐집니다. 정본 버전은 승인이
+              필요한 문서면 승인된 버전을, 그렇지 않으면 최신 버전을 가리킵니다.
+            </p>
+            <CardGrid cols={3} label="산출물 목록">
+              {items.map((doc) => {
+                const open = openId === doc.id;
+                const archived = isDocumentArchived(doc);
+                const panelId = `doc-versions-${doc.id}`;
+                return [
+                  <CardCell key={doc.id}>
+                    <EntityCard
+                      open={open}
+                      muted={archived}
+                      onClick={() => toggle(doc)}
+                    >
+                      <CardTop>
+                        {/* 키보드 경로 — 카드 클릭과 같은 동작을 버튼이 갖는다(§5-2) */}
+                        <CardToggle
+                          open={open}
+                          controls={panelId}
+                          onToggle={() => toggle(doc)}
+                        >
+                          <CardEyebrow title={doc.docNo}>{doc.docNo}</CardEyebrow>
+                        </CardToggle>
+                        <CardBadges>
+                          {archived && (
+                            <Badge variant="neutral" icon="inventory_2">
+                              폐기
+                            </Badge>
+                          )}
                           <Badge
                             variant={DOCUMENT_TYPE_BADGE[doc.docType]}
                             icon={DOCUMENT_TYPE_ICON[doc.docType]}
                           >
                             {DOCUMENT_TYPE_LABEL[doc.docType]}
                           </Badge>
-                        </td>
-                        <td data-label="정본 버전">
-                          {doc.currentVersionNo ? (
-                            <span className="doc-table__version">
-                              <span className="doc-table__version-no">
-                                v{doc.currentVersionNo}
-                              </span>
-                              {doc.currentVersionStatus && (
-                                <Badge
-                                  variant={
-                                    VERSION_STATUS_BADGE[doc.currentVersionStatus]
-                                  }
-                                  icon={
-                                    VERSION_STATUS_ICON[doc.currentVersionStatus]
-                                  }
-                                >
-                                  {DOCUMENT_VERSION_STATUS_LABEL[doc.currentVersionStatus]}
-                                </Badge>
-                              )}
+                        </CardBadges>
+                      </CardTop>
+
+                      <CardTitle title={doc.title}>{doc.title}</CardTitle>
+
+                      <CardChips>
+                        <CardChip icon="person" ellipsis title={doc.ownerName}>
+                          {doc.ownerName}
+                        </CardChip>
+                        {doc.isDeliverable && (
+                          <CardChip icon="local_shipping" tone="strong">
+                            납품 대상
+                          </CardChip>
+                        )}
+                        {!doc.requiresApproval && (
+                          <CardChip icon="bolt">승인 불필요</CardChip>
+                        )}
+                      </CardChips>
+
+                      <CardFoot split>
+                        <CardFootLead icon="bookmark">정본</CardFootLead>
+                        {doc.currentVersionNo ? (
+                          <span className="pcard__badges">
+                            <span className="pcard__chip pcard__chip--strong">
+                              v{doc.currentVersionNo}
                             </span>
-                          ) : (
-                            <span className="doc-table__muted">버전 없음</span>
-                          )}
-                        </td>
-                        <td data-label="담당자">
-                          <span className="doc-table__owner" title={doc.ownerName}>
-                            {doc.ownerName}
+                            {doc.currentVersionStatus && (
+                              <Badge
+                                variant={VERSION_STATUS_BADGE[doc.currentVersionStatus]}
+                                icon={VERSION_STATUS_ICON[doc.currentVersionStatus]}
+                              >
+                                {DOCUMENT_VERSION_STATUS_LABEL[doc.currentVersionStatus]}
+                              </Badge>
+                            )}
                           </span>
-                        </td>
-                        <td
-                          data-label="납품"
-                          className="doc-table__cell--deliverable"
-                        >
-                          {doc.isDeliverable ? (
-                            <Badge variant="success" icon="local_shipping">
-                              납품
-                            </Badge>
-                          ) : (
-                            <span className="doc-table__muted">—</span>
-                          )}
-                        </td>
-                      </tr>,
-                      open ? (
-                        <tr key={`${doc.id}-panel`} className="doc-table__panel">
-                          <td colSpan={6}>
-                            <DocumentVersionTimeline
-                              id={panelId}
-                              doc={doc}
-                              locked={locked}
-                              access={access}
-                              onUpload={(latestVersionNo) =>
-                                setUploadTarget({ doc, latestVersionNo })
-                              }
-                              onEdit={() => setEditTarget(doc)}
-                            />
-                          </td>
-                        </tr>
-                      ) : null,
-                    ];
-                  })}
-                </tbody>
-              </table>
-            </div>
+                        ) : (
+                          <span className="pcard__chip pcard__chip--muted">
+                            버전 없음
+                          </span>
+                        )}
+                      </CardFoot>
+                    </EntityCard>
+                  </CardCell>,
+                  open ? (
+                    <CardSpan key={`${doc.id}-panel`}>
+                      <div className="pcard-panel">
+                        <DocumentVersionTimeline
+                          id={panelId}
+                          doc={doc}
+                          locked={locked}
+                          access={access}
+                          onUpload={(latestVersionNo) =>
+                            setUploadTarget({ doc, latestVersionNo })
+                          }
+                          onEdit={() => setEditTarget(doc)}
+                        />
+                      </div>
+                    </CardSpan>
+                  ) : null,
+                ];
+              })}
+            </CardGrid>
             <SectionPager
-              pageIndex={paged.pageIndex}
+              pageIndex={pageIndex}
               pageCount={paged.pageCount}
               total={paged.total}
               unit="건"
-              onChange={paged.setPageIndex}
+              /* 펼친 카드가 쪽을 고정하므로(F-DOC-02 파생) 쪽을 옮길 때는 먼저 접는다 —
+                 접지 않으면 파생이 곧바로 원래 쪽으로 되돌려 버튼이 먹통으로 보인다. */
+              onChange={(index) => {
+                setExpandedId(null);
+                paged.setPageIndex(index);
+              }}
             />
           </>
         )}
@@ -554,17 +549,25 @@ function BackLink({ projectId }: { projectId: string }) {
   );
 }
 
-/** 실제 표와 같은 골격 — 데이터 도착 시 레이아웃 시프트가 없다(§5-2) */
+/** 실제 카드와 같은 골격 — 데이터 도착 시 레이아웃 시프트가 없다(§5-2) */
 function TableSkeleton() {
   return (
     <>
-      <div className="doc-panel" aria-hidden>
-        <div className="doc-table__skeleton">
-          {Array.from({ length: PER_PAGE }, (_, i) => (
-            <Skeleton key={i} className="h-12 w-full" />
-          ))}
-        </div>
-      </div>
+      <CardGrid cols={3} ariaHidden>
+        {Array.from({ length: PER_PAGE }, (_, i) => (
+          <CardCell key={i}>
+            <EntityCard>
+              <CardTop>
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="h-5 w-16 rounded-m3-full" />
+              </CardTop>
+              <Skeleton className="h-5 w-4/5" />
+              <Skeleton className="h-4 w-1/2" />
+              <Skeleton className="h-5 w-2/5" />
+            </EntityCard>
+          </CardCell>
+        ))}
+      </CardGrid>
       <p className="sr-only" role="status">
         산출물 목록을 불러오는 중입니다.
       </p>

@@ -4,11 +4,19 @@ import type { ChecklistItem } from "@/lib/types";
 
 export const CHECKLIST_NAME_MAX = 100;
 
-/** sort_order → 이름(ko) 순 — 마일스톤과 같은 안정 정렬 축 */
+/**
+ * sort_order → **필수 먼저** → 이름(ko) 순 — 마일스톤과 같은 안정 정렬 축.
+ *
+ * 필수 축이 빠져 있었다(F-CHK-01 명세 불일치 수정). 이 화면의 목적은 "안 낸 것이
+ * 드러나는 것"이고 납품 준비도의 정본 표기도 **필수 완료 N/M**이라, 필수 항목이 선택
+ * 항목에 밀려 뒤쪽 쪽으로 넘어가면 화면이 제 일을 하지 못한다.
+ * id tie-break는 그대로 남긴다 — 렌더마다 순서가 흔들리지 않게 하는 마지막 못이다.
+ */
 export function sortChecklist(items: ChecklistItem[]): ChecklistItem[] {
   return [...items].sort(
     (a, b) =>
       a.sortOrder - b.sortOrder ||
+      Number(b.required) - Number(a.required) ||
       a.name.localeCompare(b.name, "ko") ||
       a.id.localeCompare(b.id),
   );

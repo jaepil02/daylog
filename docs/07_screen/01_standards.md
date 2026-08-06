@@ -2,6 +2,7 @@
 
 > **대상**: DayLog 28개 화면 명세의 공통 표준 — 접근권한 규약·명세 템플릿·공통 패턴·네비게이션 구조·UI/UX 품질 기준
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-06(2차) — **sys_admin ⊃ admin(D-35 · 0860)**: §1-2의 sys_admin 값을 "직교 축"에서 **관리자 권한의 상위집합**으로 정정한다 — proxy의 ADMIN·LEADER 게이트 판정식이 `is_admin OR is_sys_admin`이라 **sys_admin이 /admin/users·/timesheet·/team에 정상 진입**한다(브라우저 실측 2026-08-06: 사이드바에 팀·직원 관리·타임시트가 모두 노출). 포함관계의 예외는 **ADMIN-MANAGERS(sys_admin 단독)** 하나이며 §4 사이드바의 sysAdminOnly 항목이 그 예외를 표현한다. 종전의 "두 항목이 한 사용자에게 함께 보이지 않는다"는 서술은 폐기됐다 — sys_admin에게는 관리 4항목이 함께 보인다
 > **개정일**: 2026-08-06 — **sys_admin 축 등재**: §1-2에 다섯 번째 접근권한 값(직교 축) · §1-3에 proxy SYS_ADMIN 게이트와 requireSysAdmin · §1-5 화면 내 요소 32 → **35종**(버그 제보·수정 폼 · 버그 리포트 상세 · 관리자 발급 — 오버레이 축 31 → **34**) · §4 네비 3섹션 **13항목**(관리자 관리 · 버그 리포트) · §3-1 적용 대상에 신규 3종 추가
 > **개정일**: 2026-08-01 — 화면 코드 없는 화면 내 요소를 13종에서 **24종**으로 재산정(세는 단위 정정)
 > **원천**: daylog/src 전수 실측(.omc/handoffs/asbuilt/screen_facts.md · app_facts.md · **proxy.ts · Sidebar.tsx · components/bug-reports · components/admin 정독 2026-08-06**) · [../02_features/README.md](../02_features/README.md)(211기능) · [README.md](./README.md)(화면 인벤토리 28본)
@@ -37,12 +38,12 @@ Supabase Auth 쿠키 세션(@supabase/ssr)으로 인증을 판정한다. 미인�
 
 | 값 | 정의 |
 |----|------|
-| 시스템 관리자(sys_admin) | profiles.is_sys_admin = true 전역 판정. **관리자와 상호배타**다(CHECK profiles_admin_axes_exclusive_chk — 라이브 실측). 권한 범위는 버그리포트 처리 + 관리자 계정 발급·조회 둘뿐이며, 조직 축에서는 일반 구성원이라 **팀장·팀원으로 배정될 수 있다** |
+| 시스템 관리자(sys_admin) | profiles.is_sys_admin = true 전역 판정. **관리자 권한의 상위집합**이다(0860 — `private.is_admin()`이 `is_admin OR is_sys_admin`이라 관리자 화면에 전부 진입한다). **admin에게 없는 것은 둘뿐** — 버그리포트 해결 처리 · 관리자 계정 관리(`/admin/managers`). 컬럼 자체는 여전히 상호배타다(CHECK profiles_admin_axes_exclusive_chk — 라이브 실측). 조직 축에서도 admin과 같아 팀 소속 없이 전역이며, 팀장·팀원으로 배정될 수도 있다 |
 
 - sys_admin을 MEMBER → LEADER → ADMIN 랭크에 끼워 넣지 않는 이유는 **랭크 비교가 성립하지 않기 때문**이다 — 관리자를 포함하지도 관리자에 포함되지도 않는다. 화면 코드에서도 같은 판정이 유지된다(Sidebar의 sysAdminOnly가 minRole과 별도 필드다).
 - 계정 계층은 **sys_admin → admin 발급 → admin이 팀장·팀원 발급**이다. 화면으로는 ADMIN-MANAGERS → ADMIN-USERS 순이다.
 - 차단 표기는 두 가지를 구분한다 — **차단→/login**은 미인증이라 인증 경계가 되돌리는 경우, **차단→403**은 인증은 됐으나 역할이 부족한 경우다.
-- 팀원 차단→403 화면은 **TEAM-MAIN · TEAM-MEMBER · TEAM-TIMESHEET · ADMIN-USERS 4본**이다. 그중 **TEAM-TIMESHEET · ADMIN-USERS 2본**은 팀장도 차단→403인 **관리자 단독 라우트**다. **ADMIN-MANAGERS 1본은 sys_admin 단독**이며 관리자도 통과하지 못한다(차단→/dashboard).
+- 팀원 차단→403 화면은 **TEAM-MAIN · TEAM-MEMBER · TEAM-TIMESHEET · ADMIN-USERS 4본**이다. 그중 **TEAM-TIMESHEET · ADMIN-USERS 2본**은 팀장도 차단→403인 **관리자 단독 라우트**이며, **0860 이후 sys_admin에게도 열린다**(관리자 판정식이 `is_admin OR is_sys_admin`이다 — 브라우저 실측 2026-08-06). **ADMIN-MANAGERS 1본은 sys_admin 단독**이며 관리자도 통과하지 못한다(차단→/dashboard).
 - **BUG-MAIN에는 역할 게이트가 없다** — 인증 사용자 전원이 들어오고 보이는 범위를 RLS와 화면 내 스코프 분기가 좁힌다. sys_admin에게만 스코프 세그먼트와 상태 전이 컨트롤이 더 붙는다.
 - 조회 범위가 역할에 따라 달라지는 화면은 괄호로 범위를 병기한다 — 허용(본인) · 허용(+팀원) · 허용(전사) · 허용(읽기) · 허용(인라인 편집).
 - **표기 규칙**: 산문·표에서 전역 관리자는 한글 관리자 또는 소문자 admin으로 적는다. user_role enum에는 ADMIN 값을 두지 않으므로 대문자 ADMIN은 역할 값이 아니라 권한 등급 표기로만 쓴다.
@@ -51,7 +52,7 @@ Supabase Auth 쿠키 세션(@supabase/ssr)으로 인증을 판정한다. 미인�
 
 역할 판정은 라우트 진입 가드(proxy.ts의 roleGateOf — **/admin/managers=SYS_ADMIN** · /timesheet*·그 밖의 /admin*=ADMIN · /team*=LEADER 또는 admin)와 화면 컴포넌트의 역할별 분기로 이중 방어한다. **두 가드는 사용성 장치이고 최종 강제는 DB 계층**이다 — RLS + private security definer 헬퍼(led_team_ids·my_team_ids·is_admin·**is_sys_admin**·is_my_member·shares_team 등) + BEFORE UPDATE 컬럼 가드다.
 
-**SYS_ADMIN 게이트의 판정 순서가 규칙이다.** roleGateOf는 /admin/managers를 일반 /admin/ 규칙보다 **먼저** 판정하고 첫 일치에서 끝난다. 순서를 뒤집으면 게이트가 정확히 반대로 작동한다 — 두 축이 상호배타라, 통과해야 할 sys_admin이 ADMIN 게이트에 막히고 통과해선 안 될 admin이 들어온다. 프로필 조회도 한 번뿐이다(onboarded_at·is_admin·is_sys_admin을 같은 select로 받는다).
+**SYS_ADMIN 게이트의 판정 순서가 규칙이다.** roleGateOf는 /admin/managers를 일반 /admin/ 규칙보다 **먼저** 판정하고 첫 일치에서 끝난다. 이 경로는 포함관계(sys_admin ⊃ admin)의 **예외**라서, 순서를 뒤집으면 통과해선 안 될 admin이 관리자 관리 화면에 들어온다. 프로필 조회는 한 번뿐이고(onboarded_at·is_admin·is_sys_admin을 같은 select로 받는다), **ADMIN·LEADER 게이트의 판정식은 `is_admin OR is_sys_admin`이다**(0860 — proxy.ts의 isAdmin이 두 컬럼의 OR다). 0860 이전에는 sys_admin이 /admin/users·/timesheet에서 대시보드로 되돌려졌으나 **지금은 정상 진입한다.**
 
 관리자 단독 라우트(TEAM-TIMESHEET·ADMIN-USERS)에 비관리자가, sys_admin 단독 라우트(ADMIN-MANAGERS)에 비sys_admin이 직접 URL로 진입하면 진입 가드가 /dashboard로 되돌린다. 화면 내부 403 표시는 **가드를 통과한 뒤 세션 역할이 바뀐 경우**(열람 중 역할 강등 등)에만 발현한다 — 예: TEAM-MAIN이 강등 세션에 "team.not_leader" EmptyState를 낸다.
 
@@ -282,7 +283,7 @@ Supabase Auth 쿠키 세션(@supabase/ssr)으로 인증을 판정한다. 미인�
 
 - **알림 항목은 대시보드 다음에 있다**(2026-07-28 알림센터 신설로 추가). 우측에 미읽음 배지(판정식: read_at IS NULL AND (snooze_until IS NULL OR snooze_until ≤ now()), 99 초과 "99+", 0이면 배지 자체를 렌더하지 않는다)를 단다.
 - **관리 섹션은 팀원에게 렌더링하지 않는다.** 섹션 자체가 없으므로 팀원은 하위 항목을 보지 못하고, 직접 URL 진입은 진입 가드가 되돌린다. 관리 섹션 안에서 팀장에게는 "팀" 항목만 보이고 "직원 관리"·"타임시트"는 관리자에게만 보인다. **구 설계의 "팀 관리(전사)" 항목은 없다** — ADMIN-TEAMS 화면이 페이지 라우트로 존재하지 않기 때문이다(README 참조).
-- **"관리자 관리"는 관리 섹션 맨 뒤에 붙는 sysAdminOnly 항목**이다(icon shield_person, 2026-08-06). 기존 세 항목의 순서를 흔들지 않으려고 뒤에 이었고, 애초에 이 항목과 기존 항목은 **한 사용자에게 함께 보이지 않는다** — 두 축이 상호배타라 sys_admin에게는 직원 관리·타임시트가, admin에게는 이 항목이 보이지 않는다. 판정은 minRole 사다리가 아니라 is_sys_admin 하나이며 **판정 중(null)에는 숨긴다**(잠깐 보였다 사라지는 관리 메뉴는 잘못된 권한 신호로 읽힌다).
+- **"관리자 관리"는 관리 섹션 맨 뒤에 붙는 sysAdminOnly 항목**이다(icon shield_person, 2026-08-06). 기존 세 항목의 순서를 흔들지 않으려고 뒤에 이었다. **0860 이후 sys_admin에게는 이 항목이 기존 세 항목과 함께 보인다** — sys_admin이 admin의 상위집합이 되면서 minRole:"ADMIN" 항목도 전부 노출되기 때문이다(종전의 "한 사용자에게 함께 보이지 않는다"는 서술은 폐기됐다). admin에게는 여전히 이 항목만 보이지 않는다. 판정은 minRole 사다리가 아니라 is_sys_admin 하나이며 **판정 중(null)에는 숨긴다**(잠깐 보였다 사라지는 관리 메뉴는 잘못된 권한 신호로 읽힌다).
 - **"버그 리포트"는 설정 섹션에 있다**(icon bug_report, minRole 없음 — 전원). 업무 산출물이 아니라 "이 제품을 어떻게 쓸지"에 관한 유틸리티 행위라, 마찬가지로 전원 노출 유틸리티인 설정 뒤에 이어 붙였다. "업무"에도 "관리"에도 넣지 않는 것이 이 배치의 근거다.
 - **"프로젝트"는 타임테이블과 칸반보드 사이**다(D-30). 팀(조직 축)과 병존하는 실행 축이라 담당 태스크를 다루는 화면들 사이에 둔다.
 - 타임테이블 2depth 세부(일간·주간)는 별도 네비 항목이 아니라 LOG-DAY 화면 내부 뷰 토글이다(07_weekly.md). 업무 보드 2depth 세부(칸반·간트·WBS)도 화면 내부 탭이다(F-BOARD-01).

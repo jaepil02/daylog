@@ -45,6 +45,7 @@ import {
   todayStr,
   weekDates,
   weekdayKo,
+  weekendKind,
 } from "@/lib/time";
 // 모바일은 선택일 단일 컬럼으로 렌더 — 경계는 브레이크포인트 정본(md=768)을 공유한다
 import { useIsDesktop } from "@/lib/hooks/use-breakpoint";
@@ -629,6 +630,12 @@ export function WeekCanvas({
           {dates.map((d) => {
             const isToday = d === today;
             const focused = d === date;
+            // 공휴일·휴가가 있는 날은 그 표시가 우선이라 주말 톤을 얹지 않는다
+            // (데스크톱 헤더와 같은 판정 — 아래 tc-dayhead 참조)
+            const kind =
+              holidayByDate.has(d) || leaveByDate.has(d)
+                ? null
+                : weekendKind(d);
             return (
               <button
                 key={d}
@@ -642,8 +649,17 @@ export function WeekCanvas({
                 )}
                 onClick={() => onNavigateDate(d)}
               >
-                <span>{weekdayKo(d)}</span>
-                <b>{Number(d.slice(8, 10))}</b>
+                <span className={cn(kind && `tc-daychip__dow--${kind}`)}>
+                  {weekdayKo(d)}
+                </span>
+                <b
+                  className={cn(
+                    // 오늘·포커스 표식(.tc-daychip--today/--focus b)이 먼저다
+                    !isToday && !focused && kind && `tc-daychip__num--${kind}`,
+                  )}
+                >
+                  {Number(d.slice(8, 10))}
+                </b>
               </button>
             );
           })}
@@ -666,6 +682,10 @@ export function WeekCanvas({
           // PV-12 — 휴가·공휴일 뱃지. 공휴일이 우선 표기다(전 사용자 공통 사실)
           const leave = leaveByDate.get(d);
           const holidayNames = holidayByDate.get(d);
+          // 공휴일·휴가가 있는 날은 그 표시(배경 틴트·뱃지)가 우선이라 주말 톤을 얹지
+          // 않는다 — 색만으로 구분하지 않는다는 원칙(§5-2)은 요일 문자(토/일)가 이미
+          // 항상 함께 있어 지킨다.
+          const kind = leave || holidayNames ? null : weekendKind(d);
           const dayTitle = [
             `${formatDateKo(d)} 선택`,
             holidayNames ? `공휴일: ${holidayNames.join(", ")}` : "",
@@ -690,8 +710,23 @@ export function WeekCanvas({
               onClick={() => onNavigateDate(d)}
               title={dayTitle}
             >
-              <span className="tc-dayhead__dow">{weekdayKo(d)}</span>
-              <span className="tc-dayhead__num">{Number(d.slice(8, 10))}</span>
+              <span
+                className={cn(
+                  "tc-dayhead__dow",
+                  kind && `tc-dayhead__dow--${kind}`,
+                )}
+              >
+                {weekdayKo(d)}
+              </span>
+              <span
+                className={cn(
+                  "tc-dayhead__num",
+                  // 오늘 표식(채운 원)이 먼저다 — 주말 톤은 오늘이 아닐 때만 얹는다
+                  !isToday && kind && `tc-dayhead__num--${kind}`,
+                )}
+              >
+                {Number(d.slice(8, 10))}
+              </span>
               {holidayNames ? (
                 <span className="tc-dayhead__leave tc-dayhead__leave--holiday">
                   {holidayNames[0]}

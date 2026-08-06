@@ -31,20 +31,20 @@
 
 라이브 pg_proc의 RAISE 문자열은 2026-08-01 실측 시점에 **29종**이었고 그중 26종이 src grep 결과에 포함됐다. 앱 소스에 없는 나머지 3종 중 1종(efficiency.invalid_period)만 등재했다. 2026-08-02 프로젝트 축이 board.link_cross_project를 더해 DB 전용 등재가 한때 2종이 됐으나, **같은 날 taskLinks.ts의 정제 표(LINK_ERROR_TEXT)에 등재돼 src 산출로 이동해 DB 전용은 다시 1종이다.** Phase 2 마이그레이션(0740~0770)의 RAISE는 전부 앱 매핑에 문자열이 있어 DB 전용을 늘리지 않았다(2026-08-02 대조).
 
-2026-08-06 버그리포트·계정 계층 마이그레이션(0800·0820·0840)의 RAISE는 **전부 앱 매핑에 문자열이 있어 DB 전용을 늘리지 않았다** — bug_report 3종은 BUG_REPORT_ERROR_TEXT에, 0840이 재정의한 profiles_is_sys_admin_guard의 team.not_admin은 기존 등재 코드다(라이브 pg_proc 실측 2026-08-06). **DB 전용은 여전히 efficiency.invalid_period 1종이다.**
+2026-08-06 버그리포트·계정 계층 마이그레이션(0800·0820·0840·**0860**)의 RAISE는 **전부 앱 매핑에 문자열이 있어 DB 전용을 늘리지 않았다** — bug_report 3종은 BUG_REPORT_ERROR_TEXT에, 0840이 재정의한 profiles_is_sys_admin_guard의 team.not_admin도 기존 등재 코드였다. **0860이 그 가드와 profiles_admin_guard를 team.not_sys_admin으로 바꾸고 profiles_last_sys_admin_guard(team.last_admin_protected)를 더했지만 둘 다 이미 등재된 코드라 종수는 그대로다**(라이브 pg_proc 실측 2026-08-06). **DB 전용은 여전히 efficiency.invalid_period 1종이다.**
 
 등재 기준은 **앱 경로에서 실제로 발화할 수 있는가**다. 발화할 수 없는 코드를 계약에 올리면 구현자가 없는 분기를 만들고 검증자는 재현되지 않는 항목을 붙들게 된다.
 
 | DB 전용 후보 | 발화 지점 | 등재 | 근거(2026-08-01 실측) |
 |------|------|:---:|------|
 | efficiency.invalid_period | public.calc_efficiency · public.member_summary · public.team_overview의 기간 검증 | **등재** | 앱이 사용자 선택 기간으로 이 셋을 호출한다 — 366/365일 초과 입력이 실제로 도달한다 |
-| team.last_admin_protected | public.profiles_last_admin_guard(BEFORE UPDATE OF is_admin) | 미등재 | **앱에 profiles.is_admin을 UPDATE하는 경로가 없다.** profiles UPDATE는 표시명·근무시각뿐이고(mutations/team.ts · settings.ts), 계정 발급은 INSERT라 BEFORE UPDATE 가드가 발화하지 않으며, /api/admin/users는 GET만 있다. 마지막 관리자 보호의 앱 표면은 api/admin/deactivate/route.ts의 자체 검사가 내는 **team.not_admin(403)**이다 |
+| team.last_admin_protected | public.profiles_last_admin_guard(BEFORE UPDATE OF is_admin) · **public.profiles_last_sys_admin_guard(BEFORE UPDATE OF is_sys_admin — 0860 신설)** | 미등재 | **앱에 profiles.is_admin·is_sys_admin을 UPDATE하는 경로가 없다.** profiles UPDATE는 표시명·근무시각뿐이고(mutations/team.ts · settings.ts), 계정 발급은 INSERT라 BEFORE UPDATE 가드가 발화하지 않으며, /api/admin/users는 GET만 있다. 마지막 관리자 보호의 앱 표면은 api/admin/deactivate/route.ts의 자체 검사가 내는 **team.not_admin(403)**이다. **0860이 발화처를 하나 더 늘렸다**(마지막 sys_admin 회수 — 실측: `P0001: team.last_admin_protected`) — 앱 경로가 없다는 판정은 그대로다 |
 | notification.field_locked | public.notifications_column_guard | 미등재 | 앱의 notifications 갱신 경로는 read_at·snooze_until 두 컬럼뿐이며 가드가 허용하는 컬럼과 정확히 일치한다 — 앱에서 발화시킬 수 없는 내부 무결성 가드다 |
 | **board.link_cross_project** | public.task_links_guard · public.tasks_project_link_guard | **등재(→ src 이동)** | 간트에서 프로젝트 경계를 넘는 링크를 긋거나 링크 걸린 태스크의 프로젝트를 옮기면 실제로 도달한다. **2026-08-02 taskLinks.ts LINK_ERROR_TEXT에 등재돼 이제 앱 소스에 문자열이 있다** — 이 표에는 이력으로만 남긴다 |
 
 두 미등재 코드는 **DB 계층에는 살아 있다** — 서버 롤·마이그레이션·향후 관리 화면이 해당 컬럼을 건드리면 발화한다. 앱에 그 경로가 생기면 그때 전수에 편입한다.
 
-**같은 기준이 profiles_is_sys_admin_guard(0840)에도 적용된다.** 이 가드가 내는 team.not_admin은 다른 지점에서 이미 등재된 코드라 종수에 영향이 없지만, **가드 자체의 앱 발화 경로는 없다** — is_sys_admin을 UPDATE하는 앱 코드가 없기 때문이다(2026-08-06 전수 grep: src의 is_sys_admin 참조는 전부 select·판정이고 쓰기는 0건). 계정 발급 경로는 INSERT라 BEFORE UPDATE 가드가 발화하지 않고, service role 경로는 auth.uid()가 NULL이라 우회구를 탄다. **sys_admin 부여·회수 화면이 생기면 그때 발화 경로가 열린다.**
+**같은 기준이 profiles_is_sys_admin_guard(0800 → 0840 → 0860)에도 적용된다.** 이 가드가 내는 코드는 **0860에서 team.not_admin → team.not_sys_admin으로 바뀌었고**(축이 admin에서 sys_admin으로 복원됐다) 같은 개정에서 profiles_admin_guard도 같은 코드로 갈아탔다. 둘 다 다른 지점에서 이미 등재된 코드라 **종수에는 영향이 없다**. 그리고 **두 가드 모두 앱 발화 경로는 없다** — is_admin·is_sys_admin을 UPDATE하는 앱 코드가 없기 때문이다(2026-08-06 전수 grep: src의 두 컬럼 참조는 전부 select·판정이고 쓰기는 0건). 계정 발급 경로는 INSERT라 BEFORE UPDATE 가드가 발화하지 않고, service role 경로는 auth.uid()가 NULL이라 우회구를 탄다. **관리자 등급 변경 화면이 생기면 그때 발화 경로가 열린다**(그때 정제 대상은 team.not_sys_admin·team.last_admin_protected 둘이다).
 
 정의처 주의: efficiency.invalid_period의 RAISE는 **private.calc_efficiency_core에 없다** — 그 함수는 language sql이라 RAISE를 두지 않고, 기간 검증은 전부 위 세 호출측 래퍼가 한다.
 
@@ -142,8 +142,8 @@
 
 | 코드 | HTTP | 발생 위치(대표) | 의미 |
 |------|:----:|-----------|------|
-| team.not_admin | 403 | api/admin/_lib/guard.ts · deactivate/route.ts · invite/cancel/route.ts · handover/route.ts · mutations/team.ts · lib/data/session.ts · components/team/errors.ts · **profiles_is_sys_admin_guard 트리거(0840 개정 — is_sys_admin 부여·회수)** | 관리자 권한 필요(마지막 관리자 보호 포함). 2026-08-06부터 **is_sys_admin 부여·회수도 이 코드**를 쓴다 — 부여 권한 축이 admin으로 이관됐다 |
-| **team.not_sys_admin** | 403 | api/admin/_lib/guard.ts(requireSysAdmin) · api/admin/invite/route.ts · api/admin/managers/route.ts(SEED_ERROR_TEXT) — **2026-08-06 신설** | 시스템 관리자 권한 필요. /api/admin/managers 두 메서드의 진입 가드가 내고, /api/admin/invite는 **폐지된 isAdmin 플래그가 전달되면** 이 코드로 거부한다(admin이 admin을 만드는 경로 차단). **bug_report.not_sys_admin과 코드를 나눈 이유**: 같은 축(is_sys_admin)을 보지만 실패 지점이 계정 발급이라, 버그리포트 도메인 코드를 실으면 사용자·로그가 모두 오독한다 |
+| team.not_admin | 403 | api/admin/_lib/guard.ts · deactivate/route.ts · invite/cancel/route.ts · handover/route.ts · mutations/team.ts · lib/data/session.ts · components/team/errors.ts | 관리자 권한 필요(마지막 관리자 보호 포함). **2026-08-06(0860)부터 requireAdmin의 판정식은 `is_admin OR is_sys_admin`이라 sys_admin은 이 403을 받지 않는다**(sys_admin ⊃ admin). ~~0840이 profiles_is_sys_admin_guard에 실었던 이 코드~~는 **0860이 team.not_sys_admin으로 되돌렸다** — DB 트리거 발화처는 이제 없다 |
+| **team.not_sys_admin** | 403 · **P0001** | api/admin/_lib/guard.ts(requireSysAdmin) · api/admin/invite/route.ts · api/admin/managers/route.ts(SEED_ERROR_TEXT) — **2026-08-06 신설** · **profiles_admin_guard · profiles_is_sys_admin_guard 트리거(0860 개정 — 라이브 실측)** | 시스템 관리자 권한 필요. /api/admin/managers 두 메서드의 진입 가드가 내고, /api/admin/invite는 **폐지된 isAdmin 플래그가 전달되면** 이 코드로 거부한다. **0860부터 DB 발화처가 둘 생겼다** — is_admin·is_sys_admin 변경을 sys_admin 세션으로 한정하는 두 가드다(실측: admin 세션의 `update profiles set is_admin = true` → `P0001: team.not_sys_admin`). **bug_report.not_sys_admin과 코드를 나눈 이유**: 같은 축(is_sys_admin)을 보지만 실패 지점이 계정 관리라, 버그리포트 도메인 코드를 실으면 사용자·로그가 모두 오독한다 |
 | team.not_leader | 403 | mutations/team.ts | 팀장 권한 필요 |
 | team.not_member | 403 | mutations/team.ts | 대상 사용자가 그 팀 소속이 아님 |
 | team.field_locked | 403 | mutations/team.ts · tasks_column_guard · task_issues_guard 트리거 | 리더·PM/PL 전용 **11컬럼**(담당자·팀·제목·설명·중요도·난이도·시작일·마감 시각·상위 태스크·프로젝트·마일스톤 — 0650·0720·0770) 변경 시도. 팀 이동(team_id)은 리더로도 부족하고 관리자 전용이다 |

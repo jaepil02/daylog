@@ -34,7 +34,7 @@ DayLog 설계 문서 전반에서 반복 인용되는 **도메인 용어 · 에�
 | 알림 kind | **29종**(그룹 4 — PROJECT_* 2종은 팀·계정 그룹, **DOC_* 3종과 BUG_REPORT_* 3종은 이슈·댓글 그룹**) · 스누즈 가능 4종 |
 | 알림 발화원 | **트리거 부착 12개**(함수 9종 — 한 함수가 여러 테이블·이벤트에 붙는다) + **RPC 본문 7종**(complete_onboarding · handover_user · assign_project_member · remove_project_member · request_document_review · review_document_version · **update_bug_report_status**) + **크론 4종**(service role 직접 INSERT — push_notification을 거치지 않는다). 2026-08-06 라이브 실측(pg_proc.prosrc의 push_notification 참조 + pg_trigger 부착 수) |
 | Storage 버킷 | **라이브 3종** — task-files(10MB·15종) · project-docs(50MB·18종) · **bug-files(10MB·15종)**. 셋 다 비공개·60초 서명 URL |
-| 역할 | 3단계 — 관리자(ADMIN) ⊃ 팀장(LEADER) ⊃ 팀원(MEMBER). 프로젝트 역할(PM·PL·MEMBER·VIEWER)은 독립 축. **시스템 관리자(sys_admin)는 이 사다리에 들지 않는 별개 축**이며 운영 관리자(is_admin)와 **상호배타**다(0840) |
+| 역할 | **4단계 — 시스템 관리자(sys_admin) ⊃ 관리자(ADMIN) ⊃ 팀장(LEADER) ⊃ 팀원(MEMBER)**(0860 · D-35). 프로젝트 역할(PM·PL·MEMBER·VIEWER)은 독립 축. **시스템 관리자는 운영 관리자 권한을 전부 포함**하며(`private.is_admin()` = `is_admin OR is_sys_admin`) 차이는 버그리포트 해결 처리 · 관리자 계정 관리 둘뿐이다. 두 판정 **컬럼**은 상호배타다(0840 — 데이터는 배타, 권한은 포함관계) |
 
 위 표는 09_glossary가 확정하는 값과 타 폴더 정본을 인용하는 값이 섞여 있다. enum·에러 코드는 본 폴더가 정본이고, 기능·화면·테이블은 각 정본 문서를 가리킨다. **테이블 32개·Storage 3종·에러 80종·enum 17종·알림 kind 29종은 2026-08-06 라이브 실측값이며**(pg_type·pg_enum·storage.buckets 전수 조회 + daylog/src 전수 grep) [../README.md](../README.md)·[../CLAUDE.md](../CLAUDE.md)의 고정 기준과 같은 값으로 맞춘다.
 

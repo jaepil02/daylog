@@ -121,7 +121,7 @@ teams·team_members 위에 역할 3단계(관리자 ⊃ 팀장 ⊃ 팀원)를 �
 | [15_notifications.md](./15_notifications.md) | 팀·계정 그룹 알림 6종(TEAM_ASSIGNED·TEAM_MEMBER_JOINED·TEAM_REMOVED·ROLE_CHANGED·MEMBER_ONBOARDED·ACCOUNT_REACTIVATED)의 발화처 |
 | [11_common.md](./11_common.md) | 역할 기반 관리 섹션 노출(F-CMN-03) · sysAdminOnly 항목 판정 축 |
 | [12_permission_matrix.md](./12_permission_matrix.md) | 역할 × 화면 × 테이블 권한 요약 뷰 |
-| [18_bug_reports.md](./18_bug_reports.md) | sys_admin 축의 정의·상호배타 CHECK·부여 경로(0840)·첫 계정 시드(1040). 그 축을 쓰는 다른 표면(버그리포트 처리)의 정본이다 |
+| [18_bug_reports.md](./18_bug_reports.md) | sys_admin 축의 정의·상호배타 CHECK·부여 경로(0840 → **0860에서 sys_admin으로 복원**)·첫 계정 시드(1040). **0860 이후 sys_admin ⊃ admin**이므로 이 문서(팀 관리)의 admin 표면은 sys_admin에게도 그대로 열린다. 그 축을 쓰는 다른 표면(버그리포트 처리)의 정본이다 |
 
 ---
 

@@ -157,8 +157,9 @@ export function useBugReports(scope: "mine" | "all"): UseQueryResult<BugReport[]
  * 근거일 뿐 신뢰 경계가 아니며, 최종 강제는 RLS와 update_bug_report_status RPC의
  * `private.is_sys_admin()` 검사다.
  *
- * is_admin과 **별개 축**이라 재사용하지 않는다 — 부트스트랩(1030)이 초기값만 맞춰 줄 뿐,
- * 이후 두 값은 독립적으로 움직인다.
+ * **useIsAdmin으로 대체할 수 없다**(0860) — sys_admin은 admin의 상위 집합이라 useIsAdmin은
+ * `is_admin OR is_sys_admin`을 돌려주지만, 버그리포트 해결 처리는 포함관계의 **예외**로
+ * sys_admin만 할 수 있다. 그 예외를 표현하려면 is_sys_admin 컬럼을 단독으로 봐야 한다.
  */
 export function useIsSysAdmin(): boolean | null {
   const query = useQuery({

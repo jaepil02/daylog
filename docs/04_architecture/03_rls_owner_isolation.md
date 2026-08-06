@@ -115,7 +115,9 @@ RLS는 행 단위라 "이 컬럼만 리더가 바꿀 수 있다"를 표현하지
 | tasks_hierarchy_guard | tasks BEFORE I/U OF parent_id | 자기참조 거부 · 순환 판정 · 조상+후손 깊이 합으로 **3단계 상한** 강제 | board.invalid_hierarchy |
 | task_links_guard | task_links BEFORE INSERT/U OF source_id, target_id | 양쪽 태스크 존재 확인 · **프로젝트 경계 교차 거부**(양쪽 미배정이면 허용) · WITH RECURSIVE 역추적으로 **순환 거부**(깊이 상한 64) | common.not_found · **board.link_cross_project** · board.link_cycle |
 | task_issues_guard | task_issues BEFORE U | content 불변 · resolution 1회 기록 · 재오픈 거부 · resolved_by 강제 · user_id 이관은 관할 리더·admin | task.issue_content_immutable · task.issue_resolution_immutable · team.field_locked |
-| profiles_admin_guard | profiles BEFORE U OF is_admin | admin 세션이 아니면 is_admin 변경 거부(자기 승격 차단) | team.not_admin |
+| profiles_admin_guard | profiles BEFORE U OF is_admin | **sys_admin 세션이 아니면** is_admin 변경 거부(자기 승격 차단 · 0860이 축을 admin → sys_admin으로 개정) | **team.not_sys_admin** |
+| **profiles_is_sys_admin_guard** | profiles BEFORE U OF is_sys_admin | sys_admin 세션만 is_sys_admin 부여·회수 | **team.not_sys_admin** |
+| **profiles_last_sys_admin_guard** | profiles BEFORE U OF is_sys_admin | 마지막 sys_admin 회수 거부(0860 신설) | team.last_admin_protected |
 | profiles_last_admin_guard | profiles BEFORE U OF is_admin | 전역 admin이 1명뿐일 때 강등 거부 | team.last_admin_protected |
 | team_members_delete_guard | team_members BEFORE DELETE | 그 팀에서 미완료 태스크를 담당 중이면 제명 거부(팀 CASCADE 경로는 통과) | team.member_has_tasks |
 | work_log_entries_limit_guard | work_log_entries BEFORE INSERT | **건너뜀 슬롯에 항목 추가 거부** 하나만 남았다 — 이름과 달리 항목 수 상한을 강제하지 않는다 | log.entry_on_skipped_slot |

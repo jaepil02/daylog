@@ -19,7 +19,6 @@ import { useState } from "react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import { LinkButton } from "@/components/ui/LinkButton";
@@ -55,10 +54,23 @@ import {
   projectLockReason,
   roleCounts,
 } from "./project-format";
+import { EntityCard } from "./ProjectCards";
 import { ProjectEditDialog } from "./ProjectEditDialog";
 import { ProjectSubNav } from "./ProjectSubNav";
 import { useProjectAccess } from "./useProjectAccess";
 import "./projects.css";
+
+/**
+ * 마지막 글자에 받침이 있는지 — 조사 "으로/로" 선택에만 쓴다.
+ * 한글 음절 영역에서 (코드포인트 - 0xAC00) % 28 이 0이면 받침이 없다.
+ * 'ㄹ' 받침(종성 8)은 "로"를 받지만 프로젝트 상태 라벨(준비·수행 중·중단·종료)에는
+ * 해당 사례가 없어 규칙을 단순하게 둔다.
+ */
+function hasFinalConsonant(word: string): boolean {
+  const last = word.trim().slice(-1).charCodeAt(0);
+  if (Number.isNaN(last) || last < 0xac00 || last > 0xd7a3) return false;
+  return (last - 0xac00) % 28 !== 0;
+}
 
 interface ProjectDetailViewProps {
   projectId: string;
@@ -217,7 +229,9 @@ function ProjectDetailBody({
     (s) => s !== project.status,
   ).map((s) => ({
     icon: PROJECT_STATUS_ICON[s],
-    label: `${PROJECT_STATUS_LABEL[s]}으로 전환`,
+    // 받침 유무로 조사를 고른다 — 라벨이 "준비"·"종료"라 늘 "으로"를 붙이면
+    // "준비으로 전환"이 된다(§5-2 한국어 카피 톤).
+    label: `${PROJECT_STATUS_LABEL[s]}${hasFinalConsonant(PROJECT_STATUS_LABEL[s]) ? "으로" : "로"} 전환`,
     danger: s === "CLOSED",
     onSelect: () => void changeStatus(s),
   }));
@@ -364,7 +378,7 @@ function ProjectDetailBody({
 
       <div className="project-detail__grid">
         {/* ── 기간 ─────────────────────────────────────────────────────── */}
-        <Card className="project-detail__card">
+        <EntityCard className="project-detail__card">
           <h2 className="project-detail__card-title">
             <Icon name="calendar_month" size={18} />
             기간
@@ -393,10 +407,10 @@ function ProjectDetailBody({
               <dd>{project.endDate ? formatProjectDate(project.endDate) : "미정"}</dd>
             </div>
           </dl>
-        </Card>
+        </EntityCard>
 
         {/* ── 투입 인원 요약 (독립 조회 — 여기서만 실패를 흡수한다) ────────── */}
-        <Card className="project-detail__card">
+        <EntityCard className="project-detail__card">
           <h2 className="project-detail__card-title">
             <Icon name="groups" size={18} />
             투입 인원
@@ -419,10 +433,10 @@ function ProjectDetailBody({
           ) : (
             <MemberSummary members={members ?? []} projectId={project.id} />
           )}
-        </Card>
+        </EntityCard>
 
         {/* ── 설명 ─────────────────────────────────────────────────────── */}
-        <Card className="project-detail__card">
+        <EntityCard className="project-detail__card">
           <h2 className="project-detail__card-title">
             <Icon name="description" size={18} />
             설명
@@ -437,7 +451,7 @@ function ProjectDetailBody({
               {canEdit && " '수정'에서 범위·목표를 적어 두면 팀이 함께 봅니다."}
             </p>
           )}
-        </Card>
+        </EntityCard>
       </div>
 
       {editing && (
@@ -457,16 +471,38 @@ function MemberSummary({
   const active = activeMembers(members);
   const counts = roleCounts(members);
   const leftCount = members.length - active.length;
-  // 총 공수(D6 스냅샷 누계) — 독립 조회. 실패·로딩 중에는 이 줄만 감춘다(카드를 죽이지 않는다).
+  /**
+   * 총 공수(D6 스냅샷 누계) — 독립 조회다.
+   *
+   * **실패는 "확인 불가"로 격리한다**(F-PMB-07 — 투입 인력 화면의 실적 열과 같은 규약).
+   * 종전에는 `workloadQuery.data ? … : null` 하나로 로딩과 실패를 같이 묶어 실패 시
+   * 줄이 통째로 사라졌다 — 사라진 줄은 "공수가 0"인지 "못 불러왔는지"를 구분해 주지 못한다.
+   */
   const workloadQuery = useProjectWorkload(projectId);
   const totalMinutes = workloadQuery.data
     ? Array.from(workloadQuery.data.values()).reduce((a, b) => a + b, 0)
     : null;
+  const workloadLine = workloadQuery.isError ? (
+    <p className="project-detail__muted" title="공수 집계를 불러오지 못했습니다.">
+      총 공수 확인 불가
+    </p>
+  ) : totalMinutes !== null ? (
+    <p className="project-detail__muted">
+      총 공수 {formatMinutes(totalMinutes)}
+      <span title="이 프로젝트에 귀속된 업무 기록의 투입 시간 누계입니다(기록 시점 스냅샷).">
+        {" "}
+        · 기록 기준
+      </span>
+    </p>
+  ) : null;
 
   if (members.length === 0) {
+    /* 인원 0명이어도 총 공수 줄은 낸다 — F-PMB-07은 이 표면에 조건을 두지 않는다.
+       (투입 이력이 없어도 "0분"과 "확인 불가"는 서로 다른 사실이다.) */
     return (
       <div className="project-detail__stack">
         <p className="project-detail__muted">아직 투입된 인원이 없습니다.</p>
+        {workloadLine}
         <LinkButton
           variant="tonal"
           size="sm"
@@ -498,15 +534,7 @@ function MemberSummary({
           </li>
         ))}
       </ul>
-      {totalMinutes !== null && (
-        <p className="project-detail__muted">
-          총 공수 {formatMinutes(totalMinutes)}
-          <span title="이 프로젝트에 귀속된 업무 기록의 투입 시간 누계입니다(기록 시점 스냅샷).">
-            {" "}
-            · 기록 기준
-          </span>
-        </p>
-      )}
+      {workloadLine}
       {leftCount > 0 && (
         <p className="project-detail__muted">철수 이력 {leftCount}명</p>
       )}
@@ -543,12 +571,12 @@ function ProjectDetailSkeleton() {
       </div>
       <div className="project-detail__grid" aria-hidden>
         {Array.from({ length: 3 }, (_, i) => (
-          <div key={i} className="m3-card m3-card--outlined p-5 project-detail__card">
+          <EntityCard key={i} className="project-detail__card">
             <Skeleton className="h-5 w-24" />
             <Skeleton className="h-4 w-full" />
             <Skeleton className="h-4 w-3/4" />
             <Skeleton className="h-2 w-full" />
-          </div>
+          </EntityCard>
         ))}
       </div>
       <p className="sr-only" role="status">

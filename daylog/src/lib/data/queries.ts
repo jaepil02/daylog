@@ -962,7 +962,15 @@ export function useLedTeams(): MyTeamEntry[] | null {
 }
 
 /**
- * 전역 admin 판정 — **profiles.is_admin** 단일 정본.
+ * 전역 admin 권한 판정 — **`is_admin OR is_sys_admin`** (2026-08-06 · db_migration/0860).
+ *
+ * sys_admin은 admin의 **상위 집합**이다: admin이 할 수 있는 모든 것(팀·프로젝트·카테고리·
+ * 회사 정책·타임시트·직원 관리)을 sys_admin도 할 수 있고, 반대로 sys_admin만 할 수 있는 것은
+ * 버그리포트 해결 처리와 admin 계정 관리 둘뿐이다. 그 두 가지는 이 훅이 아니라
+ * `useIsSysAdmin()`(lib/data/bug-reports.ts)이 판정한다.
+ *
+ * DB의 `private.is_admin()`이 같은 식(`is_admin or is_sys_admin`)이므로 화면과 RLS의 판정이
+ * 일치한다 — 여기만 좁게 두면 sys_admin에게 데이터는 열려 있는데 UI가 잠기는 어긋남이 생긴다.
  * DB user_role에는 ADMIN 값이 없어 팀 역할로는 admin을 알 수 없다. null=로딩.
  * 이 값은 화면 분기의 근거이며 신뢰 경계가 아니다 — 최종 강제는 RLS·proxy 가드다.
  */
@@ -976,11 +984,11 @@ export function useIsAdmin(): boolean | null {
       if (!user) return false;
       const { data, error } = await sb()
         .from("profiles")
-        .select("is_admin")
+        .select("is_admin, is_sys_admin")
         .eq("id", user.id)
         .maybeSingle();
       if (error) throw error;
-      return Boolean(data?.is_admin);
+      return Boolean(data?.is_admin) || Boolean(data?.is_sys_admin);
     },
   });
   return query.data ?? null;

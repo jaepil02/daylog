@@ -78,8 +78,15 @@
   background: var(--color-surface-container-low);
 }
 
-.tc__head--weekend {
-  color: var(--color-outline);
+/* 주말 강조 (토=청·일=적, 한국 달력 관례, 2026-08-06) — weekendKind()(lib/time.ts)를
+   TimesheetCalendar.tsx가 modifier로 얹는다. 요일 문자(월~일)가 이미 항상 함께 있으므로
+   색은 부가 신호다(§5-2 색상 단독 의존 금지). */
+.tc__head--sat {
+  color: var(--color-saturday);
+}
+
+.tc__head--sun {
+  color: var(--color-sunday);
 }
 
 /* ── 셀 ──────────────────────────────────────────────────────────────────── */
@@ -117,9 +124,16 @@
   outline-offset: -2px;
 }
 
-/* 주말은 숫자 톤으로 가르고 배경도 한 단 낮춘다 */
-.tc-cell--weekend {
-  background: var(--color-surface-container-low);
+/* 주말 강조 — 아주 옅은 틴트 배경 + 날짜 숫자만 accent 톤(글자색 대비 우선, §5-2).
+   공휴일·휴가가 있는 날은 아래 tc-cell--holiday/--leave가 우선이라 TimesheetCalendar.tsx가
+   이 클래스를 얹지 않는다. 점유·투입·기록률 텍스트는 그대로 둔다 — 주말은 부가 정보이지
+   강조 대상이 아니므로 selected 상태처럼 셀 전체를 다시 칠하지 않는다. */
+.tc-cell--sat {
+  background: var(--color-saturday-container);
+}
+
+.tc-cell--sun {
+  background: var(--color-sunday-container);
 }
 
 /* 바깥달·기간 밖 칸 — 배경을 비우지 않는다. 투명하게 두면 격자선 색이 셀 전체로
@@ -149,8 +163,12 @@
   font-weight: 500;
 }
 
-.tc-cell--weekend .tc-cell__num {
-  color: var(--color-on-surface-variant);
+.tc-cell--sat .tc-cell__num {
+  color: var(--color-on-saturday-container);
+}
+
+.tc-cell--sun .tc-cell__num {
+  color: var(--color-on-sunday-container);
 }
 
 /* 오늘 — 색이 아니라 채운 원(형태)으로 구분한다(§5-2 색상 단독 의존 금지) */

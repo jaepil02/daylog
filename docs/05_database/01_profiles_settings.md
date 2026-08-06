@@ -43,7 +43,7 @@ Supabase Auth가 관리하는 auth.users를 세 갈래로 확장한다. 셋 다 
 
 - 제약 4종: PK(id) · FK id → auth.users **CASCADE** · CHECK profiles_display_name_len_chk(1~30자) · CHECK profiles_work_range_chk(work_end > work_start).
 - 인덱스는 profiles_pkey 하나뿐이다. 조회 축이 PK 또는 팀 소속 조인이라 별도 인덱스가 없다.
-- 트리거 3종: **profiles_admin_guard**(BEFORE UPDATE OF is_admin — admin 세션이 아니면 is_admin 변경 거부, 자기 승격 차단 · team.not_admin) · **profiles_last_admin_guard**(BEFORE UPDATE OF is_admin — 전역 admin이 1명뿐일 때 true → false 강등 거부 · team.last_admin_protected) · profiles_set_updated_at. 앞 둘은 security definer다.
+- 트리거 **5종**(2026-08-06 라이브 pg_trigger 실측): **profiles_admin_guard**(BEFORE UPDATE OF is_admin — **sys_admin 세션이 아니면** is_admin 변경 거부, 자기 승격 차단 · **team.not_sys_admin**. 0860이 축을 admin → sys_admin으로 바꿨다) · **profiles_last_admin_guard**(BEFORE UPDATE OF is_admin — **`is_admin OR is_sys_admin` 보유자가 1명뿐일 때** 강등 거부 · team.last_admin_protected) · **profiles_is_sys_admin_guard**(BEFORE UPDATE OF is_sys_admin — sys_admin 세션만 부여·회수 · team.not_sys_admin) · **profiles_last_sys_admin_guard**(BEFORE UPDATE OF is_sys_admin — 마지막 sys_admin 회수 거부 · team.last_admin_protected · **0860 신설**) · profiles_set_updated_at. 앞 넷은 security definer이고 발화 순서는 이름 알파벳 순이라 권한 판정이 잠금 판정보다 먼저다.
 - 두 가드 모두 auth.uid()가 NULL이면(시드·service role) 우회한다. 부트스트랩 경로를 열어 두기 위한 의도된 구멍이며 세션 경로에서는 항상 걸린다.
 - **is_admin이 전역 축인 것이 하이브리드 RBAC의 절반이다** — 나머지 절반인 LEADER·MEMBER는 team_members.role이 팀별로 갖는다. user_role enum에 ADMIN 값이 없다([12_teams.md](./12_teams.md)).
 - **11컬럼이다.** avatar_url은 0640에서 제거됐고 라이브 attnum 4가 결번이다 — 전 행 NULL이고 프로필 사진 업로드 UI·렌더가 구현된 적이 없어(아바타 표시는 전부 이니셜 span) 코드·DB 양측 참조가 0건이었다. 함께 쓰이던 avatars 버킷과 storage 정책 4종도 같은 마이그레이션이 지웠다.

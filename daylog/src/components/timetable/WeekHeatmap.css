@@ -237,7 +237,12 @@
   color: var(--color-on-surface-variant);
 }
 
-.wh-day--off .wh-day__weekday {
+/* 근무 제외 요일(설정의 "주말 제외") 톤다운 — 주말 강조가 우선한다(2026-08-06 실측·확정,
+   WeekCanvas.css의 tc-dayhead--off와 같은 해법). excludeWeekends는 정의상 주말에만 켜지므로
+   :not()으로 주말 modifier가 붙은 요소는 이 규칙 매치 자체를 피해, 아래 wh-day__weekday--sat/
+   --sun이 유일하게 적용되는 색 규칙이 되게 한다(특이도 경합이 아니라 순서에 안전). */
+.wh-day--off
+  .wh-day__weekday:not(.wh-day__weekday--sat):not(.wh-day__weekday--sun) {
   color: var(--color-outline);
 }
 
@@ -261,6 +266,23 @@
 .wh-day--today .wh-day__date {
   background: var(--color-primary);
   color: var(--color-on-primary);
+}
+
+/* ── 주말 강조 (토=청·일=적, 한국 달력 관례, 2026-08-06) ──
+   weekendKind()(lib/time.ts) 판정 결과를 WeekHeatmap.tsx가 modifier로 얹는다.
+   이 화면은 공휴일·휴가를 표시하지 않아(WeekCanvas와 다름) 억제 대상이 없다.
+   오늘 표식(채운 원)이 우선이라 __date는 오늘이 아닐 때만 얹는다(TSX에서 조건부 적용). */
+.wh-day__weekday--sat {
+  color: var(--color-saturday);
+}
+.wh-day__weekday--sun {
+  color: var(--color-sunday);
+}
+.wh-day__date--sat {
+  color: var(--color-saturday);
+}
+.wh-day__date--sun {
+  color: var(--color-sunday);
 }
 
 /* 밀도 컬럼 헤더 */

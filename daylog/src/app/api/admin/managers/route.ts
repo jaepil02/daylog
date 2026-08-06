@@ -10,10 +10,13 @@
 //
 // ── admin이 admin을 만들 수 없는 것이 어디서 강제되나 ──────────────────────
 //  ① 이 라우트: requireSysAdmin — admin은 is_sys_admin=false라 403(team.not_sys_admin).
+//     **0860으로 requireAdmin은 sys_admin도 통과시킨다**(sys_admin ⊃ admin). 그래서
+//     "admin은 막고 sys_admin만"은 requireAdmin으로 표현할 수 없고 이 가드가 필요하다.
 //  ② /api/admin/invite: isAdmin 플래그 폐지 — admin의 발급 경로에서 is_admin을 켤 수단이 없다.
-//  ③ DB: profiles_admin_guard(0300)가 is_admin **UPDATE**를 admin 세션으로 한정하고,
+//  ③ DB: profiles_admin_guard(**0860 개정**)가 is_admin **UPDATE**를 **sys_admin** 세션으로
+//     한정하고(0300 원본은 admin 세션이었다 — 그 규칙으로는 admin이 admin을 발급할 수 있었다),
 //     profiles_admin_axes_exclusive_chk(0840)가 두 축 겸임을 23514로 막는다.
-//  화면 노출(사이드바)·라우트 가드(proxy)는 UX 보조이고 ①이 최종 강제다.
+//  화면 노출(사이드바)·라우트 가드(proxy)는 UX 보조이고 ①·③이 최종 강제다.
 //
 // ── 팀 배정이 없는 이유 ────────────────────────────────────────────────────
 // is_admin의 권한 범위는 조직 축에서 **전역**이라 팀 소속이 성립 요건이 아니다(0840 주석).
@@ -44,7 +47,9 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  *    이 라우트는 is_sys_admin을 건드리지 않으므로 정상 경로에서는 나지 않지만, 같은 이메일로
  *    남아 있던 행이 뒤늦게 살아나는 등의 경합에서 표면화될 수 있어 문안을 준비해 둔다.
  *    (같은 코드가 profiles_display_name_len_chk 위반에도 쓰이므로 문안은 두 경우를 포괄한다.)
- *  · **P0001 / team.not_admin** — profiles_is_sys_admin_guard(0840)·profiles_admin_guard(0300).
+ *  · **P0001 / team.not_sys_admin** — profiles_admin_guard·profiles_is_sys_admin_guard(둘 다
+ *    0860 개정으로 축이 sys_admin이다. 0840판까지는 team.not_admin을 던졌으므로 그 코드도
+ *    맵에 남겨 둔다 — 롤백·구버전 DB와 섞여도 원시 코드가 노출되지 않게 한다).
  *    service role 경로는 auth.uid()가 NULL이라 우회구를 타지만, 트리거가 재정의되면 표면화된다.
  * 원시 코드(23514·P0001)나 Postgres 원문이 사용자에게 노출되지 않게 하는 것이 이 맵의 목적이다.
  */

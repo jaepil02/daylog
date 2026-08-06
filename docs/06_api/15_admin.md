@@ -40,13 +40,13 @@
 - **판정 축이 team_members.role이 아니라 profiles.is_admin인 이유**: 관리자는 하이브리드 RBAC에서 팀 소속 의무가 없는 전역 플래그다. team_members를 기준으로 삼으면 팀이 없는 admin이 자기 자신의 관리 경로에서 거부당한다.
 - **2단계는 세션 클라이언트로 한다** — service role로 조회하면 RLS가 없어 "누구의 프로필인가"를 스스로 정해야 하고 그 자리의 실수가 곧 임의 사용자 권한 통과가 된다.
 - 클라이언트가 보낸 "나는 관리자다" 류 필드는 판정 근거로 쓰지 않는다. 화면이 관리자 메뉴를 감췄다는 사실도 근거가 아니다.
-- **가드 실패 코드를 team.not_admin으로 통일한다** — DB 계층(team_members 쓰기·profiles_admin_guard 트리거)의 판정도 같은 코드를 던지므로 두 코드를 병행하면 클라이언트 분기가 갈린다. **requireSysAdmin만 team.not_sys_admin을 쓴다**(아래).
+- **requireAdmin의 실패 코드는 team.not_admin으로 통일한다** — DB 계층의 team_members 쓰기 거부도 같은 코드를 던지므로 두 코드를 병행하면 클라이언트 분기가 갈린다. **requireSysAdmin은 team.not_sys_admin을 쓴다**(아래). ⚠ **profiles_admin_guard 트리거는 0860부터 team.not_sys_admin을 던진다** — 요구 권한이 sys_admin으로 좁아졌기 때문이며, 더 이상 requireAdmin과 같은 코드가 아니다.
 
 ### sys_admin 가드 — requireSysAdmin() (2026-08-06 신설)
 
 requireAdmin과 **순서·형식이 같고 2단계의 판정 컬럼만 profiles.is_sys_admin으로 바뀐다.** 실패 코드는 미인증 auth.unauthenticated(401) · 권한 부족 **team.not_sys_admin(403)** 이다.
 
-- **requireAdmin을 재사용하지 않고 별도로 둔 이유**: 두 축은 **상호배타**다(profiles_admin_axes_exclusive_chk · 0840). admin은 정의상 is_sys_admin = false라 requireAdmin을 통과해도 이 가드는 통과하지 못하며, **admin이 admin을 발급하지 못하게 하는 최종 강제가 바로 이 지점**이다.
+- **requireAdmin을 재사용하지 않고 별도로 둔 이유**: **0860으로 requireAdmin의 판정식이 `is_admin OR is_sys_admin`이 되어 sys_admin도 통과한다**(sys_admin ⊃ admin). 그래서 그 가드로는 "admin은 막고 sys_admin만 통과"를 표현할 수 없다. admin은 상호배타 CHECK(profiles_admin_axes_exclusive_chk · 0840)로 is_sys_admin = false이므로 이 가드에서만 걸러지며, **admin이 admin을 발급하지 못하게 하는 최종 강제가 바로 이 지점**이다(DB 쪽 최종 강제는 0860이 sys_admin 축으로 고친 profiles_admin_guard다).
 - 2단계 조회는 **RLS 안에서** 이뤄진다 — profiles_select(0210)의 id = auth.uid() 분기라 본인 행은 축과 무관하게 항상 읽힌다. service role을 쓰지 않는다.
 - **에러 코드를 bug_report.not_sys_admin으로 재사용하지 않은 이유**: 그 코드는 버그리포트 도메인 전용이라 계정 발급 실패에 실리면 사용자·로그가 모두 오독한다. team 네임스페이스를 쓰는 이유는 team.not_admin과 같은 "계정·권한 축의 권한 부족"이기 때문이다.
 
@@ -241,7 +241,7 @@ AdminUser 필드: id · email · displayName · isAdmin · teamId · teamName ·
 
 | 항목 | 내용 |
 |------|------|
-| 권한 | **requireSysAdmin**(profiles.is_sys_admin). admin은 상호배타라 통과하지 못한다 — team.not_sys_admin(403) |
+| 권한 | **requireSysAdmin**(profiles.is_sys_admin **단독** — 포함관계 없음). admin은 상호배타 CHECK로 is_sys_admin=false라 통과하지 못한다 — team.not_sys_admin(403). **다른 /api/admin/* 라우트의 requireAdmin은 0860부터 sys_admin도 통과시킨다** |
 | GET 처리 | ① sys_admin 가드 ② service role ③ listAccounts(adminOnly: true) |
 | POST 처리 | ① sys_admin 가드 ② 본문 파싱 ③ 입력 검증(이메일 정규식 · 이름 1~30자 — invite와 같은 규칙) ④ service role ⑤ inviteUserByEmail(redirectTo = {NEXT_PUBLIC_SITE_URL}/invite) ⑥ 반환 user.id로 **seedInvitedAccount(isAdmin: true, 팀 없음)** ⑦ 시드 실패 시 **문안을 먼저 확정한 뒤** 보상 삭제(deleteUser) |
 | 팀을 받지 않는 이유 | is_admin의 권한 범위는 조직 축에서 **전역**이라 팀 소속이 성립 요건이 아니다. 실측으로도 기존 admin 계정에 team_members 행이 없다. 그래서 _lib/seed.ts의 teamId·role이 **optional**로 바뀌어 team_members 단계를 건너뛴 시드가 가능해졌다 — 둘 중 하나라도 없으면 건너뛰며, **기존 호출부는 계속 둘을 넘기므로 동작이 불변**이다 |
@@ -253,7 +253,7 @@ AdminUser 필드: id · email · displayName · isAdmin · teamId · teamName ·
 
 **INSERT라 profiles_admin_guard는 발화하지 않는다** — 그 가드는 BEFORE UPDATE OF is_admin이다. profiles_admin_axes_exclusive_chk는 is_sys_admin 기본값 false와 함께 통과한다.
 
-**proxy 게이트도 별도 축이다** — roleGateOf가 SYS_ADMIN을 반환하는 경로는 is_sys_admin만 본다. admin은 LEADER·ADMIN 게이트를 모두 통과하지만 **SYS_ADMIN 게이트는 그 포함 관계 밖**이다 — 두 축이 상호배타라 admin은 정의상 sys_admin이 아니고, admin을 발급하는 것은 admin의 일이 아니기 때문이다. proxy는 UX 보조이고 판정은 위 가드다.
+**proxy 게이트도 별도 축이다** — roleGateOf가 SYS_ADMIN을 반환하는 경로는 is_sys_admin만 본다. LEADER·ADMIN 게이트는 `is_admin OR is_sys_admin`으로 판정하므로 admin도 sys_admin도 통과하지만, **SYS_ADMIN 게이트만 그 포함 관계 밖**이다 — admin을 발급하는 것은 admin의 일이 아니기 때문이다(0860). proxy는 UX 보조이고 판정은 위 가드다.
 
 ## 에러 코드
 

@@ -46,7 +46,7 @@ DayLog는 단일 Next.js 16.2 웹 앱이다. 화면 코드는 앱 접두사 없�
 
 - 접근권한 값 정의(비인증/팀원/팀장/관리자 4값과 차단→/login·차단→403의 구분)는 [01_standards.md](./01_standards.md) §1-2가 정본이다.
 - **비인증 허용은 4본**이다 — AUTH-LOGIN · AUTH-INVITE · AUTH-FORGOT · AUTH-RESET. 나머지 24본은 인증 전용이며 미인증 루트(/) 접근은 /login으로 수렴한다. 자기 회원가입 경로는 두지 않는다.
-- **관리자 단독 라우트는 2본**이다 — TEAM-TIMESHEET · ADMIN-USERS. **sys_admin 단독 라우트는 ADMIN-MANAGERS 1본**이며 이 축은 관리자 축과 **상호배타**라 관리자도 통과하지 못한다(2026-08-06 신설 — proxy.ts roleGateOf가 /admin/managers를 일반 /admin/ 규칙보다 **먼저** 판정한다. 순서가 뒤집히면 게이트가 정확히 반대로 작동한다). **구 인벤토리에 있던 ADMIN-TEAMS(팀 관리·전사)는 화면으로 존재하지 않는다** — 대응 API Route Handler(/api/admin/teams)만 있고 페이지 라우트가 없다. 기능은 TEAM-MAIN의 admin 분기(전사 팀 셀렉트·생성)와 TEAM-TIMESHEET의 팀 셀렉트 데이터 소스로 흡수됐다.
+- **관리자 단독 라우트는 2본**이다 — TEAM-TIMESHEET · ADMIN-USERS. **0860 이후 이 둘은 sys_admin에게도 열린다**(ADMIN 게이트 판정식이 `is_admin OR is_sys_admin`이다). **sys_admin 단독 라우트는 ADMIN-MANAGERS 1본**이며 이 경로만 포함관계의 예외라 **관리자는 통과하지 못한다**(2026-08-06 신설 — proxy.ts roleGateOf가 /admin/managers를 일반 /admin/ 규칙보다 **먼저** 판정한다. 순서가 뒤집히면 통과해선 안 될 admin이 들어온다). **구 인벤토리에 있던 ADMIN-TEAMS(팀 관리·전사)는 화면으로 존재하지 않는다** — 대응 API Route Handler(/api/admin/teams)만 있고 페이지 라우트가 없다. 기능은 TEAM-MAIN의 admin 분기(전사 팀 셀렉트·생성)와 TEAM-TIMESHEET의 팀 셀렉트 데이터 소스로 흡수됐다.
 - **본인 타임시트 확정본 열람 화면은 없다.** SET-MAIN 내 "내 타임시트" 섹션은 2026-07-28(커밋 b5377a8, 타임시트 확정 기능 전면 폐지)에 코드에서 완전히 제거됐다. TEAM-TIMESHEET는 순수 온디맨드 조회 화면으로 축소됐다.
 - 우선순위는 그 화면이 담는 기능의 최고 우선순위를 따른다. 화면이 P1이라도 안에 P0 기능이 있으면 P0으로 올린다.
 
@@ -117,13 +117,13 @@ DayLog는 단일 Next.js 16.2 웹 앱이다. 화면 코드는 앱 접두사 없�
 | 기능 접두사 | 21종(+**BUG**) + 화면 코드 전용 접두사 ADMIN·PROJ |
 | 테이블 | 32개 + Supabase 관리 auth.users(**bug_reports · bug_report_attachments** · documents · document_versions · document_access_logs · project_milestones · project_checklist_items · projects · project_members · task_links 포함·timesheets 없음) |
 | enum | 17종(+**bug_report_status** 3라벨) · 라벨 72 |
-| 역할 | 3단계 — 관리자(ADMIN) ⊃ 팀장(LEADER) ⊃ 팀원(MEMBER). 그 사다리와 **직교하는 축**으로 시스템 관리자(profiles.is_sys_admin)가 있으며 관리자와 **상호배타**다 |
+| 역할 | **4단계 — 시스템 관리자(sys_admin) ⊃ 관리자(ADMIN) ⊃ 팀장(LEADER) ⊃ 팀원(MEMBER)**(0860 · D-35). sys_admin은 관리자 권한을 전부 포함하며 차이는 버그리포트 해결 처리 · 관리자 계정 관리 둘뿐이다. profiles의 두 **컬럼**은 상호배타다(CHECK) |
 | 뷰포트 | 4종 — 1920×1080 · 1440 이상 · 768 경계 · 390×844(최소 지원 375px) |
 | 우선순위 | P0(핵심 경로) · P1(실사용 보완) · P2(선택·후속) |
 
 reference 문서군이 쓰던 LAND·CHAT·POST·NOTI·REPORT 접두사와 그에 딸린 화면은 이 프로젝트에서 애초에 채번하지 않는다 — 결번이 아니라 미사용이다.
 
-**BUG 접두사는 2026-08-06에 채번을 개시했다**(화면 BUG-MAIN 1본 · 기능 F-BUG-01~08). 같은 날 화면 코드 전용 접두사 ADMIN에 **ADMIN-MANAGERS**가 더해져 ADMIN 화면은 2본이 됐다. 두 화면의 접근 축은 정반대다 — ADMIN-USERS는 관리자 단독, ADMIN-MANAGERS는 sys_admin 단독이며 두 축은 상호배타라 **한 사용자에게 두 항목이 함께 보이는 일이 없다**.
+**BUG 접두사는 2026-08-06에 채번을 개시했다**(화면 BUG-MAIN 1본 · 기능 F-BUG-01~08). 같은 날 화면 코드 전용 접두사 ADMIN에 **ADMIN-MANAGERS**가 더해져 ADMIN 화면은 2본이 됐다. 두 화면의 접근 축은 포함관계다(0860) — ADMIN-USERS는 `is_admin OR is_sys_admin`, ADMIN-MANAGERS는 sys_admin 단독이라 **sys_admin에게는 두 항목이 함께 보이고 admin에게는 ADMIN-USERS만 보인다**(종전의 "함께 보이는 일이 없다"는 서술은 폐기됐다).
 
 **PROJ 접두사는 2026-08-02 Phase 1 구현과 함께 채번을 개시했고 같은 날 Phase 2가 2본, Phase 3-W2가 1본을 더했다**(D-30·D-31·체크리스트). 프로젝트 상세의 하위 메뉴 **5항목**은 소유가 갈린다 — 개요·투입 인력은 [15_projects.md](./15_projects.md), **산출물(PROJ-DOCS)·체크리스트(PROJ-CHECKLIST)·마일스톤(PROJ-MILESTONE)은 [16_documents.md](./16_documents.md)** 가 정본이다.
 

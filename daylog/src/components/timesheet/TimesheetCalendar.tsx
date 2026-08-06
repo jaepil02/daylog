@@ -32,9 +32,9 @@ import {
   formatFullDateKo,
   formatMinutes,
   fromDateStr,
-  isWeekend,
   mondayOf,
   todayStr,
+  weekendKind,
 } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { LEAVE_TYPE_LABEL, type TimesheetSnapshot } from "@/lib/types";
@@ -267,7 +267,8 @@ export function TimesheetCalendar({
               role="columnheader"
               className={cn(
                 "tc__head",
-                (w === "토" || w === "일") && "tc__head--weekend",
+                w === "토" && "tc__head--sat",
+                w === "일" && "tc__head--sun",
               )}
             >
               {w}
@@ -281,6 +282,13 @@ export function TimesheetCalendar({
               const inMonth = date.slice(0, 7) === monthPrefix;
               const active = inMonth;
               const row = rowByDate.get(date) ?? null;
+              // 공휴일·휴가가 있는 날은 아래 tc-cell--holiday/--leave(휴무 톤)가 우선이라
+              // 주말 톤을 얹지 않는다. 지난·다음 달 스필오버 칸은 표시 월 안에서만 칠한다 —
+              // 그 방향은 휴무 톤과 같은 게이트(active)를 쓴다(TimesheetCalendar.css 주석).
+              const kind =
+                active && !row?.holidayName && !row?.leaveType
+                  ? weekendKind(date)
+                  : null;
               const selected =
                 active &&
                 shownSelection !== null &&
@@ -339,7 +347,8 @@ export function TimesheetCalendar({
                   className={cn(
                     "tc-cell",
                     !active && "tc-cell--outside",
-                    isWeekend(date) && "tc-cell--weekend",
+                    kind === "sat" && "tc-cell--sat",
+                    kind === "sun" && "tc-cell--sun",
                     date === today && "tc-cell--today",
                     // 휴무 톤은 표시 월 안에서만 — 앞뒤 달 칸까지 칠하면 그 달의 성격이
                     // 격자 밖 정보로 흐려진다

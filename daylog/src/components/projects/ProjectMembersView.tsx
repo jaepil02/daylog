@@ -2,18 +2,21 @@
 
 // PROJ-MEMBERS (/projects/[id]/members) — 투입 인력.
 //
-// 표 구성: 이름·역할·투입률·투입 기간(+PM·admin 관리 열). 수치 열은 우측 정렬 +
-// tabular-nums(TeamMemberTable와 같은 규약)라 자릿수가 흔들리지 않는다.
+// **카드 격자다**(2026-08-06 — 종전 표에서 전환). 사람 한 명이 카드 한 장이고 아바타·
+// 이름·메일·역할 배지가 머리에, 투입률·실적·투입 기간이 라벨/값으로 들어간다.
+// 표의 thead가 하던 "이 값이 무엇인가"는 CardField의 라벨이 이어받는다 — 라벨 없이
+// 값만 늘어놓으면 "8시간 30분"이 실적인지 계획인지 알 수 없다.
+// 수치는 tabular-nums(TeamMemberTable와 같은 규약)라 자릿수가 흔들리지 않는다.
 //
 // **철수자를 숨기지 않는다**: 행 삭제가 아니라 left_at 기록이 이력이므로(0700 설계 ②)
-// 회색 처리 + 기간 표기 + '철수' 배지로 구분만 한다. 색만으로 가르지 않도록 배지 텍스트를
+// 흐리게 처리 + 기간 표기 + '철수' 배지로 구분만 한다. 색만으로 가르지 않도록 배지 텍스트를
 // 함께 둔다(§5-2 색상 단독 의존 금지).
 //
-// **철수 조작은 행 인라인 확인**이다 — AttachmentSection의 pendingDelete와 같은 형태로,
+// **철수 조작은 카드 인라인 확인**이다 — AttachmentSection의 pendingDelete와 같은 형태로,
 // 확인용 다이얼로그를 새로 띄우지 않는다(§3-1 모달 단일 레이어).
 //
-// 무스크롤(§5-4): 표에 스크롤 축을 두지 않고 usePaged + SectionPager로 쪽을 나눈다.
-// 768px 미만은 표를 카드 목록으로 바꾼다(td[data-label] — ADMIN-USERS 선례).
+// 무스크롤(§5-4): 격자에 스크롤 축을 두지 않고 usePaged + SectionPager로 쪽을 나눈다.
+// 카드라 768px 경계에서 표→카드 전환 규칙이 따로 필요 없다 — 열 수만 줄어든다(§5-5).
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
@@ -33,7 +36,6 @@ import {
 import { removeProjectMember } from "@/lib/data/mutations/projects";
 import { formatMinutes } from "@/lib/time";
 import type { Project, ProjectMember } from "@/lib/types";
-import { cn } from "@/lib/utils";
 import {
   PROJECT_ROLE_BADGE,
   PROJECT_ROLE_ICON,
@@ -50,13 +52,32 @@ import {
   projectLockReason,
   sortMembers,
 } from "./project-format";
+import {
+  CardActions,
+  CardBadges,
+  CardCell,
+  CardConfirm,
+  CardField,
+  CardFields,
+  CardFoot,
+  CardGrid,
+  CardPerson,
+  CardTop,
+  EntityCard,
+} from "./ProjectCards";
 import { ProjectMemberAssignDialog } from "./ProjectMemberAssignDialog";
 import { ProjectSubNav } from "./ProjectSubNav";
 import { useProjectAccess } from "./useProjectAccess";
 import "./projects.css";
 
-/** 한 쪽 행 수 — 헤더·하위 메뉴·툴바·쪽 컨트롤을 뺀 기준 뷰포트 잔여 높이에 맞춘 값 */
-const PER_PAGE = 8;
+/**
+ * 한 쪽 카드 수 — 뒤로 링크·헤더·하위 메뉴·요약 줄·쪽 컨트롤을 뺀 잔여 높이 기준.
+ *
+ * 표(행 높이 ~44px)에서 카드(~160px)로 바뀌어 종전 8을 6으로 줄였다. 6이면 열이 3(1024px)
+ * 이든 4(1440px 이상)든 **2행**으로 끝난다 — 8은 1024~1439 구간에서 3행이 되어 잔여 높이를
+ * 넘길 수 있다. 정확한 상한은 브라우저 실측이 필요하다(§5-4 무스크롤 — 넘치면 더 줄인다).
+ */
+const PER_PAGE = 6;
 
 interface ProjectMembersViewProps {
   projectId: string;
@@ -225,7 +246,7 @@ function MembersBody({
 
       <div className="projects-page__body">
         {pending ? (
-          <TableSkeleton />
+          <CardsSkeleton />
         ) : errored ? (
           <EmptyState
             icon="error"
@@ -265,187 +286,153 @@ function MembersBody({
           )
         ) : (
           <>
-            <div className="project-members__panel">
-              <table className="project-members__table">
-                <caption className="sr-only">
-                  투입 인력 — 이름·이메일·프로젝트 역할·투입률·실적·투입 기간
-                  {showManage && "·철수 관리"}. 철수한 인원은 회색으로 표시되고 투입
-                  기간에 철수일이 함께 적힙니다. 투입률 옆 과투입 경고는 그 사람의 전
-                  프로젝트 활성 투입률 합계가 100%를 넘는다는 뜻입니다. 실적은 이
-                  프로젝트에 귀속된 업무 기록의 투입 시간 누계입니다.
-                </caption>
-                <thead>
-                  <tr>
-                    <th scope="col">이름</th>
-                    <th scope="col">역할</th>
-                    <th scope="col" className="project-members__cell--num">
-                      투입률
-                    </th>
-                    <th scope="col" className="project-members__cell--num">
-                      실적
-                    </th>
-                    <th scope="col">투입 기간</th>
-                    {showManage && (
-                      <th scope="col" className="project-members__cell--actions">
-                        관리
-                      </th>
-                    )}
-                  </tr>
-                </thead>
-                <tbody>
-                  {paged.items.map((member) => {
-                    const left = hasLeft(member);
-                    const over = isOverAllocated(member);
-                    const confirming = pendingRemove === member.userId;
-                    return (
-                      <tr
-                        key={member.userId}
-                        className={cn(
-                          "project-members__row",
-                          left && "project-members__row--left",
-                        )}
-                      >
-                        <td data-label="이름">
-                          <span className="project-members__name">
-                            <span className="project-members__avatar" aria-hidden>
-                              {initialOf(member.displayName)}
-                            </span>
-                            <span className="project-members__name-text">
-                              <span
-                                className="project-members__display"
-                                title={member.displayName}
-                              >
-                                {member.displayName}
-                                {member.userId === myUserId && (
-                                  <span className="project-members__me"> (나)</span>
-                                )}
-                              </span>
-                              <span
-                                className="project-members__email"
-                                title={member.email}
-                              >
-                                {member.email}
-                              </span>
-                            </span>
-                            {left && (
-                              <Badge variant="neutral" icon="logout">
-                                철수
-                              </Badge>
-                            )}
-                          </span>
-                        </td>
-                        <td data-label="역할">
+            <p className="sr-only">
+              투입 인력 카드 목록 — 카드마다 이름·이메일·프로젝트 역할·투입률·실적·투입
+              기간이 들어갑니다{showManage && "(관리 권한이 있으면 수정·철수 버튼이 함께 붙습니다)"}.
+              철수한 인원은 흐리게 표시되고 &lsquo;철수&rsquo; 배지와 함께 투입 기간에
+              철수일이 적힙니다. 투입률 옆 과투입 경고는 그 사람의 전 프로젝트 활성 투입률
+              합계가 100%를 넘는다는 뜻입니다. 실적은 이 프로젝트에 귀속된 업무 기록의 투입
+              시간 누계입니다.
+            </p>
+            <CardGrid cols={4} label="투입 인력">
+              {paged.items.map((member) => {
+                const left = hasLeft(member);
+                const over = isOverAllocated(member);
+                const confirming = pendingRemove === member.userId;
+                return (
+                  <CardCell key={member.userId}>
+                    <EntityCard
+                      muted={left}
+                      tone={left ? "neutral" : over ? "warning" : undefined}
+                    >
+                      <CardTop>
+                        <CardPerson
+                          initial={initialOf(member.displayName)}
+                          name={member.displayName}
+                          sub={member.email}
+                          me={member.userId === myUserId}
+                        />
+                        <CardBadges>
+                          {left && (
+                            <Badge variant="neutral" icon="logout">
+                              철수
+                            </Badge>
+                          )}
                           <Badge
                             variant={PROJECT_ROLE_BADGE[member.role]}
                             icon={PROJECT_ROLE_ICON[member.role]}
                           >
                             {PROJECT_ROLE_LABEL[member.role]}
                           </Badge>
-                        </td>
-                        <td data-label="투입률" className="project-members__cell--num">
-                          <span className="project-members__alloc">
-                            {member.allocationPct}%
-                            {/* 색만으로 알리지 않는다 — 배지에 수치와 문구를 함께 담는다.
-                                수치는 전 프로젝트 활성 투입률 합계다(0731 RPC). */}
-                            {over && (
-                              <span
-                                title={`${member.displayName}님의 전 프로젝트 활성 투입률 합계가 ${member.totalAllocationPct}%로 100%를 넘습니다.`}
-                              >
-                                <Badge variant="warning" icon="warning">
-                                  과투입 {member.totalAllocationPct}%
-                                </Badge>
-                              </span>
-                            )}
-                          </span>
-                        </td>
-                        <td data-label="실적" className="project-members__cell--num">
+                        </CardBadges>
+                      </CardTop>
+
+                      <CardFields>
+                        <CardField label="투입률">
+                          {member.allocationPct}%
+                          {/* 색만으로 알리지 않는다 — 배지에 수치와 문구를 함께 담는다.
+                              수치는 전 프로젝트 활성 투입률 합계다(0731 RPC). */}
+                          {over && (
+                            <span
+                              title={`${member.displayName}님의 전 프로젝트 활성 투입률 합계가 ${member.totalAllocationPct}%로 100%를 넘습니다.`}
+                            >
+                              <Badge variant="warning" icon="warning">
+                                과투입 {member.totalAllocationPct}%
+                              </Badge>
+                            </span>
+                          )}
+                        </CardField>
+                        <CardField label="실적">
                           {/* 철수자도 표시한다 — 과거 공수는 사실 기록이다(스냅샷 축) */}
                           {workloadQuery.isError ? (
                             <span
-                              className="project-members__muted"
+                              className="pcard__chip--muted"
                               title="공수 집계를 불러오지 못했습니다."
                             >
                               확인 불가
                             </span>
                           ) : workload === null ? (
-                            <span className="project-members__muted">…</span>
+                            <span className="pcard__chip--muted">…</span>
                           ) : (
                             formatMinutes(workload.get(member.userId) ?? 0)
                           )}
-                        </td>
-                        <td data-label="투입 기간" className="project-members__period">
+                        </CardField>
+                        <CardField label="투입 기간" wide>
                           {formatAssignPeriod(member)}
-                        </td>
-                        {showManage && (
-                          <td
-                            data-label="관리"
-                            className="project-members__cell--actions"
-                          >
-                            {left ? (
-                              <span className="project-members__muted">—</span>
-                            ) : confirming ? null : (
+                        </CardField>
+                      </CardFields>
+
+                      {showManage && (
+                        <CardFoot>
+                          {confirming ? (
+                            /* 철수 확인 — 그 카드 안에서 바로 묻는다(팝업을 하나 더 띄우지 않는다) */
+                            <CardConfirm text="철수 처리할까요?">
                               <Button
                                 variant="text"
                                 size="sm"
-                                icon="edit"
                                 disabled={removing}
-                                onClick={() => setEditTarget(member)}
+                                onClick={() => setPendingRemove(null)}
                               >
-                                수정
+                                취소
                               </Button>
-                            )}
-                            {left ? null : member.userId === project.managerId ? (
-                              /* PM 철수는 RPC가 project.manager_locked로 거부한다
-                                 (mutations/projects.ts) — 반드시 실패할 버튼을 두지 않고
-                                 사유를 그 자리에 적는다. */
-                              <span
-                                className="project-members__muted"
-                                title="PM은 철수할 수 없습니다. 관리자가 PM을 먼저 변경해야 합니다."
-                              >
-                                PM 고정
-                              </span>
-                            ) : confirming ? (
-                              /* 철수 확인 — 그 행에서 바로 묻는다(팝업을 하나 더 띄우지 않는다) */
-                              <span className="project-members__confirm">
-                                <span className="project-members__confirm-text">
-                                  철수 처리할까요?
-                                </span>
-                                <Button
-                                  variant="text"
-                                  size="sm"
-                                  disabled={removing}
-                                  onClick={() => setPendingRemove(null)}
-                                >
-                                  취소
-                                </Button>
-                                <Button
-                                  variant="danger"
-                                  size="sm"
-                                  loading={removing}
-                                  onClick={() => void remove(member)}
-                                >
-                                  철수
-                                </Button>
-                              </span>
-                            ) : (
                               <Button
-                                variant="text"
+                                variant="danger"
                                 size="sm"
-                                icon="logout"
-                                disabled={removing}
-                                onClick={() => setPendingRemove(member.userId)}
+                                loading={removing}
+                                onClick={() => void remove(member)}
                               >
                                 철수
                               </Button>
-                            )}
-                          </td>
-                        )}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                            </CardConfirm>
+                          ) : (
+                            <CardActions>
+                              {left ? (
+                                <span className="pcard__chip pcard__chip--muted">
+                                  철수 이력 — 편집할 수 없습니다
+                                </span>
+                              ) : (
+                                <>
+                                  <Button
+                                    variant="text"
+                                    size="sm"
+                                    icon="edit"
+                                    disabled={removing}
+                                    onClick={() => setEditTarget(member)}
+                                  >
+                                    수정
+                                  </Button>
+                                  {member.userId === project.managerId ? (
+                                    /* PM 철수는 RPC가 project.manager_locked로 거부한다
+                                       (mutations/projects.ts) — 반드시 실패할 버튼을 두지 않고
+                                       사유를 그 자리에 적는다. */
+                                    <span
+                                      className="pcard__chip pcard__chip--muted"
+                                      title="PM은 철수할 수 없습니다. 관리자가 PM을 먼저 변경해야 합니다."
+                                    >
+                                      PM 고정
+                                    </span>
+                                  ) : (
+                                    <Button
+                                      variant="text"
+                                      size="sm"
+                                      icon="logout"
+                                      disabled={removing}
+                                      onClick={() => setPendingRemove(member.userId)}
+                                    >
+                                      철수
+                                    </Button>
+                                  )}
+                                </>
+                              )}
+                            </CardActions>
+                          )}
+                        </CardFoot>
+                      )}
+                    </EntityCard>
+                  </CardCell>
+                );
+              })}
+            </CardGrid>
             <SectionPager
               pageIndex={paged.pageIndex}
               pageCount={paged.pageCount}
@@ -487,16 +474,24 @@ function BackLink({ projectId }: { projectId: string }) {
   );
 }
 
-function TableSkeleton() {
+/** 실제 카드와 같은 격자·같은 요소 구성 — 데이터 도착 시 레이아웃 시프트가 없다(§5-2) */
+function CardsSkeleton() {
   return (
     <>
-      <div className="project-members__panel" aria-hidden>
-        <div className="project-members__skeleton">
-          {Array.from({ length: PER_PAGE }, (_, i) => (
-            <Skeleton key={i} className="h-12 w-full" />
-          ))}
-        </div>
-      </div>
+      <CardGrid cols={4} ariaHidden>
+        {Array.from({ length: PER_PAGE }, (_, i) => (
+          <CardCell key={i}>
+            <EntityCard>
+              <CardTop>
+                <Skeleton className="h-8 w-2/5" />
+                <Skeleton className="h-5 w-14 rounded-m3-full" />
+              </CardTop>
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-3/5" />
+            </EntityCard>
+          </CardCell>
+        ))}
+      </CardGrid>
       <p className="sr-only" role="status">
         투입 인력을 불러오는 중입니다.
       </p>
@@ -513,7 +508,7 @@ function MembersSkeleton() {
         <Skeleton className="h-10 w-56 rounded-m3-sm" />
       </div>
       <div className="projects-page__body">
-        <TableSkeleton />
+        <CardsSkeleton />
       </div>
     </div>
   );

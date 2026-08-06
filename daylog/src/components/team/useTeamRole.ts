@@ -7,9 +7,14 @@
 // false가 나온다고 데이터가 잠기는 것도 아니다.
 //
 // ADMIN 권한 범위는 팀 스코프가 아니라 **전역**이다(ADR-13·ADR-25, docs/02_features/12_permission_matrix.md).
-// 하이브리드 admin(2026-07-23 · 0880): admin 판정 정본은 **profiles.is_admin**이다 — team_members.role='ADMIN'은
-// 봉인돼 팀 역할로는 admin을 알 수 없다. 그래서 useIsAdmin(profiles 기반)을 접합해 admin이면 실효 역할을
-// ADMIN으로 올린다(admin ⊃ leader). LEADER·MEMBER는 종전대로 team_members.role이 축이다.
+// 하이브리드 admin(2026-07-23 · 0880): admin 판정 정본은 **profiles의 관리자 두 컬럼**이다 —
+// team_members.role='ADMIN'은 봉인돼 팀 역할로는 admin을 알 수 없다. 그래서 useIsAdmin(profiles 기반)을
+// 접합해 admin이면 실효 역할을 ADMIN으로 올린다(admin ⊃ leader). LEADER·MEMBER는 종전대로
+// team_members.role이 축이다.
+//
+// **2026-08-06(0860): sys_admin ⊃ admin.** useIsAdmin이 `is_admin OR is_sys_admin`을 돌려주므로
+// sys_admin도 실효 ADMIN으로 승격된다 — 팀·직원 관리·타임시트 등 admin 화면이 그대로 열린다.
+// sys_admin 전용 예외(버그리포트 해결 처리 · admin 계정 관리)는 이 훅이 아니라 useIsSysAdmin이 판정한다.
 
 import { useMemo } from "react";
 import { useIsAdmin, useMyTeams } from "@/lib/data/queries";
