@@ -81,12 +81,16 @@
 /* 주말 강조 (토=청·일=적, 한국 달력 관례, 2026-08-06) — weekendKind()(lib/time.ts)를
    TimesheetCalendar.tsx가 modifier로 얹는다. 요일 문자(월~일)가 이미 항상 함께 있으므로
    색은 부가 신호다(§5-2 색상 단독 의존 금지). */
+/* 2026-08-07 — 요일 헤더도 칸을 칠해 타임테이블의 요일 헤더와 한 톤으로 맞춘다.
+   두 화면이 같은 container 값을 쓰므로 화면을 옮겨도 주말 색이 같게 읽힌다. */
 .tc__head--sat {
   color: var(--color-saturday);
+  background: var(--color-saturday-container);
 }
 
 .tc__head--sun {
   color: var(--color-sunday);
+  background: var(--color-sunday-container);
 }
 
 /* ── 셀 ──────────────────────────────────────────────────────────────────── */
@@ -337,6 +341,17 @@
 /* 호버 피드백은 휴무 톤·선택 하이라이트보다 뒤에 둔다 — 앞에 두면 두 상태 위에서 사라진다 */
 .tc-cell--openable:hover:not(.tc-cell--selected) {
   background: var(--color-surface-container-highest);
+}
+
+/* 주말 칸의 호버 — 위 규칙(특이도 0,3,0)이 주말 틴트(0,1,0)를 통째로 지워, 마우스를 얹는
+   순간 토·일 색이 사라졌다가 돌아온다. 같은 색상각 안에서 한 단 진해지게 덮어써
+   "눌리는 느낌"은 남기고 주말 색은 유지한다(WeekCanvas의 헤더 호버와 같은 처리, 2026-08-07). */
+.tc-cell--sat.tc-cell--openable:hover:not(.tc-cell--selected) {
+  background: color-mix(in srgb, var(--color-saturday) 6%, var(--color-saturday-container));
+}
+
+.tc-cell--sun.tc-cell--openable:hover:not(.tc-cell--selected) {
+  background: color-mix(in srgb, var(--color-sunday) 6%, var(--color-sunday-container));
 }
 
 .tc__hint {

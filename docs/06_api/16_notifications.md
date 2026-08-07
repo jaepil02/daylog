@@ -33,7 +33,16 @@
 | 7 | 직접 쿼리(변이) | unsnoozeNotification(id: string) | 본인 | — | F-NTF-06 |
 | 8 | 직접 쿼리(변이) | deleteNotification(id: string) | 본인 | — | F-NTF-07 |
 
-**조회 2 · 변이 6 = 표면 8.** RPC 0 · Route Handler 0.
+**조회 2 · 변이 6 = 표면 8.** RPC 0 · **Route Handler 1**(POST /api/push/send — 2026-08-07 신설).
+
+### Web Push 표면 (2026-08-07 · F-NTF-14)
+
+| # | 계층 | 이름 | 권한 | 비고 |
+|---|---|---|---|---|
+| 9 | 직접 쿼리(변이) | push_subscriptions upsert(onConflict=endpoint) | 본인 | 브라우저가 발급받은 구독을 저장한다. endpoint 전역 UNIQUE라 같은 브라우저의 계정 전환이 한 문장으로 이관된다(0890) |
+| 10 | Route Handler | POST /api/push/send | **공유 시크릿**(Authorization: Bearer PUSH_DISPATCH_SECRET) | 호출자는 DB 디스패치 트리거(0891) 하나뿐이다. 본문은 notification_id 하나이며 제목·본문은 서버가 service role로 다시 읽는다 — 문안을 HTTP로 실어 나르면 pg_net 큐와 접근 로그에 이중으로 남는다. 미설정은 fail-closed(503) |
+
+발송 실패 처리: 푸시 서비스가 **404·410**을 주면 그 구독은 죽은 것이라 즉시 삭제한다. 그 밖의 실패(429·5xx)는 일시 장애일 수 있어 구독을 남긴다. 발송 실패가 알림 INSERT를 되돌리지 않는다 — pg_net은 비동기이고 트리거가 예외를 삼킨다(0891 설계 ②).
 
 ## 상세
 
@@ -54,7 +63,7 @@ notifications 단일 테이블 select다. 탭·그룹·정렬·범위를 **전�
 |---|---|
 | 소유 | user_id = 현재 사용자 |
 | 탭 unread | read_at IS NULL AND (snooze_until IS NULL OR snooze_until ≤ now) |
-| 탭 snoozed | read_at IS NULL AND snooze_until > now |
+| 탭 snoozed | snooze_until > now (2026-08-07 — read_at 조건 제거) |
 | 탭 all | 탭 조건 없음 |
 | 그룹 | kind IN NOTIFICATION_GROUP_KINDS[group] |
 | 정렬 | created_at desc, id desc(동률 tie-break) |
@@ -86,14 +95,14 @@ head: true · count: exact 조회 한 번으로 수만 받는다. 판정식은 *
 
 | 함수 | DB 동작 | 비고 |
 |---|---|---|
-| snoozeNotification(id, untilIso) | UPDATE snooze_until = untilIso WHERE id = id AND **read_at IS NULL** | 이미 읽은 행은 매치 0건으로 조용히 무시된다(에러가 아니다) — 최종 방어층이고, 1차 방어는 화면의 스누즈 가능 kind 게이트다 |
+| snoozeNotification(id, untilIso) | UPDATE snooze_until = untilIso WHERE id = id | 2026-08-07 — **read_at IS NULL 조건이 제거됐다**. 읽은 알림도 스누즈할 수 있고, 이미 스누즈 중이면 시각이 갱신된다(재설정). 서버가 강제하는 것은 notifications_column_guard(0600)의 "본인 행의 read_at·snooze_until만" 하나다 |
 | unsnoozeNotification(id) | UPDATE snooze_until = NULL WHERE id = id | read_at 조건이 없다 — 읽은 뒤에도 해제 자체는 허용한다 |
 
 **스누즈 축은 notifications.snooze_until 하나뿐이다.** 전역 기본 스누즈 시간 설정은 없다 — notification_settings.snooze_minutes 컬럼은 하위 호환으로 DB에 남아 있으나 앱이 읽지도 쓰지도 않는다.
 
-프리셋은 4종(30분 뒤 · 1시간 뒤 · 3시간 뒤 · 내일 아침)이고 화면이 untilIso를 계산해 넘긴다. **내일 아침**은 수신자 시간대로 다음 날부터 시작해 토·일을 건너뛴 첫 영업일의 근무 시작 시각이다. 근무 시작 시각의 소스는 profiles.work_start(없으면 09:00)이며 daily_work_schedules는 참조하지 않는다. 공휴일도 건너뛰지 않는다 — 스누즈는 언제든 다시 미룰 수 있는 조작이라 하루 오차의 비용이 조회 왕복 비용보다 작다는 판단이다.
+프리셋은 4종(30분 뒤 · 1시간 뒤 · 3시간 뒤 · 내일 아침)이며, 여기에 **날짜·시각 직접 지정**(2026-08-07)이 더해진다 — 어느 경로든 **화면이 untilIso(UTC ISO)를 계산해 넘기고 서버 계약은 그대로다**(snoozeNotification(id, untilIso) 한 갈래). 직접 지정은 입력한 날짜·시각을 수신자 시간대로 해석해 환산하며(date-fns-tz fromZonedTime) 과거 시각은 화면에서 확정을 막는다 — snooze_until이 과거면 조회 필터가 곧바로 거짓이 되어 "미뤘는데 그대로 남아 있는" 상태가 되기 때문이다. **내일 아침**은 수신자 시간대로 다음 날부터 시작해 토·일을 건너뛴 첫 영업일의 근무 시작 시각이다. 근무 시작 시각의 소스는 profiles.work_start(없으면 09:00)이며 daily_work_schedules는 참조하지 않는다. 공휴일도 건너뛰지 않는다 — 스누즈는 언제든 다시 미룰 수 있는 조작이라 하루 오차의 비용이 조회 왕복 비용보다 작다는 판단이다.
 
-**스누즈 가능 kind는 5종**(TASK_ASSIGNED · TASK_DUE_CHANGED · HANDOVER_RECEIVED · ISSUE_REPORTED · **TASK_DUE_SOON**)이다 — 행동 요구형만이며 TASK_DUE_SOON은 2026-08-02 Phase 3-W2에 더해졌다. 정보성 알림에는 스누즈 항목이 렌더되지 않는다.
+**스누즈 가능 kind 제한은 없다**(2026-08-07 — SNOOZABLE_KINDS 삭제). 종전 5~6종 제한과 "정보성 알림에는 스누즈 항목이 렌더되지 않는다"는 서술은 폐기됐다. 폐지 근거는 정본 [../02_features/15_notifications.md](../02_features/15_notifications.md) "스누즈 대상" 절.
 
 **재부상은 서버 발화 없이 조회 시점 필터로 판정한다.** 만료된 스누즈는 다음 조회에서 unread 축에 다시 걸린다. 화면을 켜 둔 채 만료 시각을 지나도 자동 재조회 타이머는 없다 — 1분 tick은 상대 시각·배지 표기만 갱신하며, 실제 재조회는 realtime 이벤트·탭 전환·라우트 재진입 때 일어난다.
 

@@ -72,6 +72,11 @@
 0830               tasks_select 개정 (프로젝트 축을 PM/PL 한정으로 축소)
 0840               admin·sys_admin 상호배타 + 부여 권한 이관 ← 0800 선행
 0850               profiles_select에 sys_admin 축 추가        ← 0800 선행
+0860 · 0861        sys_admin ⊃ admin + is_admin EXECUTE 복구  ← 0800 선행
+0870               프로젝트 자동 착수 전환(PLANNED → ACTIVE)   ← 0700~0780 선행
+0880               효율 산출 구간을 계정 생성일로 클램프        ← 0630 선행
+0890               Web Push 구독 테이블 + 발송 설정            ← 0010 선행
+0891               알림 INSERT → 발송 라우트 디스패치(pg_net)   ← 0600·0890 선행
 0900               마스터 (categories · app_settings · holidays)
 0930               계정      ← 0940 이후 파일들의 FK 선행 조건
 0940               조직

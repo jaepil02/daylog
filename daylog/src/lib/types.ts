@@ -866,18 +866,19 @@ export const NOTIFICATION_GROUP_KINDS: Record<NotificationGroup, NotificationKin
   leave: ["LEAVE_REGISTERED", "LEAVE_CANCELED"],
 };
 
-/** 스누즈 가능 kind 5종(계약 §1 표의 O — 행동 요구형만. TASK_DUE_SOON은 Phase 3-W2 추가) */
-export const SNOOZABLE_KINDS: ReadonlySet<NotificationKind> = new Set<NotificationKind>([
-  "TASK_ASSIGNED",
-  "TASK_DUE_CHANGED",
-  "HANDOVER_RECEIVED",
-  "ISSUE_REPORTED",
-  "TASK_DUE_SOON",
-  // 접수 알림만 스누즈 대상이다 — sys_admin이 "나중에 처리"할 수 있는 행동 요구형이라
-  // ISSUE_REPORTED와 같은 축이다. BUG_REPORT_RESOLVED·BUG_REPORT_STATUS_CHANGED는 작성자에게
-  // 가는 결과 통지(행동 요구 없음)라 이 집합의 정의("행동 요구형만")에 들어가지 않는다.
-  "BUG_REPORT_SUBMITTED",
-]);
+/*
+ * SNOOZABLE_KINDS는 2026-08-07에 **삭제됐다**(F-NTF-06 개정).
+ *
+ * 종전에는 "행동 요구형 6종"만 스누즈 대상이었다. 그 제한이 실제로 만든 결과는 이랬다 —
+ * admin 계정의 알림 10건(버그리포트 결과 통지·팀원 배정·계정 활성화)이 **전부 대상 밖**이라
+ * 그 계정에서는 ⋮ 메뉴에 스누즈가 한 번도 뜨지 않았다(2026-08-07 라이브 실측). 화면은
+ * "지금 처리하기 어려운 알림은 미뤄 둡니다"라고 안내하는데 기능은 닿지 않는 상태였다.
+ *
+ * "무엇이 행동 요구형인가"를 시스템이 대신 판정하던 것을 그만두고 **수신자에게 맡긴다** —
+ * 어떤 알림을 나중에 볼지는 받는 사람이 안다. 스누즈는 파괴적이지 않고 언제든 해제할 수
+ * 있으므로 잘못 눌러도 잃는 것이 없다. 대상 kind를 좁혀 얻는 이득보다 "메뉴에 있어야 할
+ * 것이 없다"는 혼란이 크다는 판단이다.
+ */
 
 /**
  * notifications 1행. DOM 전역 `Notification`과 이름이 충돌해 App 접두를 둔다.

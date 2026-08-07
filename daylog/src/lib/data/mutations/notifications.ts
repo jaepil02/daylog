@@ -82,9 +82,15 @@ export async function deleteNotification(id: string): Promise<void> {
 }
 
 /**
- * 알림 스누즈(alarm.md §4.2) — 미읽음을 유지한 채 지정 시각까지 벨 배지·기본 목록에서 숨긴다.
- * 읽음 처리된 알림은 스누즈할 수 없다 — 화면은 SNOOZABLE_KINDS로 버튼 노출 자체를 막지만,
- * 최종 방어로 여기서도 read_at IS NULL 조건을 건다(이미 읽은 행은 매치 0건으로 조용히 무시).
+ * 알림 스누즈(alarm.md §4.2) — 지정 시각까지 벨 배지·기본 목록에서 숨기고 스누즈됨 탭으로 옮긴다.
+ *
+ * **kind·읽음 여부를 가리지 않는다**(2026-08-07 F-NTF-06 개정). 종전에는 화면이
+ * SNOOZABLE_KINDS로 버튼을 감추고 여기서 read_at IS NULL을 최종 방어로 걸었는데, 그 두 겹이
+ * 겹쳐 admin 계정에서는 스누즈가 아예 닿지 않았다(types.ts SNOOZABLE_KINDS 삭제 주석 참조).
+ * 이제 어떤 알림을 미룰지는 수신자가 정하고, 서버가 강제하는 것은 "본인 행의 snooze_until만
+ * 바꿀 수 있다"는 notifications_column_guard(0600)뿐이다.
+ *
+ * 이미 스누즈 중인 알림에 다시 부르면 시각이 갱신된다(재설정) — 별도 경로를 두지 않는다.
  */
 export async function snoozeNotification(
   id: string,
@@ -95,8 +101,7 @@ export async function snoozeNotification(
     const { error } = await sb()
       .from("notifications")
       .update({ snooze_until: untilIso })
-      .eq("id", id)
-      .is("read_at", null);
+      .eq("id", id);
     if (error) throw toApiError(error);
     await invalidateAll();
   } catch (e) {

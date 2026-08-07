@@ -61,6 +61,8 @@ import type {
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { NotificationDetailDialog } from "./NotificationDetailDialog";
+import { PushPermissionBanner } from "./PushPermissionBanner";
+import { SnoozeCustomDialog } from "./SnoozeCustomDialog";
 import { NotificationRow } from "./NotificationRow";
 import "./NotificationsView.css";
 
@@ -214,6 +216,12 @@ export function NotificationsView() {
    * 팝업이 저절로 닫힌다.
    */
   const [detail, setDetail] = useState<AppNotification | null>(null);
+  /**
+   * 스누즈 직접 지정 대상(2026-08-07). detail과 같은 이유로 **행 스냅샷을 들고 있는다** —
+   * id만 두면 다이얼로그가 열린 동안 실시간 도착·읽음 처리로 rows가 갱신될 때 대상이
+   * 사라져 팝업이 저절로 닫힌다.
+   */
+  const [snoozeTarget, setSnoozeTarget] = useState<AppNotification | null>(null);
 
   const panelRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -359,6 +367,8 @@ export function NotificationsView() {
         }
       />
 
+      <PushPermissionBanner />
+
       <div className="notif__toolbar">
         <Tabs
           tabs={tabs}
@@ -429,6 +439,9 @@ export function NotificationsView() {
                       snoozeNotification(n.id, untilIso),
                     )
                   }
+                  // 다이얼로그는 목록이 소유한다 — 행마다 두면 rows 수만큼 포털이 생기고,
+                  // 쪽을 넘겨 행이 언마운트되면 열려 있던 팝업이 통째로 사라진다.
+                  onSnoozeCustom={() => setSnoozeTarget(n)}
                   onUnsnooze={() =>
                     void runRowAction(n.id, () => unsnoozeNotification(n.id))
                   }
@@ -476,6 +489,25 @@ export function NotificationsView() {
           now={now}
           onClose={() => setDetail(null)}
           onNavigate={navigateFromDetail}
+        />
+      )}
+
+      {snoozeTarget && (
+        <SnoozeCustomDialog
+          key={snoozeTarget.id}
+          open
+          notificationTitle={snoozeTarget.title}
+          timeZone={timeZone}
+          now={now}
+          busy={pendingId === snoozeTarget.id}
+          onClose={() => setSnoozeTarget(null)}
+          onConfirm={(untilIso) => {
+            const id = snoozeTarget.id;
+            // 먼저 닫는다 — 성공 후 닫으면 invalidateAll 재조회가 끝날 때까지 팝업이
+            // 남아 "눌렀는데 반응이 없다"로 보인다. 실패는 runRowAction이 토스트로 알린다.
+            setSnoozeTarget(null);
+            void runRowAction(id, () => snoozeNotification(id, untilIso));
+          }}
         />
       )}
     </div>

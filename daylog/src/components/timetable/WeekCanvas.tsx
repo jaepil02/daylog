@@ -644,6 +644,8 @@ export function WeekCanvas({
                 aria-selected={focused}
                 className={cn(
                   "tc-daychip",
+                  // 칸 배경도 주말 톤 — 포커스·오늘 표식이 배경을 다시 칠하므로 먼저 둔다
+                  kind && `tc-daychip--${kind}`,
                   focused && "tc-daychip--focus",
                   isToday && "tc-daychip--today",
                 )}
@@ -704,6 +706,8 @@ export function WeekCanvas({
                 isToday && "tc-dayhead--today",
                 focused && "tc-dayhead--focus",
                 off && "tc-dayhead--off",
+                // 칸 배경도 주말 톤. kind는 공휴일·휴가면 null이라 --leave가 그대로 우선한다
+                kind && `tc-dayhead--${kind}`,
                 (leave || holidayNames) && "tc-dayhead--leave",
               )}
               style={{ gridColumn: di + 2, gridRow: 1 }}
@@ -780,6 +784,11 @@ export function WeekCanvas({
           const col = di + 2;
           const off = settings.excludeWeekends && isWeekend(d);
           const focused = d === date && isDesktop && visibleDates.length > 1;
+          // 하루 열 전체를 주말 톤으로 칠한다(2026-08-07). 억제 규칙은 헤더와 **같아야
+          // 한다** — 공휴일·휴가인 날은 헤더가 그 표시를 우선하므로 열만 주말색이면
+          // 헤더와 본문이 서로 다른 사실을 말하게 된다.
+          const cellKind =
+            leaveByDate.get(d) || holidayByDate.get(d) ? null : weekendKind(d);
           return cellsByDay.get(d)!.map((cell) => {
             const excluded = isExcluded(cell.hm, settings.exclusions);
             const refKey = `${d}|${cell.hm}`;
@@ -799,6 +808,7 @@ export function WeekCanvas({
                   className={cn(
                     "tc-cell",
                     hourRow && "tc-cell--hour",
+                    cellKind && `tc-cell--${cellKind}`,
                     focused && "tc-cell--focuscol",
                   )}
                   style={{ gridColumn: col, gridRow: cell.row + ROW_OFFSET }}
@@ -848,6 +858,7 @@ export function WeekCanvas({
                   className={cn(
                     "tc-cell",
                     hourRow && "tc-cell--hour",
+                    cellKind && `tc-cell--${cellKind}`,
                     focused && "tc-cell--focuscol",
                   )}
                   style={{ gridColumn: col, gridRow: cell.row + ROW_OFFSET }}
@@ -916,6 +927,7 @@ export function WeekCanvas({
                 className={cn(
                   "tc-cell tc-cell--haslog",
                   hourRow && "tc-cell--hour",
+                  cellKind && `tc-cell--${cellKind}`,
                   focused && "tc-cell--focuscol",
                 )}
                 style={{

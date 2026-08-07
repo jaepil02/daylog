@@ -28,7 +28,7 @@ import {
   notificationKindLabel,
   snoozeOptions,
 } from "@/lib/notifications/meta";
-import { SNOOZABLE_KINDS, type AppNotification } from "@/lib/types";
+import { type AppNotification } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 interface NotificationRowProps {
@@ -46,6 +46,8 @@ interface NotificationRowProps {
   onOpen: () => void;
   onToggleRead: () => void;
   onSnooze: (untilIso: string) => void;
+  /** "날짜·시각 직접 지정…" 선택 — 행은 다이얼로그를 소유하지 않고 열기만 요청한다 */
+  onSnoozeCustom: () => void;
   onUnsnooze: () => void;
   onDelete: () => void;
 }
@@ -60,6 +62,7 @@ export function NotificationRow({
   onOpen,
   onToggleRead,
   onSnooze,
+  onSnoozeCustom,
   onUnsnooze,
   onDelete,
 }: NotificationRowProps) {
@@ -69,21 +72,29 @@ export function NotificationRow({
   const resurfaced = isResurfaced(n, now);
   const relative = formatRelativeTime(n.createdAt, timeZone, now);
   const absolute = formatAbsoluteTime(n.createdAt, timeZone);
-  const snoozable = SNOOZABLE_KINDS.has(n.kind);
 
   const items: MenuItem[] = [];
-  // 스누즈는 **행동 요구형에만** 낸다(설계 alarm.md §4.2 — 정보성 알림에는 버튼 자체를
-  // 렌더하지 않는다). 이미 읽은 알림도 제외한다 — 읽음 처리된 알림은 스누즈 대상이 아니다.
-  if (snoozable && unread && !snoozed) {
-    for (const option of snoozeOptions(now, timeZone, workStart)) {
-      items.push({
-        icon: "snooze",
-        label: option.label,
-        onSelect: () => onSnooze(option.untilIso),
-        disabled: busy,
-      });
-    }
+  // 스누즈는 **모든 알림에 낸다**(2026-08-07 F-NTF-06 개정 — 종전에는 행동 요구형 6종·미읽음
+  // 한정이었고, 그 결과 계정에 따라 메뉴에 스누즈가 한 번도 뜨지 않았다. 근거는 types.ts의
+  // SNOOZABLE_KINDS 삭제 주석). 이미 스누즈 중이어도 프리셋을 그대로 내 **시각 재설정**이
+  // 되게 한다 — 30분 미뤘다가 더 미루려면 해제 후 다시 걸어야 하는 왕복이 사라진다.
+  for (const option of snoozeOptions(now, timeZone, workStart)) {
+    items.push({
+      icon: "snooze",
+      label: option.label,
+      onSelect: () => onSnooze(option.untilIso),
+      disabled: busy,
+    });
   }
+  // 직접 지정(2026-08-07) — 프리셋 4종은 "얼마나 미룰까"만 고르게 한다. 다음 주 화요일
+  // 회의 직전 같은 시점은 어느 프리셋에도 없어 사용자가 시각을 직접 정할 표면이 필요하다.
+  // 프리셋 바로 뒤에 두어 "미루기" 항목끼리 모이게 한다(삭제 앞 구분선이 경계다).
+  items.push({
+    icon: "edit_calendar",
+    label: "날짜·시각 직접 지정…",
+    onSelect: onSnoozeCustom,
+    disabled: busy,
+  });
   if (snoozed) {
     items.push({
       icon: "notifications_active",

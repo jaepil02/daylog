@@ -46,6 +46,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { Icon } from "@/components/ui/Icon";
 import { SegmentedButton } from "@/components/ui/SegmentedButton";
 import { Select } from "@/components/ui/Select";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -182,6 +183,19 @@ export default function EfficiencyPage() {
    * 주말·휴무일(totalSlots=0) 제외, score=null인 날은 선 끊김 (F-EFF-05).
    * 본인·팀원 두 경로 모두 by_day에 score가 실려 있어(0670) 분기 없이 그대로 쓴다.
    */
+  /**
+   * 실효 시작일 — 산식 코어(db_migration/0880)가 산출 구간을 **계정 생성일로 클램프**하므로
+   * 요청한 시작일보다 뒤일 수 있다. 그 사실을 알리지 않으면 "이번 달인데 분모가 왜 이렇게
+   * 작지?"가 된다.
+   *
+   * 값을 새로 배선하지 않고 이미 받은 응답에서 읽는다 — 일자별 행은 실효 구간 **전 일자**를
+   * 담으므로(주말·휴무일도 totalSlots 0으로 포함된다) 첫 행의 날짜가 곧 실효 시작일이다.
+   * 본인 경로(calc_efficiency)와 팀원 경로(member_summary.by_day)가 같은 core CTE에서 나와
+   * 두 경로 모두 이 성질을 만족한다.
+   */
+  const effectiveFrom = summary?.days[0]?.day ?? null;
+  const clampedToAccount = effectiveFrom !== null && effectiveFrom > from;
+
   const trendData = useMemo<EffTrendPoint[]>(() => {
     if (!summary) return [];
     return summary.days
@@ -361,6 +375,16 @@ export default function EfficiencyPage() {
               className="w-44"
             />
           </div>
+        )}
+
+        {/* 계정 생성일 클램프 안내 — 요청 구간보다 실효 구간이 좁을 때만 낸다.
+            대상자가 팀원이면 그 팀원의 계정 생성일이므로 주어를 넣지 않는다. */}
+        {clampedToAccount && (
+          <p className="mb-3 flex items-center gap-1.5 text-body-sm text-on-surface-variant">
+            <Icon name="info" size={16} />
+            계정이 만들어진 {formatMd(effectiveFrom!)}부터 계산했습니다 — 그 이전
+            기간은 분모에 넣지 않습니다.
+          </p>
         )}
 
         {/* 대상자 셀렉트 — 리더·admin만 렌더한다(팀원에게는 존재 자체를 노출하지 않는다) */}

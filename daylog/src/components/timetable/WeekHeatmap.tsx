@@ -379,6 +379,8 @@ export function WeekHeatmap({
                   "wh-day",
                   isToday && "wh-day--today",
                   off && "wh-day--off",
+                  // 칸 배경도 주말 톤 — 호버가 배경을 다시 칠하므로 그보다 먼저 둔다
+                  kind && `wh-day--${kind}`,
                   hover?.day === d && "wh-day--hover",
                 )}
                 onClick={() => onDayOpen(d)}
@@ -448,6 +450,9 @@ export function WeekHeatmap({
                     ? catById.get(primary.categoryId)
                     : undefined;
                   const off = settings.excludeWeekends && isWeekend(d);
+                  // 주말 칸 톤(2026-08-07). 기록이 있는 셀은 카테고리 색이 정본이라
+                  // 얹지 않는다 — 주말 표시가 기록 색을 덮으면 히트맵이 읽히지 않는다.
+                  const cellKind = weekendKind(d);
                   const dimmed =
                     filterActive && !!log && isRecorded(log) && !logInFilter(log);
                   // 연속 블록 시각 연결 — 같은 대표 카테고리 인접 셀의 틈을 잇는다
@@ -485,6 +490,7 @@ export function WeekHeatmap({
                         category && "wh-cell--cat",
                         log?.skipped && "wh-cell--skipped",
                         !log && excluded && "wh-cell--excluded",
+                        !log && !excluded && cellKind && `wh-cell--${cellKind}`,
                         !log && off && "wh-cell--offday",
                         !log &&
                           (hm < workStart || hm >= workEnd) &&

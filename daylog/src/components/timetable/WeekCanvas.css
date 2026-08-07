@@ -244,11 +244,34 @@
   background: var(--color-error-container);
 }
 
-/* ── 주말 강조 (토=청·일=적, 한국 달력 관례, 2026-08-06) ──
+/* ── 주말 강조 (토=청·일=적, 한국 달력 관례, 2026-08-06 / 칸 확장 2026-08-07) ──
    weekendKind()(lib/time.ts)의 판정 결과를 WeekCanvas.tsx가 modifier로 얹는다.
    공휴일·휴가가 있는 날은 위 tc-dayhead--leave가 우선이라 이 클래스를 얹지 않는다.
    데스크톱 헤더는 직접 클래스가 있어 단일 셀렉터로 충분하고(같은 파일 내 뒤 선언이 우선),
-   모바일 칩은 태그 셀렉터(.tc-daychip b)가 이미 색을 정하므로 특이도를 맞춰 덮어쓴다. */
+   모바일 칩은 태그 셀렉터(.tc-daychip b)가 이미 색을 정하므로 특이도를 맞춰 덮어쓴다.
+
+   2026-08-07 — 글자만이 아니라 **칸도 칠한다**. 헤더 칸은 container를, 아래 하루 세로 열은
+   한 단 옅은 판(--color-*-surface)을 쓴다. 두 값은 같은 색상각이라 한 톤으로 읽히고,
+   면적이 수십 배 차이 나는 곳에 같은 채도를 깔지 않는다(globals.css 토큰 주석). */
+.tc-dayhead--sat {
+  background: var(--color-saturday-container);
+}
+.tc-dayhead--sun {
+  background: var(--color-sunday-container);
+}
+
+/* 호버는 배경을 통째로 덮는다(.tc-dayhead:hover) — 주말 칸에서는 같은 색 계열 안에서
+   한 단 진해지게 덮어써, 호버 순간 주말 색이 사라졌다가 돌아오는 깜빡임을 없앤다.
+   **6%인 이유**: 이 배경 위에 놓이는 요일·날짜 글자가 accent 색(--color-saturday/-sunday)이라
+   틴트를 진하게 할수록 대비가 깎인다. 실측(2026-08-07) 6% = 토 4.61:1 · 일 4.91:1로 AA를
+   여유 있게 넘기고, 10%부터 4.37:1로 미달한다. 호버는 보조 어포던스라 여유 쪽을 택했다. */
+.tc-dayhead--sat:hover {
+  background: color-mix(in srgb, var(--color-saturday) 6%, var(--color-saturday-container));
+}
+.tc-dayhead--sun:hover {
+  background: color-mix(in srgb, var(--color-sunday) 6%, var(--color-sunday-container));
+}
+
 .tc-dayhead__dow--sat {
   color: var(--color-saturday);
 }
@@ -260,6 +283,23 @@
 }
 .tc-dayhead__num--sun {
   color: var(--color-sunday);
+}
+
+/* 주말 칸 위의 "주말 제외" 합계 글자 대비 복구 — outline(#767680)은 흰 배경에서도 4.27:1로
+   AA(4.5:1) 미달이었고 주말 container 위에서는 3.48:1까지 떨어진다(2026-08-07 실측).
+   톤다운 의도는 유지하되 on-surface-variant(7.25:1)로 올린다. */
+.tc-dayhead--off.tc-dayhead--sat .tc-dayhead__total,
+.tc-dayhead--off.tc-dayhead--sun .tc-dayhead__total {
+  color: var(--color-on-surface-variant);
+}
+
+/* 모바일 칩도 칸을 칠한다 (2026-08-07) — 칩은 작은 면적이라 헤더 칸과 같은 container다.
+   기본 배경(.tc-daychip)이 surface-container-low라 특이도 동률에서 뒤 선언으로 이긴다. */
+.tc-daychip--sat {
+  background: var(--color-saturday-container);
+}
+.tc-daychip--sun {
+  background: var(--color-sunday-container);
 }
 
 .tc-daychip__dow--sat {
@@ -350,6 +390,24 @@
   background: color-mix(in srgb, var(--color-primary) 3%, transparent);
 }
 
+/* 주말 하루 열 (2026-08-07) — 헤더 칸과 같은 색상각의 한 단 옅은 판.
+   기록 블록(.tc-log)·건너뜀·제외 밴드는 자기 배경을 갖고 이 위에 얹히므로 색이 섞이지
+   않는다. 공휴일·휴가인 날은 WeekCanvas.tsx가 modifier를 얹지 않아 기존 회색 처리가 남는다. */
+.tc-cell--sat {
+  background: var(--color-saturday-surface);
+}
+.tc-cell--sun {
+  background: var(--color-sunday-surface);
+}
+
+/* 포커스 컬럼이 주말이면 배경이 서로를 덮는다 — 주말 판 위에 포커스 3%를 얹어 둘 다 산다 */
+.tc-cell--focuscol.tc-cell--sat {
+  background: color-mix(in srgb, var(--color-primary) 3%, var(--color-saturday-surface));
+}
+.tc-cell--focuscol.tc-cell--sun {
+  background: color-mix(in srgb, var(--color-primary) 3%, var(--color-sunday-surface));
+}
+
 @keyframes tc-flash {
   0% {
     background: var(--color-primary-container);
@@ -399,6 +457,25 @@
 .tc-empty--off {
   background: var(--color-surface-container-low);
   opacity: 0.75;
+}
+
+/* 주말 칸에서는 위 회색을 걷어낸다 (2026-08-07) — .tc-empty는 칸을 100% 채우므로 그대로
+   두면 회색이 주말 판을 통째로 덮어 "칸 색"이 보이지 않는다. --off는 정의상 주말에만
+   붙으므로(excludeWeekends) 그 음영이 하던 "이 열은 근무일이 아니다"라는 표시는 주말
+   색 자체가 이미 하고 있다 — 회색을 겹칠 이유가 없다.
+   근무 외 시간대(--offhours)는 요일이 아니라 **시간** 축이라 밴드를 남겨야 한다.
+   회색 대신 같은 색상각 안에서 한 단 진하게 눌러, 주말 색을 잃지 않고 띠를 보존한다. */
+.tc-cell--sat .tc-empty--off,
+.tc-cell--sun .tc-empty--off {
+  background: transparent;
+  opacity: 1;
+}
+
+.tc-cell--sat .tc-empty--offhours {
+  background: color-mix(in srgb, var(--color-saturday) 8%, var(--color-saturday-surface));
+}
+.tc-cell--sun .tc-empty--offhours {
+  background: color-mix(in srgb, var(--color-sunday) 8%, var(--color-sunday-surface));
 }
 
 /* 휴가·공휴일 슬롯 — 회색 비활성(PV-12). 커서·호버를 죽여 "누를 수 있는 칸"으로 보이지 않게 한다 */

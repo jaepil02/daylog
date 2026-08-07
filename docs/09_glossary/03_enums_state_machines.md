@@ -2,6 +2,7 @@
 
 > **대상**: DayLog enum 17종 전값 + 주요 상태전이
 > **작성일**: 2026-07-29
+> **개정일**: 2026-08-07 — **project_status에 자동 전이 1갈래 신설**(db_migration/0870): 태스크·이슈·프로젝트 귀속 타임테이블 슬롯이 생기면 PLANNED → ACTIVE. enum 종수·라벨 수는 그대로다(전이 규칙만 바뀌었다)
 > **개정일**: 2026-08-06 — 버그리포트 축(db_migration/0800) 반영: **bug_report_status 신설**로 enum 16종·라벨 69에서 **17종·라벨 72**로 재확정(라이브 pg_enum 실측 2026-08-06 — 타입 17 · 라벨 72). 버그리포트 상태머신 추가 · **notifications.kind 유니온을 17종 → 29종으로 정정**(종전 서술이 크론형 4종·프로젝트 2종·문서 3종·버그리포트 3종을 반영하지 못한 낡은 값이었다)
 > **개정일**: 2026-08-02(2차) — document_type·document_version_status(db_migration/0740) · milestone_phase(0770) 신설로 enum 13종·라벨 50에서 **16종·라벨 69**로 재확정. 문서 버전 상태머신 추가 · VIEWER 권한 차이가 can_author_project(0750)로 DB 강제가 됐음을 정정
 > **개정일**: 2026-08-02 — project_status·project_role(db_migration/0700) 신설로 enum 11종·라벨 42에서 **13종·라벨 50**으로 재확정
@@ -48,7 +49,7 @@ task_links.link_type이 쓰는 4값이며 기본값은 FS다. 화살표 방향�
 
 ### project_status·project_role — 조직 역할과 독립된 실행 축
 
-**project_status 4값**은 프로젝트 수명주기다 — PLANNED(수주·준비) → ACTIVE(수행) → ON_HOLD(중단) → CLOSED(종료). **전이 제약을 두지 않아** 어느 상태에서든 나머지 3개로 갈 수 있고 전환은 admin 전용(projects_column_guard)이다. CLOSED가 되면 신규 인력 투입이 project.closed로 막히고 과투입 합계 계산에서도 빠진다. 보관(archived_at)은 상태가 아니라 **별도의 soft delete 축**이라 두 값이 함께 걸릴 수 있다.
+**project_status 4값**은 프로젝트 수명주기다 — PLANNED(수주·준비) → ACTIVE(수행) → ON_HOLD(중단) → CLOSED(종료). **전이 제약을 두지 않아** 어느 상태에서든 나머지 3개로 갈 수 있고 **수동 전환은 admin 전용**(projects_column_guard)이다. 여기에 **자동 전이 1갈래**가 있다(0870 · 2026-08-07): 그 프로젝트에 태스크가 귀속되거나 그 태스크에 이슈가 등록되거나 프로젝트에 귀속된 타임테이블 슬롯 항목(work_log_entries.project_id)이 생기면 **PLANNED → ACTIVE**로 넘어간다. 단조이며 한 방향뿐이라 ON_HOLD·CLOSED·보관 상태는 자동으로 덮이지 않고 되돌림도 없다. 쓰기 주체는 private.activate_project(definer)이며 가드는 트랜잭션 로컬 GUC app.project_auto_activate와 전이 방향을 함께 확인해 이 한 갈래만 연다(정본 [../05_database/15_projects.md](../05_database/15_projects.md) "자동 착수 전환"). CLOSED가 되면 신규 인력 투입이 project.closed로 막히고 과투입 합계 계산에서도 빠진다. 보관(archived_at)은 상태가 아니라 **별도의 soft delete 축**이라 두 값이 함께 걸릴 수 있다.
 
 **project_role 4값**은 프로젝트 역할이며 **user_role(LEADER·MEMBER)과 완전 독립**이다 — 두 enum은 서로를 참조하지 않고 계층 관계도 없다. 한 사람이 A팀 MEMBER이면서 P26-001의 PM일 수 있다.
 

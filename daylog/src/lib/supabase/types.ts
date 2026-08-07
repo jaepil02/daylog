@@ -1,20 +1,3 @@
-// Supabase 생성 타입 — MCP generate_typescript_types 산출(프로젝트 xedtonibrcuihfjzdrfw).
-// 스키마 변경 시 재생성한다. 도메인 타입(camelCase)은 @/lib/types, 매핑은 @/lib/data/mappers.
-// 2026-08-02 재생성(2차) — 산출물 버전관리 도입(0740~0770·1010): documents·document_versions·
-// document_access_logs·project_milestones 테이블, document_type·document_version_status·
-// milestone_phase enum, tasks.milestone_id, RPC 5종(register_document·add_document_version·
-// request_document_review·review_document_version·log_document_access).
-//
-// ⚠ 2026-08-06 **수기 추가**(버그리포트 웨이브 · 계약 .omc/handoffs/bug_reports_contract.md §1) —
-//   재생성 산출이 아니다. 마이그레이션(0800·0810·0820·1020·1030)이 라이브에 적용된 뒤
-//   MCP generate_typescript_types로 재생성하면 이 블록들은 자동 산출로 대체된다.
-//   수기 추가분에는 `// [수기 추가 2026-08-06]` 표식을 달아 두었다:
-//     · Tables.bug_reports · Tables.bug_report_attachments
-//     · Tables.profiles.is_sys_admin(Row/Insert/Update)
-//     · Enums.bug_report_status · Functions.update_bug_report_status
-//   Relationships의 FK 이름은 DDL 기본 규칙(`{table}_{column}_fkey`) 추정값이다 — 임베드 힌트
-//   (`select("*, rel!fk_name(*)")`)로는 쓰지 않으며, 조회는 2쿼리 조합으로 간다(data/bug-reports.ts).
-
 export type Json =
   | string
   | number
@@ -130,7 +113,6 @@ export type Database = {
         }
         Relationships: []
       }
-      // [수기 추가 2026-08-06] 0800_bug_reports.sql — append-only(updated_at 없음)
       bug_report_attachments: {
         Row: {
           created_at: string
@@ -172,7 +154,6 @@ export type Database = {
           },
         ]
       }
-      // [수기 추가 2026-08-06] 0800_bug_reports.sql
       bug_reports: {
         Row: {
           content: string
@@ -634,7 +615,6 @@ export type Database = {
           email: string
           id: string
           is_admin: boolean
-          // [수기 추가 2026-08-06] 0800_bug_reports.sql — sys_admin 축(기존 is_admin과 별개)
           is_sys_admin: boolean
           onboarded_at: string | null
           timezone: string
@@ -649,7 +629,6 @@ export type Database = {
           email: string
           id: string
           is_admin?: boolean
-          // [수기 추가 2026-08-06] 0800_bug_reports.sql
           is_sys_admin?: boolean
           onboarded_at?: string | null
           timezone?: string
@@ -664,7 +643,6 @@ export type Database = {
           email?: string
           id?: string
           is_admin?: boolean
-          // [수기 추가 2026-08-06] 0800_bug_reports.sql
           is_sys_admin?: boolean
           onboarded_at?: string | null
           timezone?: string
@@ -849,6 +827,39 @@ export type Database = {
           start_date?: string | null
           status?: Database["public"]["Enums"]["project_status"]
           updated_at?: string
+        }
+        Relationships: []
+      }
+      push_subscriptions: {
+        Row: {
+          auth: string
+          created_at: string
+          endpoint: string
+          id: string
+          last_used_at: string | null
+          p256dh: string
+          user_agent: string | null
+          user_id: string
+        }
+        Insert: {
+          auth: string
+          created_at?: string
+          endpoint: string
+          id?: string
+          last_used_at?: string | null
+          p256dh: string
+          user_agent?: string | null
+          user_id: string
+        }
+        Update: {
+          auth?: string
+          created_at?: string
+          endpoint?: string
+          id?: string
+          last_used_at?: string | null
+          p256dh?: string
+          user_agent?: string | null
+          user_id?: string
         }
         Relationships: []
       }
@@ -1608,7 +1619,6 @@ export type Database = {
           user_id: string
         }[]
       }
-      // [수기 추가 2026-08-06] 0820_rpc_bug_reports.sql — sys_admin 전용 상태 전이(definer)
       update_bug_report_status: {
         Args: {
           p_report_id: string
@@ -1636,7 +1646,6 @@ export type Database = {
         | "EFFICIENCY"
         | "LEAVE"
         | "SCHEDULE"
-      // [수기 추가 2026-08-06] 0800_bug_reports.sql
       bug_report_status: "PENDING" | "IN_PROGRESS" | "RESOLVED"
       document_type:
         | "REQ"
@@ -1809,6 +1818,7 @@ export const Constants = {
         "LEAVE",
         "SCHEDULE",
       ],
+      bug_report_status: ["PENDING", "IN_PROGRESS", "RESOLVED"],
       document_type: [
         "REQ",
         "DESIGN",

@@ -32,6 +32,26 @@
   border-bottom: 1px solid var(--color-outline-variant);
 }
 
+/* OS 알림 권한 안내(2026-08-07) — 툴바 위 한 줄. 정보성이라 surface-container 톤이고
+   경고색을 쓰지 않는다: 권한이 없어도 알림 기록은 그대로 쌓이므로 오류 상황이 아니다. */
+.notif__push-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border-radius: var(--radius-m3-sm);
+  background: var(--color-surface-container);
+  color: var(--color-on-surface-variant);
+  font-size: var(--text-body-sm);
+}
+
+.notif__push-banner-text {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
 .notif__tabs {
   border-bottom: none;
 }

@@ -804,10 +804,16 @@ function isRangeNotSatisfiable(error: { code?: string } | null): boolean {
 /**
  * 알림 목록 — 서버측 필터·range(F-NTF `/notifications` 화면). null=로딩.
  *
- * tab 판정식(계약 §3 그대로):
+ * tab 판정식:
  *   unread  = read_at IS NULL AND (snooze_until IS NULL OR snooze_until <= now())
- *   snoozed = read_at IS NULL AND snooze_until > now()
+ *   snoozed = snooze_until > now()            ← 2026-08-07 F-NTF-06 개정
  *   all     = 전체(탭 필터 없음)
+ *
+ * **스누즈됨에서 read_at IS NULL을 뺀 이유**: 읽은 알림도 스누즈할 수 있게 되면서
+ * (types.ts SNOOZABLE_KINDS 삭제 주석) 그 조건을 남기면 방금 미뤄 둔 알림이 어느 탭에도
+ * 보이지 않는다 — 미룬 것을 되찾을 표면이 사라진다. **미읽음 탭과 벨 배지의 판정식은
+ * 그대로다**(미읽음 ∧ 비스누즈). 두 탭이 겹치지 않는 성질도 유지된다 — 미읽음은
+ * 비스누즈만, 스누즈됨은 스누즈만 담기 때문이다.
  * group이 있으면 kind in NOTIFICATION_GROUP_KINDS[group]로 좁힌다. 정렬 created_at desc(+id 동률 tie-break).
  *
  * **PGRST103 방어**: 목록이 줄어 현재 page가 범위를 벗어나면 PostgREST가 200 빈 배열이 아니라
@@ -841,7 +847,7 @@ export function useNotifications(
             .is("read_at", null)
             .or(`snooze_until.is.null,snooze_until.lte.${nowIso}`);
         } else if (tab === "snoozed") {
-          q = q.is("read_at", null).gt("snooze_until", nowIso);
+          q = q.gt("snooze_until", nowIso);
         }
         if (group) q = q.in("kind", NOTIFICATION_GROUP_KINDS[group]);
         return q;

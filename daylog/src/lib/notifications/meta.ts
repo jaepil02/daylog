@@ -12,7 +12,7 @@
 
 import { differenceInCalendarDays, format } from "date-fns";
 import { fromZonedTime, toZonedTime } from "date-fns-tz";
-import { toDateStr } from "@/lib/time";
+import { pad2, TIME_STEP_MINUTES, toDateStr } from "@/lib/time";
 import {
   NOTIFICATION_GROUP_KINDS,
   type AppNotification,
@@ -195,18 +195,28 @@ export function notificationLinkLabel(linkPath: string): string {
 // ── 상태 판정 ───────────────────────────────────────────────────────────────
 
 /**
- * 재부상 — 스누즈가 만료됐는데 아직 읽지 않은 알림(계약 §4 "다시 알림" 라벨 조건).
+ * 재부상 — 스누즈가 만료된 알림(계약 §4 "다시 알림" 라벨 조건).
  * 서버는 조회 시점 필터로만 재부상을 구현하므로(alarm.md §4.3) 라벨 판정도 클라이언트가 한다.
+ *
+ * **읽음 여부를 보지 않는다**(2026-08-07 F-NTF-06 개정). 읽은 알림도 스누즈할 수 있게 되면서
+ * 두 판정에서 읽음 조건을 함께 걷어냈다 — 여기만 남기면 "읽은 알림을 미뤄 뒀는데 만료돼도
+ * 아무 표시가 없는" 상태가 되어 스누즈가 사실상 무의미해진다.
  */
 export function isResurfaced(n: AppNotification, now: Date): boolean {
-  if (n.readAt !== null || n.snoozeUntil === null) return false;
+  if (n.snoozeUntil === null) return false;
   const until = new Date(n.snoozeUntil).getTime();
   return Number.isFinite(until) && until <= now.getTime();
 }
 
-/** 스누즈 중 — 미읽음이면서 스누즈 만료 전 */
+/**
+ * 스누즈 중 — 스누즈 만료 전.
+ *
+ * 읽음 여부는 보지 않는다(위 isResurfaced와 같은 축). 미읽음 배지·미읽음 탭은 여전히
+ * `미읽음 ∧ 비스누즈`라 읽은 알림이 그쪽으로 새지 않는다 — 이 판정이 넓어져도 배지 수는
+ * 변하지 않는다.
+ */
 export function isSnoozed(n: AppNotification, now: Date): boolean {
-  if (n.readAt !== null || n.snoozeUntil === null) return false;
+  if (n.snoozeUntil === null) return false;
   const until = new Date(n.snoozeUntil).getTime();
   return Number.isFinite(until) && until > now.getTime();
 }
@@ -329,4 +339,68 @@ export function snoozeOptions(
     untilIso: morning.toISOString(),
   });
   return options;
+}
+
+// ── 직접 지정 스누즈 (2026-08-07) ───────────────────────────────────────────
+//
+// 프리셋 4종은 "얼마나 미룰까"를 고르게 하지만 "언제 다시 볼까"를 못 정한다 — 다음 주
+// 화요일 회의 직전, 이번 달 말 같은 시점은 30분·1시간·3시간·내일 아침 어디에도 없다.
+// 아래 두 헬퍼가 날짜·시각 입력을 저장용 UTC ISO로 옮기고 그 값이 쓸 수 있는지 판정한다.
+//
+// **환산 기준은 수신자 timezone이다**(파일 헤더의 표기 규약과 같은 축). 브라우저 로컬로
+// 환산하면 해외 체류 중인 사용자가 고른 "내일 09시"가 엉뚱한 시각이 된다.
+
+/** 직접 지정 입력의 검증 결과 — untilIso가 null이면 error에 사유가 담긴다 */
+export interface CustomSnoozeResult {
+  untilIso: string | null;
+  error: string | null;
+}
+
+/**
+ * 날짜(YYYY-MM-DD) + 시각(HH:MM)을 수신자 시간대로 해석해 UTC ISO로 옮긴다.
+ *
+ * **과거 시각을 막는 이유**: snooze_until이 과거면 조회 필터(snooze_until > now())가
+ * 곧바로 거짓이 되어 "미뤘는데 그대로 목록에 남아 있는" 상태가 된다 — 조작이 실패한 것도
+ * 아니고 성공한 것도 아닌 모습이라 사용자가 원인을 알 수 없다. 입력 단계에서 끊는다.
+ */
+export function customSnoozeToUtc(
+  dateStr: string,
+  timeStr: string,
+  timeZone: string,
+  now: Date = new Date(),
+): CustomSnoozeResult {
+  if (!dateStr || !timeStr) {
+    return { untilIso: null, error: "날짜와 시각을 모두 선택하세요." };
+  }
+  const target = fromZonedTime(`${dateStr}T${timeStr}:00`, timeZone);
+  if (Number.isNaN(target.getTime())) {
+    return { untilIso: null, error: "올바른 날짜·시각이 아닙니다." };
+  }
+  if (target.getTime() <= now.getTime()) {
+    return { untilIso: null, error: "지금보다 뒤의 시각을 선택하세요." };
+  }
+  return { untilIso: target.toISOString(), error: null };
+}
+
+/**
+ * 직접 지정 다이얼로그의 초기값 — 수신자 시간대 기준 **1시간 뒤를 10분 격자로 올림**한다.
+ *
+ * 격자를 맞추는 이유는 time 입력의 step과 어긋나면(예: 14:37) 브라우저가 값을 유효하지
+ * 않다고 보아 저장 시점에 빈 문자열을 돌려주기 때문이다(TIME_STEP_MINUTES와 같은 축).
+ * 1시간 뒤인 것은 프리셋과 겹치되 "지금보다 뒤"라는 유효 조건을 항상 만족하는 값이라
+ * 다이얼로그가 열리자마자 에러 상태로 시작하지 않는다.
+ */
+export function defaultCustomSnooze(
+  now: Date,
+  timeZone: string,
+): { date: string; time: string } {
+  const zoned = toZonedTime(new Date(now.getTime() + 60 * 60_000), timeZone);
+  const step = TIME_STEP_MINUTES;
+  const minutes = Math.ceil(zoned.getMinutes() / step) * step;
+  // 올림이 60분이 되면 시가 넘어간다 — Date에 맡겨 날짜 경계까지 함께 굴린다
+  zoned.setMinutes(minutes, 0, 0);
+  return {
+    date: toDateStr(zoned),
+    time: `${pad2(zoned.getHours())}:${pad2(zoned.getMinutes())}`,
+  };
 }

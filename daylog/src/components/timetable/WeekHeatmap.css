@@ -268,10 +268,36 @@
   color: var(--color-on-primary);
 }
 
-/* ── 주말 강조 (토=청·일=적, 한국 달력 관례, 2026-08-06) ──
+/* ── 주말 강조 (토=청·일=적, 한국 달력 관례, 2026-08-06 / 칸 확장 2026-08-07) ──
    weekendKind()(lib/time.ts) 판정 결과를 WeekHeatmap.tsx가 modifier로 얹는다.
    이 화면은 공휴일·휴가를 표시하지 않아(WeekCanvas와 다름) 억제 대상이 없다.
-   오늘 표식(채운 원)이 우선이라 __date는 오늘이 아닐 때만 얹는다(TSX에서 조건부 적용). */
+   오늘 표식(채운 원)이 우선이라 __date는 오늘이 아닐 때만 얹는다(TSX에서 조건부 적용).
+
+   2026-08-07 — 칸도 칠한다. 요일 헤더 칸은 container(작은 면적), 슬롯 셀은 한 단 옅은
+   판(--color-*-surface)이다. 셀에 기록이 있으면 .wh-cell--cat이 카테고리 색을 갖고
+   TSX가 주말 modifier를 아예 얹지 않는다 — 히트맵의 정보 축은 카테고리 색이다. */
+.wh-day--sat {
+  background: var(--color-saturday-container);
+}
+.wh-day--sun {
+  background: var(--color-sunday-container);
+}
+
+/* 호버는 배경을 통째로 덮으므로(.wh-day:hover / --hover) 주말 칸에서는 같은 계열 안에서
+   한 단 진해지게 덮어써, 호버 순간 주말 색이 사라지는 깜빡임을 없앤다. */
+.wh-day--sat:hover,
+.wh-day--sat.wh-day--hover {
+  background: color-mix(in srgb, var(--color-saturday) 6%, var(--color-saturday-container));
+}
+.wh-day--sun:hover,
+.wh-day--sun.wh-day--hover {
+  background: color-mix(in srgb, var(--color-sunday) 6%, var(--color-sunday-container));
+}
+
+/* 셀(.wh-cell) 쪽 주말 규칙은 이 자리에 두지 않는다 — 아래 "셀" 절의
+   .wh-cell--today:not(…)(특이도 0,3,0)·--offday가 뒤에 와서 이겨 버린다.
+   셀 절 **끝**에 모아 뒀다(이 파일 하단 "주말 셀" 참조). */
+
 .wh-day__weekday--sat {
   color: var(--color-saturday);
 }
@@ -441,6 +467,39 @@
 
 .wh-cell--today:not(.wh-cell--cat):not(.wh-cell--skipped):not(.wh-cell--excluded) {
   background: var(--color-surface-container-high);
+}
+
+/* ── 주말 셀 (2026-08-07) ────────────────────────────
+   위쪽 "주말 강조" 절이 아니라 여기 있는 이유: --offday(0,1,0) · --today:not…(0,3,0)이
+   뒤에 선언돼 있어 위에서는 순서로도 특이도로도 이길 수 없다. 셀 절 끝에 모아
+   **순서로** 이기게 하고, --today만 특이도를 맞춰 따로 덮는다.
+
+   기록이 있는 셀에는 TSX가 modifier를 얹지 않는다(!log 조건) — 히트맵의 정보 축은
+   카테고리 색이고 주말 표시가 그것을 덮으면 화면이 읽히지 않는다. */
+.wh-cell--sat {
+  background: var(--color-saturday-surface);
+  opacity: 1;
+}
+.wh-cell--sun {
+  background: var(--color-sunday-surface);
+  opacity: 1;
+}
+
+/* 근무 외 시간대는 요일이 아니라 **시간** 축이라 밴드를 남긴다 — 회색 대신 같은 색상각
+   안에서 한 단 눌러, 주말 색을 잃지 않으면서 띠를 보존한다. */
+.wh-cell--sat.wh-cell--offhours {
+  background: color-mix(in srgb, var(--color-saturday) 8%, var(--color-saturday-surface));
+}
+.wh-cell--sun.wh-cell--offhours {
+  background: color-mix(in srgb, var(--color-sunday) 8%, var(--color-sunday-surface));
+}
+
+/* 오늘이 토·일인 주 — 오늘 컬럼 음영에 주말색이 지워지지 않게 한 단 진한 주말색으로 준다 */
+.wh-cell--today.wh-cell--sat:not(.wh-cell--cat):not(.wh-cell--skipped):not(.wh-cell--excluded) {
+  background: color-mix(in srgb, var(--color-saturday) 12%, var(--color-saturday-surface));
+}
+.wh-cell--today.wh-cell--sun:not(.wh-cell--cat):not(.wh-cell--skipped):not(.wh-cell--excluded) {
+  background: color-mix(in srgb, var(--color-sunday) 12%, var(--color-sunday-surface));
 }
 
 /* 현재 슬롯 링 (오늘 컬럼) */

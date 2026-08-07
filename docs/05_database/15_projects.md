@@ -2,7 +2,8 @@
 
 > **대상**: DayLog — 실행 축 2테이블(projects · project_members)
 > **작성일**: 2026-08-02
-> **원천**: db_migration/0700_projects.sql · 0710_project_rls.sql · 0720_tasks_project_axis.sql · 0730_rpc_projects.sql · 0731_user_allocation_totals.sql · 라이브 Supabase 실측(2026-08-02 Phase 1 적용 직후 — information_schema.columns · pg_constraint · pg_indexes · pg_policies qual 전문 · pg_proc prosecdef · pg_trigger)
+> **개정일**: 2026-08-07 — **자동 착수 전환(0870)** 반영: 실행 흔적(태스크·이슈·프로젝트 귀속 타임테이블 슬롯)이 생기면 PLANNED 프로젝트가 ACTIVE로 넘어간다. status는 여전히 admin 전용이며, 이 한 전이만 GUC 신호로 열린다 — projects_column_guard 재정의 · private.activate_project 신설 · 신호원 트리거 5종 신설
+> **원천**: db_migration/0700_projects.sql · 0710_project_rls.sql · 0720_tasks_project_axis.sql · 0730_rpc_projects.sql · 0731_user_allocation_totals.sql · **0870_project_auto_activate.sql** · 라이브 Supabase 실측(2026-08-02 Phase 1 적용 직후 — information_schema.columns · pg_constraint · pg_indexes · pg_policies qual 전문 · pg_proc prosecdef · pg_trigger / **2026-08-07 0870 적용 직후 — pg_trigger·pg_proc.proacl 재조회 + 비admin JWT 시뮬레이션 8케이스**)
 
 프로젝트는 팀을 대체하지 않고 **병존하는 실행 축**이다(D-30). 소유자 컬럼(user_id)이 없는 두 번째 테이블 군이며(앞은 categories · holidays · app_settings), 접근 판정을 소유가 아니라 **투입 여부**로 한다. 태스크는 team_id(NOT NULL)와 project_id(nullable) **2축 귀속**이 됐고 project_id NULL은 사내·간접 업무를 뜻한다.
 
@@ -31,7 +32,7 @@
 | code | text | N | **UQ** | 회사 차원 식별자 P{YY}-{NNN}. CHECK 정규식 ^P[0-9]{2}-[0-9]{3}$. 연도별 순번의 원자성은 create_project RPC가 진다 |
 | name | text | N | | 프로젝트명. CHECK 1~50자 |
 | client_name | text | Y | | 고객사. CHECK NULL이거나 1~50자. NULL은 사내 과제로 표시한다 |
-| status | project_status | N | | PLANNED · ACTIVE · ON_HOLD · CLOSED. DEFAULT 'PLANNED'. 변경은 admin 전용(projects_column_guard) |
+| status | project_status | N | | PLANNED · ACTIVE · ON_HOLD · CLOSED. DEFAULT 'PLANNED'. 변경은 admin 전용(projects_column_guard). **예외 1갈래 — PLANNED → ACTIVE는 실행 흔적이 생기면 자동 전환된다(0870)** |
 | start_date | date | Y | | 계약 시작일 |
 | end_date | date | Y | | 계약 종료일. CHECK 한쪽이라도 NULL이거나 end_date ≥ start_date |
 | manager_id | uuid | Y | FK → auth.users.id (**SET NULL**) | PM. 지정·변경은 admin 전용. 계정 삭제 시 NULL — 프로젝트는 남고 공백은 handover_user의 PM 승계가 막는다 |
@@ -43,12 +44,12 @@
 
 - **13컬럼이다.** CHECK 5종: projects_code_format_chk · projects_name_len_chk · projects_client_len_chk · projects_desc_len_chk · projects_period_chk. UNIQUE 1종: projects_code_uniq. FK 2종(manager_id · created_by 모두 SET NULL).
 - 인덱스 4종: projects_pkey · projects_code_uniq(UQ) · projects_status_idx(status) · projects_manager_idx(manager_id). 상태 필터와 "내가 PM인 프로젝트" 두 조회 방향에 각각 대응한다.
-- 트리거 2종: **projects_set_updated_at**(BEFORE UPDATE) · **projects_column_guard**(BEFORE UPDATE).
+- 트리거 2종: **projects_set_updated_at**(BEFORE UPDATE) · **projects_column_guard**(BEFORE UPDATE). 자동 착수 전환의 트리거는 projects가 아니라 **신호가 발생하는 쪽 3테이블**(tasks · task_issues · work_log_entries)에 붙는다 — 아래 "자동 착수 전환" 절.
 - **코드 형식은 CHECK가, 순번은 RPC가 나눠 진다.** CHECK는 P26-001 같은 모양만 강제하고 "그 해의 다음 번호"는 create_project가 advisory xact lock 안에서 정한다 — 클라이언트 직접 INSERT 경로가 admin 전용이라 충돌 창이 좁다.
 - **소유자 컬럼이 없다.** created_by는 감사용이고 접근 판정에 쓰이지 않는다 — 읽기는 투입·관리자·팀장 3축, 쓰기는 admin 또는 manager_id 본인이다.
 - **PM 컬럼(manager_id)과 PM 역할(project_members.role = 'PM')이 둘 다 있다.** manager_id는 "이 프로젝트의 책임자가 누구인가"의 정본이고 role은 권한 판정 축이다. create_project가 둘을 같은 트랜잭션에서 맞추고 handover_user의 승계도 둘을 함께 옮긴다 — **둘이 갈라지면 manager_id인데 권한이 없는 상태가 된다**(is_project_manager가 role만 보기 때문이다).
 - **삭제 경로는 두 갈래다.** 통상은 archived_at(soft delete)이고 하드 삭제는 admin에게 RLS로 열려 있으나 **UI 표면이 없다**. tasks.project_id의 FK가 RESTRICT라 태스크가 걸린 프로젝트는 실제로 지워지지도 않는다.
-- 라이브 1행(2026-08-02): P26-001 그룹웨어 구축(PLANNED).
+- 라이브 1행(2026-08-07 실측): P26-001 Test-PLM(**ACTIVE** — 태스크 2 · 공수 항목 54를 갖고 있어 0870 규칙과 이미 일치한다. 그래서 0870의 백필 UPDATE는 이 환경에서 0행이었다).
 
 ### 25. project_members — 프로젝트 투입
 
@@ -113,13 +114,63 @@ RLS 정책이 project_members를 직접 서브쿼리하면 project_members 자�
 
 | 트리거 | definer | 부착 | 내용 | 에러 |
 |--------|:-------:|------|------|------|
-| **projects_column_guard** | ✗ | projects BEFORE UPDATE | code · manager_id · status · archived_at 중 하나라도 바뀌면 admin인지 검사한다. auth.uid()가 NULL인 경로(마이그레이션·service role)는 신뢰 경로로 통과 | project.field_locked |
+| **projects_column_guard** | ✗ | projects BEFORE UPDATE | code · manager_id · archived_at 중 하나라도 바뀌면 admin인지 검사한다. **status는 별도 분기(0870)** — admin이거나, GUC app.project_auto_activate='1'이면서 전이가 정확히 PLANNED → ACTIVE일 때만 통과한다. auth.uid()가 NULL인 경로(마이그레이션·service role)는 신뢰 경로로 통과 | project.field_locked |
 | **tasks_project_link_guard** | **✔** | tasks BEFORE UPDATE OF project_id (WHEN project_id가 실제로 바뀔 때) | 그 태스크에 걸린 링크의 **반대쪽 태스크와 project_id가 달라지면 변경 자체를 거부**한다. 링크를 자동 삭제하지 않는 이유는 의존관계 정리가 계획 행위이기 때문 | board.link_cross_project |
 
 **개정된 기존 가드 2종**(정본 [09_functions_triggers.md](./09_functions_triggers.md))
 
 - **tasks_column_guard** — 잠금이 9 → **10컬럼**이 됐다(project_id 추가). INSERT 경로에 "발행자가 그 프로젝트의 PM/PL·admin인가"와 "담당자가 그 프로젝트 멤버인가" 2검사가 붙었고, UPDATE 경로에 project_id 전용 분기(④-2)가 붙어 **old·new 중 non-null인 프로젝트 전부**의 PM/PL이어야 옮길 수 있다.
 - **task_links_guard** — 경계가 팀 동일성에서 **프로젝트 동일성**으로 교체됐다. is distinct from이 NULL-safe라 **양쪽 다 미배정이면 같다고 판정해 허용**되고 한쪽만 배정이면 거부된다. 존재 검사를 별도 분기로 분리한 것도 이 교체의 결과다 — 종전에는 team_id NOT NULL이 존재 검사를 겸했으나 project_id는 정당하게 NULL일 수 있다.
+
+---
+
+## 자동 착수 전환 (0870 · 2026-08-07)
+
+프로젝트는 PLANNED로 태어난다. 실제로 태스크가 발행되고 이슈가 올라오고 공수가 귀속되기 시작해도 admin이 손으로 바꾸기 전까지 상태 배지는 "준비"로 남아 실행 실태와 어긋났다. **실행이 시작된 사실 자체를 전환 신호로 삼는다.**
+
+### 신호원 3종 — 트리거 5개
+
+| 트리거 | 부착 | 발화 조건 |
+|--------|------|-----------|
+| tasks_activate_project_insert | tasks AFTER INSERT | new.project_id is not null |
+| tasks_activate_project_update | tasks AFTER UPDATE OF project_id | new.project_id is not null **and** 값이 실제로 바뀜 |
+| task_issues_activate_project | task_issues AFTER INSERT | 무조건(대상 태스크의 project_id를 조회해 넘긴다 — task_issues에는 project_id가 없다) |
+| work_log_entries_activate_project_insert | work_log_entries AFTER INSERT | new.project_id is not null |
+| work_log_entries_activate_project_update | work_log_entries AFTER UPDATE OF project_id | new.project_id is not null **and** 값이 실제로 바뀜 |
+
+INSERT와 UPDATE를 **하나의 AFTER INSERT OR UPDATE로 묶지 않은 이유**: WHEN 절은 INSERT 경로에서 OLD를 참조할 수 없어 "귀속이 실제로 바뀐 경우"를 걸러낼 수 없다.
+
+트리거 함수 3종은 전부 **definer이며 anon·authenticated에서 EXECUTE가 회수돼 있다**(proacl 실측: postgres=X/postgres | service_role=X/postgres). 그래서 /rest/v1/rpc/로 직접 호출되지 않고 Supabase security advisor의 definer 노출 경고에도 잡히지 않는다.
+
+### 전환 규칙 — private.activate_project(uuid)
+
+- **단조(monotonic)이며 한 방향뿐이다.** PLANNED → ACTIVE만 자동이다. ON_HOLD·CLOSED는 사람이 내린 판단이라 덮지 않고, 되돌림(ACTIVE → PLANNED)도 만들지 않는다 — 태스크를 지웠다고 착수 사실이 사라지지는 않는다.
+- **보관(archived_at ≠ NULL) 프로젝트는 건드리지 않는다.**
+- **definer인 이유**: projects_update 정책은 admin 또는 manager_id 본인만 열려 있어, 태스크를 발행한 PL이나 공수를 적은 MEMBER의 권한으로는 projects UPDATE가 에러 없이 0행이 된다.
+- **예외를 던지지 않는다.** 자동 전환이 원래 쓰기(태스크·이슈·공수 등록)를 막으면 안 되므로 조건 불일치는 조용한 0행 UPDATE로 끝난다. 신규 에러 코드가 없는 이유다.
+- **선행 EXISTS로 조기 반환한다.** upsert_work_log(0780)가 슬롯마다 항목을 전량 삭제 후 재삽입해 이 함수가 매우 자주 불리므로, 이미 ACTIVE면 PK 조회 한 번으로 끝내고 UPDATE·set_updated_at·column_guard 발화까지 가지 않는다.
+
+### 가드 우회를 좁게 여는 방식
+
+admin 전용 규칙을 통째로 푸는 대신 트랜잭션 로컬 GUC(app.project_auto_activate)를 세우고, projects_column_guard가 **GUC + 전이 방향 두 조건을 모두** 볼 때만 통과시킨다(app.doc_version_sync 선례 — [16_documents.md](./16_documents.md)). GUC를 세우는 경로는 private.activate_project 하나뿐이고 authenticated에 실행권이 없다.
+
+**비admin JWT 시뮬레이션 실측(2026-08-07 · 전량 롤백)**
+
+| 케이스 | 결과 |
+|--------|------|
+| PLANNED + 태스크 등록 | → ACTIVE |
+| PLANNED + 이슈 등록 | → ACTIVE |
+| PLANNED + 프로젝트 귀속 타임테이블 슬롯 항목 | → ACTIVE |
+| ON_HOLD + 태스크 등록 | ON_HOLD 유지 |
+| 보관됨 + 태스크 등록 | PLANNED 유지 |
+| 비admin이 직접 PLANNED → ACTIVE UPDATE | project.field_locked 거부 |
+| 비admin이 직접 ON_HOLD → ACTIVE UPDATE | project.field_locked 거부 |
+| admin이 직접 ACTIVE → CLOSED UPDATE | CLOSED (종전 동작 유지) |
+
+### 운영상 알아 둘 것
+
+- **admin이 수동으로 ACTIVE → PLANNED로 되돌려도, 다음 태스크·이슈·공수 쓰기에서 다시 ACTIVE가 된다.** 자동 전환은 "실행 중인가"를 상태의 정의로 보기 때문이다. 진행을 멈춘 것으로 표시하려면 ON_HOLD를 쓴다.
+- FE는 별도 처리가 없다 — 태스크 생성·이슈 보고·공수 저장 뮤테이션이 모두 invalidateAll()을 호출하므로 상태 배지가 다음 재조회에서 따라온다.
 
 ---
 

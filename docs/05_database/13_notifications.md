@@ -5,7 +5,9 @@
 > **개정일**: 2026-08-01 — realtime 등재 2 → 3종(task_links) · kind 17종의 발화 경로 분해(push_notification 16 + service role 직접 1) 명시 · ESTIMATE_CHANGED가 죽은 라벨이 된 사실 반영 · 라이브 kind 분포 등재
 > **원천**: db_migration/0600_notifications.sql · db_migration/0601_notifications_grant_hardening.sql · db_migration/0602_complete_onboarding_public_revoke.sql · db_migration/0610_remove_timesheets.sql · db_migration/0630_efficiency_v6_three_axes.sql · db_migration/0640_drop_unused_objects.sql · db_migration/0680_task_links.sql · 라이브 Supabase 실측(2026-08-01 — 컬럼·인덱스·트리거 · push_notification prosrc 정독 · kind 정규식 추출 · pg_publication_tables · notifications 행 분포)
 
-사용자별 인앱 알림 수신함이다. **인앱 단일 채널**이며 메일 병행이 없고, 브라우저 푸시도 쓰지 않는다. 발화는 전부 DB 트리거·RPC·service role에서 일어나고 사용자는 읽음·스누즈 2컬럼만 갱신한다.
+사용자별 인앱 알림 수신함이다. **기록 채널은 인앱 하나**이며 메일 병행이 없다. 발화는 전부 DB 트리거·RPC·service role에서 일어나고 사용자는 읽음·스누즈 2컬럼만 갱신한다.
+
+**전달 수단은 2026-08-07에 둘이 됐다** — 탭이 보이면 화면 토스트, 가려졌거나 닫혀 있으면 **Web Push로 OS 알림**이다(F-NTF-14 · 0890·0891). 종전의 "브라우저 푸시를 쓰지 않는다"는 서술은 폐기됐다. 전달 수단이 무엇이든 **알림 행은 항상 여기 쌓인다** — 권한이 없어도 기록은 남는다.
 
 **INSERT 정책이 없는 것이 이 테이블의 설계 축이다.** 기록 경로는 **private.push_notification(security definer)** 과 service role 둘뿐이고, 사용자 세션은 알림을 만들 수 없다. 갱신도 컬럼 가드가 read_at·snooze_until 2컬럼으로 좁힌다.
 
@@ -114,9 +116,10 @@ notifications_column_guard는 **invoker**이며 BEFORE UPDATE에서 read_at · s
 ### 스누즈
 
 - **단일 축이다** — notifications.snooze_until(서버 영속) 하나뿐이다. 앱이 읽지 않던 notification_settings.snooze_minutes 컬럼은 0640에서 제거됐고, 전역 스누즈 시간 설정은 없다([01_profiles_settings.md](./01_profiles_settings.md)).
-- 스누즈 가능한 kind는 **4종**이다: TASK_ASSIGNED · TASK_DUE_CHANGED · HANDOVER_RECEIVED · ISSUE_REPORTED. 정보성 알림에는 스누즈 조작 자체가 노출되지 않는다.
+- 스누즈 가능한 kind에 **제한이 없다**(2026-08-07 — SNOOZABLE_KINDS 삭제). 종전의 "행동 요구형 4종만 · 정보성 알림에는 스누즈 조작 자체가 노출되지 않는다"는 서술은 폐기됐다. **읽음 여부도 보지 않는다** — 읽은 알림도 스누즈할 수 있다. 폐지 근거는 정본 [../02_features/15_notifications.md](../02_features/15_notifications.md) "스누즈 대상" 절.
 - 프리셋 4종: 30분 뒤 · 1시간 뒤 · 3시간 뒤 · 내일 아침. 내일 아침은 수신자 시간대로 다음 날로 옮긴 뒤 주말을 건너뛰고 profiles.work_start를 결합해 산출한다 — **공휴일은 건너뛰지 않고**, daily_work_schedules도 보지 않는다.
-- **재부상은 서버 발화 없이 조회 시점 필터로 판정한다**: 미읽음 배지·미읽음 탭은 read_at IS NULL AND (snooze_until IS NULL OR snooze_until ≤ now()), 스누즈됨 탭은 read_at IS NULL AND snooze_until > now()다. pg_cron이 없고 폴링도 하지 않는다.
+- **전달 경로가 둘이다**(2026-08-07 · F-NTF-14). 알림 행이 만들어지면 AFTER INSERT 트리거 notifications_push_dispatch(0891)가 pg_net으로 앱 발송 라우트에 **알림 id만** POST하고, 라우트가 push_subscriptions(0890)를 읽어 Web Push를 보낸다. 읽음·스누즈 상태로 태어난 행은 발사하지 않으며, private.push_config가 비어 있거나 enabled=false면 조용히 건너뛴다(로컬 기본값). 화면에 보이는 창이 있으면 서비스 워커가 OS 배너를 생략하고 페이지 토스트가 담당한다.
+- **재부상은 서버 발화 없이 조회 시점 필터로 판정한다**: 미읽음 배지·미읽음 탭은 read_at IS NULL AND (snooze_until IS NULL OR snooze_until ≤ now()), 스누즈됨 탭은 **snooze_until > now()** 다(2026-08-07 — read_at IS NULL 조건 제거. 읽은 알림도 스누즈할 수 있게 되면서 그 조건을 남기면 미뤄 둔 알림이 어느 탭에도 보이지 않는다). 두 탭이 겹치지 않는 성질은 유지된다 — 미읽음은 비스누즈만, 스누즈됨은 스누즈만 담기 때문이다. pg_cron이 없고 폴링도 하지 않는다.
 
 ---
 

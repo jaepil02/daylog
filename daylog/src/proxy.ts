@@ -219,7 +219,11 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // api·정적·이미지 제외 전 경로
-    "/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:png|svg|jpg|jpeg|gif|webp|ico)$).*)",
+    // api·정적·이미지·서비스워커 제외 전 경로
+    //
+    // **sw.js를 반드시 뺀다**(2026-08-07): 서비스 워커는 브라우저가 세션 쿠키 없이도 받아야
+    // 하는 파일이라 인증 게이트에 걸리면 307로 /login에 튕기고, 그러면 등록 자체가 실패해
+    // Web Push가 통째로 동작하지 않는다(실측 — 추가 전 /sw.js가 307이었다).
+    "/((?!api|_next/static|_next/image|favicon.ico|sw\\.js|.*\\.(?:png|svg|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };

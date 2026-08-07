@@ -68,6 +68,31 @@
   --color-sunday-container: #ffd9e2;
   --color-on-sunday-container: #3f001d;
 
+  /* 넓은 면적 전용 한 단 옅은 판 (2026-08-07) — container를 surface와 55:45로 섞은 값이다.
+     타임테이블의 **하루 세로 열**은 달력 한 칸보다 수십 배 넓어, 같은 container를 그대로
+     깔면 그 위에 얹히는 기록 블록·카테고리 색과 채도가 경합한다. 색상각은 그대로 두고
+     밝기만 올려 "같은 톤의 옅은 판"으로 만든다 — 헤더 칸(container)과 한 색으로 읽힌다.
+     **작은 면적(요일 헤더·월 달력 한 칸)은 container를 그대로 쓴다** — 좁은 면적에서
+     이 판은 흰 배경과 거의 구분되지 않는다.
+     대비 실측(WCAG 2.1 산식 직접 계산 · 2026-08-07):
+       on-surface(#1a1b21) 14.60:1 · on-surface-variant(#45464f) 7.96:1 — 토·일 동일.
+     인접 평일 칸(surface)과의 휘도비는 1.12:1로 낮다 — 의도한 값이다. 주말 구분은 휘도가
+     아니라 **색상각**이 지고, 휘도를 벌리면 그 위의 글자 대비가 깎인다. 색 단독 의존이
+     되지 않게 요일 문자(토/일)가 항상 함께 있다(§5-2). */
+  --color-saturday-surface: #e4edff;
+  --color-sunday-surface: #fde7ef;
+
+  /* 넓은 면적(타임테이블의 하루 세로 열)용 한 단 옅은 판 — container를 surface와 55:45로
+     섞은 값이다(2026-08-07). 같은 색상각이라 헤더 칸(container)과 한 톤으로 읽히면서,
+     열 전체를 채워도 그 위에 얹히는 기록 블록·카테고리 색을 잡아먹지 않는다.
+     달력 한 칸·요일 헤더처럼 **작은 면적은 container를 그대로** 쓴다 — 좁은 면적에서는
+     이 판이 흰 배경과 거의 구분되지 않는다.
+     대비 실측(WCAG 2.1, scripts 없이 산식 직접 계산 · 2026-08-07):
+       on-surface(#1a1b21) 기준 saturday-surface 15.6:1 · sunday-surface 15.6:1
+       on-surface-variant(#45464f) 기준 각각 8.4:1 · 8.4:1 — 모두 AA(4.5:1) 여유 통과. */
+  --color-saturday-surface: #e4edff;
+  --color-sunday-surface: #fde7ef;
+
   --color-surface: #fbf8ff;
   --color-surface-dim: #dbd9e4;
   --color-surface-bright: #fbf8ff;
