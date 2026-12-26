@@ -129,7 +129,7 @@ POST /api/summary { period, force? }
 - **p_tokens는 넘기지 않는다(NULL).** 토큰 사용량은 생성이 끝나야 알 수 있는데 ai_usage_logs에 UPDATE 정책이 없어 사후 보정 경로가 없다. 상한(비용 통제)이 토큰 계측보다 우선한다는 선택이다.
 - **used_on은 앱이 보내지 않는다.** 함수가 profiles.timezone으로 산출한다 — 날짜 경계 판정처를 하나로 둔다.
 - 사용량 원장은 이 함수가 이미 1행 남기므로 라우트가 따로 INSERT하지 않는다.
-- **표시 상한과 강제 상한은 판정처가 다르다.** 화면 칩은 클라이언트 상수(queries.ts의 AI_DAILY_LIMIT = 20)로 그리고, 실제 거부는 위 GUC·폴백이 한다. 라이브 함수 본문의 폴백은 20으로 표시값과 일치하지만, 리포지토리의 db_migration/0530_rpc_ops.sql 본문은 10이라 그 파일을 그대로 재적용하면 두 값이 갈린다.
+- **표시 상한과 강제 상한은 판정처가 다르다.** 화면 칩은 클라이언트 상수(queries.ts의 AI_DAILY_LIMIT = 20)로 그리고, 실제 거부는 위 GUC·폴백이 한다. db_migration/setup.sql의 함수 폴백은 20으로 표시값과 일치한다.
 
 ### 3. useAiSummaries — 저장된 요약 목록 조회 (직접 쿼리(조회) · F-AI-01·02·06)
 

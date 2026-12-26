@@ -142,11 +142,9 @@ RLS는 행 단위라 컬럼 권한을 표현하지 못한다. 컬럼 권한은 B
 
 ## 마이그레이션
 
-- 경로는 db_migration/이며 파일명은 NNNN_{name}.sql 4자리 번호다.
-- **파일 51개가 적용 버전 58건을 구성한다**(파일명 앞 번호가 벗겨진 채 등록된 4건 포함 · 파일 없는 적용 7건(0400·0300 핫픽스, 0530 값 조정 2건, 0910·0920 시드 핫픽스, task_promotion_chain 반환컬럼명 변경) · 죽은 파일 2건(0100·0550, 0610이 제거) · 1000번은 라이브 실측 복원본).
-- **적용 순서 정본은 파일명 사전순이 아니라 supabase_migrations.schema_migrations의 적용 이력이다** — 0640이 DROP한 컬럼을 0900 시드가 참조하는 등, 사전순 재생은 순서가 어긋난다.
-- 스키마 변경은 마이그레이션 파일로만 하며, 적용은 **수동 절차**다(자동 CI 파이프라인 미채택). 상세는 [05_tooling_devops.md](./05_tooling_devops.md)를 따른다.
-- 개별 번호·파일명·내용의 정본은 [../05_database/10_migrations_seed.md](../05_database/10_migrations_seed.md)다.
+- 스키마는 db_migration/setup.sql **파일 하나**다. 빈 Supabase 프로젝트에 한 번 실행한다.
+- 스키마 변경은 이 파일로만 하며, 적용은 **수동 절차**다(자동 CI 파이프라인 미채택). 상세는 [05_tooling_devops.md](./05_tooling_devops.md)를 따른다.
+- 통합 전 번호별 파일의 내용은 [../05_database/10_migrations_seed.md](../05_database/10_migrations_seed.md)에 기록으로 남긴다.
 
 ## 관련 문서
 

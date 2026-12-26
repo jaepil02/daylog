@@ -11,7 +11,11 @@
 개인은 하루를 기록하고 돌아보며, 팀장은 업무를 나누고 계획을 살피고, 관리자는 계정과 조직을 운영합니다.
 출퇴근을 재는 **근태 시스템이 아닙니다.**
 
-**바로 가기** · [주요 기능](#주요-기능) · [권한](#권한) · [구조](#구조) · [시작하기](#시작하기) · [환경 변수](#환경-변수) · [데이터베이스](#데이터베이스) · [폴더 구조](#폴더-구조) · [문서](#문서)
+> [!IMPORTANT]
+> **지금은 운영하지 않는 프로젝트입니다.** 접속할 수 있는 서비스 주소가 없고, 예전 Supabase도 닫혀 데이터와 계정이 남아 있지 않습니다.
+> 실행하려면 [시작하기](#시작하기)를 따라 **Supabase를 새로 세팅**해야 합니다.
+
+**바로 가기** · [주요 기능](#주요-기능) · [권한](#권한) · [구조](#구조) · [시작하기](#시작하기) · [환경 변수](#환경-변수) · [정기 작업](#정기-작업) · [폴더 구조](#폴더-구조) · [문서](#문서)
 
 ---
 
@@ -44,7 +48,7 @@
 | 이행 난이도 비중 | 25 | 끝냈어야 할 난이도 중 얼마나 끝냈는가 |
 
 등급 기본값은 **A** 85점 이상 · **B** 70점 이상 · **C** 55점 이상 · **D** 그 아래입니다.
-계산식은 [0630_efficiency_v6_three_axes.sql](./db_migration/0630_efficiency_v6_three_axes.sql) 한 곳에만 정의합니다.
+계산식은 [setup.sql](./db_migration/setup.sql)의 `private.calc_efficiency_core` 함수 한 곳에만 정의합니다.
 
 </details>
 
@@ -106,26 +110,88 @@ flowchart LR
 
 ## 시작하기
 
-**준비물** — Node.js 20.9 이상, [스키마를 적용한](#데이터베이스) Supabase 프로젝트
+**준비물** — Node.js 20.9 이상, `psql`, 그리고 Docker(로컬) 또는 Supabase 계정(클라우드)
 
-앱은 저장소 루트가 아니라 **`daylog/` 폴더** 안에 있습니다.
+### 1. Supabase 준비
+
+둘 중 하나를 고릅니다. 둘러보기만 할 때는 계정이 필요 없는 **로컬**이 간단합니다.
+
+<details open>
+<summary><b>로컬 (Docker)</b></summary>
+
+<br>
+
+저장소 밖의 빈 폴더에서 실행합니다. 처음에는 이미지를 받느라 시간이 걸립니다.
+
+```bash
+mkdir ~/daylog-db && cd ~/daylog-db
+npx supabase init
+npx supabase start
+npx supabase status   # 아래 표의 값을 다시 볼 때
+```
+
+</details>
+
+<details>
+<summary><b>클라우드 (supabase.com)</b></summary>
+
+<br>
+
+[대시보드](https://supabase.com/dashboard)에서 새 프로젝트를 만듭니다. 초대 메일과 비밀번호 재설정까지 쓰려면 Auth 설정의 Redirect URLs에 `<앱 주소>/invite`와 `<앱 주소>/reset-password`를 추가합니다.
+
+</details>
+
+다음 단계에서 쓸 값은 여기에 있습니다.
+
+| 값 | 로컬 (`supabase status`) | 클라우드 (대시보드) |
+|---|---|---|
+| DB 연결 문자열 | Database → URL | Connect → Session pooler |
+| 프로젝트 주소 | Project URL | Project URL |
+| 공개 키 | Publishable | Settings → API Keys → Publishable key |
+| 비밀 키 | Secret | Settings → API Keys → Secret key |
+
+### 2. DB 만들기
+
+테이블 · 권한 · 파일 저장소 · 초기 데이터가 [`setup.sql`](./db_migration/setup.sql) 하나에 들어 있습니다. **빈 프로젝트에 한 번만** 실행합니다.
 
 ```bash
 git clone https://github.com/jaepil02/daylog.git
-cd daylog/daylog
-npm ci
+cd daylog
+export DATABASE_URL='<DB 연결 문자열>'
+psql "$DATABASE_URL" -f db_migration/setup.sql
 ```
 
-`daylog/.env.local`을 만들고 Supabase 값을 넣습니다.
+마지막에 `COMMIT`이 보이면 성공입니다. 실패하면 전부 취소되므로 원인을 고친 뒤 다시 실행하면 됩니다.
+
+### 3. 관리자 비밀번호 정하기
+
+첫 계정 `sys_admin@daylog.it.kr`은 비밀번호를 정해야 로그인할 수 있습니다. `새비밀번호`를 바꿔 실행하세요.
+
+```bash
+psql "$DATABASE_URL" -c "update auth.users
+  set encrypted_password = extensions.crypt('새비밀번호', extensions.gen_salt('bf'))
+  where email = 'sys_admin@daylog.it.kr';"
+```
+
+`UPDATE 1`이 나오면 됩니다.
+
+### 4. 앱 실행
+
+앱은 저장소 루트가 아니라 **`daylog/` 폴더** 안에 있습니다. `daylog/.env.local` 파일을 만들고 값을 넣습니다.
 
 ```dotenv
-NEXT_PUBLIC_SUPABASE_URL=https://<프로젝트>.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon 키>
+NEXT_PUBLIC_SUPABASE_URL=<프로젝트 주소>
+NEXT_PUBLIC_SUPABASE_ANON_KEY=<공개 키>
+SUPABASE_SERVICE_ROLE_KEY=<비밀 키>
 ```
 
 ```bash
-npm run dev   # http://localhost:3000
+cd daylog
+npm ci
+npm run dev
 ```
+
+http://localhost:3000 에서 3단계의 계정으로 로그인합니다. 팀과 직원은 `팀`, `직원 관리` 화면에서 추가합니다.
 
 | 명령 | 하는 일 |
 |---|---|
@@ -138,12 +204,12 @@ npm run dev   # http://localhost:3000
 
 ## 환경 변수
 
-위의 두 값만 있으면 앱이 뜹니다. 나머지는 쓰려는 기능에 맞춰 채웁니다.
+시작하기에서 넣은 세 값이면 기본 기능이 동작합니다. 나머지는 쓰려는 기능에 맞춰 채웁니다.
 
 | 기능 | 변수 | 비고 |
 |---|---|---|
-| **기본 (필수)** | `NEXT_PUBLIC_SUPABASE_URL`<br>`NEXT_PUBLIC_SUPABASE_ANON_KEY` | |
-| 계정 관리 · 정기 작업 | `SUPABASE_SERVICE_ROLE_KEY` | RLS를 우회하는 키. 서버 전용 |
+| **기본 (필수)** | `NEXT_PUBLIC_SUPABASE_URL`<br>`NEXT_PUBLIC_SUPABASE_ANON_KEY` | 프로젝트 주소와 공개 키 |
+| 계정 관리 · 정기 작업 | `SUPABASE_SERVICE_ROLE_KEY` | 비밀 키. RLS를 우회하므로 서버 전용 |
 | 링크 주소 | `NEXT_PUBLIC_SITE_URL` | 초대 · 재설정 · 메일 링크에 쓰는 앱 주소 |
 | AI 요약 | `LLM_API_KEY`<br>`LLM_MODEL` | Anthropic API 키. 모델은 비우면 코드 기본값 |
 | 메일 | `NAVER_SMTP_HOST`<br>`NAVER_SMTP_PORT`<br>`NAVER_SMTP_USER`<br>`NAVER_SMTP_PASS`<br>`MAIL_FROM` | 포트 기본값 465. `MAIL_FROM`을 비우면 SMTP 계정으로 발송 |
@@ -154,24 +220,9 @@ npm run dev   # http://localhost:3000
 > [!WARNING]
 > `NEXT_PUBLIC_`으로 시작하는 값은 브라우저에 공개됩니다. 비밀 키에는 이 접두사를 붙이지 마세요.
 
-## 데이터베이스
-
-스키마는 [`db_migration/`](./db_migration)의 SQL 파일로만 바꿉니다. 새 환경에는 번호 순서대로 적용하되 다음을 지킵니다.
-
-| 파일 | 주의할 점 |
-|---|---|
-| `NNNN_*_fix.sql` | 번호가 같은 본 파일을 **먼저**, `_fix`를 나중에 적용 |
-| `0910` · `1030` | 건너뛰기 |
-| `0930` ~ `0970` | 테스트용 계정과 데이터. 운영 환경에는 적용하지 않기 |
-| `1040` | 첫 시스템 관리자 계정 생성. 적용 후 비밀번호 바꾸기 |
-| `0999_reset_all.sql` | ⚠️ **모든 데이터를 삭제**하는 초기화용 |
-| `_applied_only/` | 기록 보관용. 실행 금지 |
-
-자세한 순서와 이유는 [db_migration/README.md](./db_migration/README.md)에 있습니다.
-
 ## 정기 작업
 
-[`daylog/vercel.json`](./daylog/vercel.json)에 등록된 Vercel Cron입니다.
+[`daylog/vercel.json`](./daylog/vercel.json)에 등록된 Vercel Cron입니다. **Vercel에 배포했을 때만** 자동으로 돌며, 지금은 실행되지 않습니다.
 
 | 작업 | 한국 시간 | 내용 |
 |---|---|---|
@@ -193,8 +244,9 @@ npm run dev   # http://localhost:3000
 │   │   ├── lib/            데이터 조회 · 저장, Supabase, 메일, 크론, 푸시
 │   │   └── proxy.ts        로그인 · 권한별 화면 이동
 │   └── vercel.json         정기 작업 등록
-├── db_migration/           DB 스키마와 시드 SQL
+├── db_migration/           DB 전체를 만드는 setup.sql
 ├── docs/                   설계 문서
+├── account.md              첫 계정과 권한 계층
 └── components.md           컴포넌트 목록과 사용처
 ```
 
@@ -210,7 +262,7 @@ npm run dev   # http://localhost:3000
 | 용어나 에러 코드 | [용어집](./docs/09_glossary/README.md) |
 | 남은 작업 | [우선순위와 잔여 작업](./docs/01_overview/05_priorities_roadmap.md) |
 
-기능을 바꾸면 관련 문서도 함께 고칩니다. 규칙은 [docs/CLAUDE.md](./docs/CLAUDE.md)를 따릅니다.
+문서에 나오는 "라이브"와 "프로덕션"은 운영하던 때의 기록입니다. 기능을 바꾸면 관련 문서도 함께 고칩니다. 규칙은 [docs/CLAUDE.md](./docs/CLAUDE.md)를 따릅니다.
 
 ## 라이선스 유의
 

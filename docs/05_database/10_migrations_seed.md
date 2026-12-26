@@ -2,13 +2,16 @@
 
 > **대상**: DayLog — 마이그레이션 파일 71개 ↔ 적용 70버전 매핑 · 번호 규약 · 시드 · GUC 실효값
 > **작성일**: 2026-07-29
+> **개정일**: 2026-12-26 — 번호별 파일 통합과 운영 종료에 따라 이 문서를 통합 전 기록으로 전환 · 적용 후 검수 기준을 setup.sql 실측값으로 갱신
 > **개정일**: 2026-08-02(3차) — Phase 3-W2: **0790_project_checklist** 추가로 파일 **71** · 적용 **70**
 > **개정일**: 2026-08-02(2차) — Phase 3-W1: **0780_worklog_project_snapshot** 추가로 파일 **70** · 적용 **69**
 > **개정일**: 2026-08-02 — 파일 51 → **69** · 적용 58 → **68**(프로젝트 축 0700~0731 5본 · 산출물 축 0740~0770 4본 · 1010 버킷 · **뒤늦은 채번 8본** — 파일 없이 적용됐던 2건의 본문 복원 0690·0691, 완전 초기화 재구축 시드 0930~0970, 리셋 유틸 0999) · 어긋남 절에 뒤늦은 채번 절 추가
 > **개정일**: 2026-08-01 — 파일 47 → 51 · 적용 53 → 58로 대조표 전면 갱신(0650 · 0660 · 0670 · 0680 추가, 번호가 벗겨져 등록된 4건과 파일 없는 7건을 분리 표기)
 > **원천**: db_migration/ 71파일(ls 계수) · 라이브 supabase_migrations.schema_migrations 전수 조회(2026-08-02 · version 오름차순 70행 · name ↔ 파일명 comm 대조) · pg_db_role_setting · get_advisors · 라이브 시드 행 실측
 
-스키마의 원천은 리포지토리의 db_migration/ 디렉터리이고, 실제 적용 이력은 supabase_migrations.schema_migrations에 남는다. **둘이 완전히 일치하지는 않는다** — 파일은 **71개**, 적용 버전은 **70개**이며, 그 차이가 어디서 나는지를 이 문서가 고정한다.
+> **⚠ 통합 전 기록이다.** 2026-12-26에 번호별 파일을 db_migration/setup.sql 하나로 합쳤고 운영 DB도 닫혔다. 새 환경은 setup.sql만 실행하면 되며 아래 순서를 따를 필요가 없다. 이 문서는 다른 문서와 코드 주석이 인용하는 번호(0630 등)가 무엇인지 찾는 용도로 남긴다. 원본 파일은 git 커밋 38f5eba에 있다.
+
+스키마의 원천은 리포지토리의 db_migration/ 디렉터리였고, 실제 적용 이력은 supabase_migrations.schema_migrations에 남았다. **둘이 완전히 일치하지는 않는다** — 파일은 **71개**, 적용 버전은 **70개**이며, 그 차이가 어디서 나는지를 이 문서가 고정한다.
 
 **적용 순서는 파일명 번호 순서와 다르다.** 보정 파일이 같은 번호를 달고 뒤에 붙기 때문에 파일명 사전순 정렬로는 적용 순서를 재현할 수 없다.
 
@@ -271,26 +274,25 @@ auth.users에 검증 계정 2종을 직접 삽입하고 identities를 함께 만
 
 ## 적용 후 검수 기준
 
-새 마이그레이션을 적용한 뒤 다음 수치를 다시 세어 문서와 맞춘다. 어긋나면 문서가 아니라 실측이 정본이다.
+빈 Supabase(PostgreSQL 17.12)에 db_migration/setup.sql을 적용해 직접 센 값이다(2026-12-26). 스키마를 바꾸면 다시 세어 맞춘다.
 
 | 축 | 현행 기준 | 확인 |
 |----|:---------:|------|
-| public 테이블 | **23** | pg_class relkind = 'r' |
-| 컬럼 총수 | **178** | information_schema.columns |
-| RLS 미적용 테이블 | 0 | pg_class.relrowsecurity |
-| public 정책 | **66** | pg_policies |
-| storage.objects 정책 | 3 | pg_policies |
-| 함수 | **49**(public 40 + private 9) | pg_proc |
-| security definer | **29** | pg_proc.prosecdef |
-| 트리거 | **39** | pg_trigger WHERE NOT tgisinternal |
-| enum | **11**(라벨 42) | pg_type typtype = 'e' |
-| 인덱스 | **55** | pg_class relkind = 'i' |
-| CHECK | **27** | pg_constraint contype = 'c' |
-| FK | **39** | pg_constraint contype = 'f' |
-| PK / UNIQUE | **23 / 9** | pg_constraint contype = 'p' / 'u' |
-| Storage 버킷 | 정본 1 | storage.buckets |
-| realtime 등재 | **3** | pg_publication_tables |
-| 마이그레이션 파일 / 적용 | **51 / 58** | ls db_migration · schema_migrations |
+| public 테이블 | **33** | pg_tables |
+| 컬럼 총수 | **277** | information_schema.columns |
+| RLS 미적용 테이블 | 0 | pg_tables.rowsecurity |
+| public 정책 | **99** | pg_policies |
+| storage.objects 정책 | **9** | pg_policies |
+| 함수 | **82**(public 64 + private 18) | pg_proc(확장 소유 제외) |
+| security definer | **57** | pg_proc.prosecdef |
+| 트리거 | **59** | pg_trigger WHERE NOT tgisinternal |
+| enum | **17**(라벨 72) | pg_type · pg_enum |
+| 인덱스 | **85** | pg_class relkind = 'i' |
+| CHECK | **51** | pg_constraint contype = 'c' |
+| FK | **62** | pg_constraint contype = 'f' |
+| PK / UNIQUE | **33 / 15** | pg_constraint contype = 'p' / 'u' |
+| Storage 버킷 | **3**(task-files · project-docs · bug-files) | storage.buckets |
+| realtime 등재 | **3**(tasks · notifications · task_links) | pg_publication_tables |
 
 **search_path 규약**: 새 함수는 SET search_path = '' 를 갖고 모든 객체를 스키마 한정으로 참조한다. **현재 71종 중 70종이 이 규약을 따르며 예외는 task_links_guard(0680) 하나**로 search_path = public, pg_temp다 — 라이브가 파일 원문과 일치하므로 드리프트는 아니지만 관행에서 벗어난 지점이다.
 

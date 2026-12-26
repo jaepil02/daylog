@@ -16,7 +16,7 @@ DayLog가 채택하는 기술 스택을 계층별로 정리한다. 선정 이유
 | [02_backend_data.md](./02_backend_data.md) | Supabase(PostgreSQL 17.6 · Auth · RLS · Realtime · Storage) · @supabase/ssr·supabase-js · 클라이언트 3종 · 데이터 접근 패턴 · RPC 29종 · Route Handler 16본 |
 | [03_llm.md](./03_llm.md) | ai SDK 7 · @ai-sdk/anthropic(Claude) · generateObject · Zod 4 · env 모델명 정본 · GA 폴백 |
 | [04_mail.md](./04_mail.md) | nodemailer 9 · 네이버 SMTP 465 · Node.js 런타임 고정 · 발송 상한 · env 4종 |
-| [05_tooling_devops.md](./05_tooling_devops.md) | npm · @dhx 사설 레지스트리(.npmrc) · TypeScript 5 · ESLint 9 · Vercel 배포 · 크론 4종 · db_migration 수동 적용 체계(파일 71 · 적용 70) · 테스트 러너 없음(실브라우저+DB 대조 검증) |
+| [05_tooling_devops.md](./05_tooling_devops.md) | npm · @dhx 사설 레지스트리(.npmrc) · TypeScript 5 · ESLint 9 · Vercel 배포 · 크론 4종 · db_migration/setup.sql 수동 적용 · 테스트 러너 없음(실브라우저+DB 대조 검증) |
 | [06_decisions_rationale.md](./06_decisions_rationale.md) | 카테고리별 기술 선정 근거(간트 DHTMLX 전환 포함) |
 
 ## 핵심 스택 한눈에

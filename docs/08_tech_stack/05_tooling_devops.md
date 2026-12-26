@@ -41,7 +41,7 @@ Prettier는 devDependencies에 없다 — 별도 포맷터를 채택하지 않�
 | 항목 | 내용 |
 |------|------|
 | 배포 플랫폼 | **Vercel** — Git 연동 자동 배포 |
-| DB 마이그레이션 | db_migration/의 NNNN_{name}.sql 형상 관리. **적용은 수동 절차**다 — **파일 51개가 적용 버전 58건**을 구성하며 파일 없는 적용 7건·죽은 파일 2건이 있다. 적용 순서 정본은 파일명 사전순이 아니라 supabase_migrations.schema_migrations 이력이다(상세 [../05_database/10_migrations_seed.md](../05_database/10_migrations_seed.md)) |
+| DB 스키마 | db_migration/setup.sql 파일 하나로 형상 관리한다. **적용은 수동 절차**다 — 빈 Supabase 프로젝트에 psql로 한 번 실행한다(통합 전 이력은 [../05_database/10_migrations_seed.md](../05_database/10_migrations_seed.md)) |
 | 환경변수 | 배포 플랫폼 대시보드에서 관리한다. NEXT_PUBLIC_ 접두 3종(SUPABASE_URL·SUPABASE_ANON_KEY·SITE_URL)만 공개고 나머지 10종(SUPABASE_SERVICE_ROLE_KEY·LLM_MODEL·LLM_API_KEY·NAVER_SMTP_*·MAIL_FROM·CRON_SECRET·HOLIDAY_API_KEY)은 서버 전용이며 **클라이언트 번들에 포함하지 않는다** |
 | 환경변수 총수 | **13종** |
 
@@ -79,7 +79,7 @@ Prettier는 devDependencies에 없다 — 별도 포맷터를 채택하지 않�
 | 개발 서버 | npm run dev(next dev) |
 | 빌드 | npm run build |
 | 환경변수 | 로컬 환경 파일에 Supabase URL·공개 키·LLM 키·SMTP 자격 증명·크론 시크릿을 둔다. 저장소에 커밋하지 않는다 |
-| Supabase | 라이브 프로젝트를 대상으로 개발한다 — db_migration/ 파일을 번호 순으로 수동 적용해 스키마를 맞춘다 |
+| Supabase | 로컬 Supabase(CLI) 또는 새 클라우드 프로젝트에 db_migration/setup.sql을 적용해 개발한다. 예전 운영 프로젝트는 닫혔다 |
 
 ## 관련 문서
 

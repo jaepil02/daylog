@@ -172,7 +172,7 @@ supabase_realtime publication 등재는 **3종**이다 — public.tasks(1000_sto
 | 함수 | **76종** — public 59(트리거 29 + 호출형 30) + private 17 | [09_functions_triggers.md](./09_functions_triggers.md) |
 | security definer | **51종** — private 16 + public 호출형 16 + public 트리거 19 | [09_functions_triggers.md](./09_functions_triggers.md) |
 | 트리거 | **52개** — set_updated_at 18 · 가드 16 · 자동화 2 · 이력 4 · 알림 12 | [09_functions_triggers.md](./09_functions_triggers.md) |
-| 마이그레이션 | **파일 77 · 적용 76버전**(2026-08-06 버그리포트 축 적용 직후 실측) | [10_migrations_seed.md](./10_migrations_seed.md) |
+| 스키마 파일 | **db_migration/setup.sql 1개**(2026-12-26 통합 · 종전 번호별 86개) | [10_migrations_seed.md](./10_migrations_seed.md) |
 | Storage 버킷 | 정본 **3종**(task-files 10MB·15종 · project-docs 50MB·18종 · **bug-files 10MB·15종** — 셋 다 비공개) | 본 문서 |
 | realtime | **3종** — tasks · notifications · task_links | 본 문서 |
 | 효율 가중치 | **3축 v6** — 납기 준수율 45 · 기록 충실도 30 · 이행 난이도 비중 25 = 100 | [09_functions_triggers.md](./09_functions_triggers.md) |

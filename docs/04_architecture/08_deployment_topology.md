@@ -2,10 +2,11 @@
 
 > **대상**: Vercel·Supabase 2플랫폼 구성 · 런타임 규약 · 크론 등록 · 환경변수 14종과 노출 구분 · Storage/Realtime 프로비저닝 · 마이그레이션 형상 관리
 > **작성일**: 2026-07-29
+> **개정일**: 2026-12-26 — 운영 종료와 SQL 단일 파일 통합(db_migration/setup.sql) 반영
 > **개정일**: 2026-08-01 — 마이그레이션 형상(파일 51 · 적용 58 · 파일 없는 7건)과 Storage/Realtime 프로비저닝(버킷 1 · 정책 3 · 등재 3)을 실측에 맞추고 환경변수를 14종으로 정정했다
 > **원천**: daylog/vercel.json · daylog/next.config.ts · daylog/package.json · daylog/src/app/api/** · daylog/src/lib/cron/auth.ts · daylog/src/lib/supabase/service.ts · db_migration/*.sql 51파일 · 라이브 supabase_migrations·storage.buckets·pg_publication_tables 실측(2026-08-01)
 
-DayLog는 **Vercel**(Next.js 애플리케이션 · 크론)과 **Supabase**(PostgreSQL 17.6 · Auth · Realtime · Storage) 두 플랫폼에 배포한다. 별도 서버·컨테이너 인프라를 두지 않으며 외부 의존은 Claude · 네이버 SMTP · 공휴일 API 셋이다.
+DayLog는 **Vercel**(Next.js 애플리케이션 · 크론)과 **Supabase**(PostgreSQL 17.6 · Auth · Realtime · Storage) 두 플랫폼에 배포하는 구조다. **현재는 운영하지 않으며** 본문의 라이브 수치는 운영 당시 기록이다. 별도 서버·컨테이너 인프라를 두지 않으며 외부 의존은 Claude · 네이버 SMTP · 공휴일 API 셋이다.
 
 **pg_cron과 Supabase Edge Function은 쓰지 않는다.** 정기 실행의 단일 등록처는 vercel.json이고, 서버 로직의 단일 실행처는 Next.js Route Handler다.
 
@@ -120,22 +121,11 @@ vercel.json이 크론 4종을 등록한다(스케줄과 환산은 [05_time_and_s
 
 ---
 
-## 마이그레이션 형상 관리
+## 스키마 형상 관리
 
-| 항목 | 값 |
-|------|-----|
-| 파일 | **51개**(db_migration/NNNN_{name}.sql) — 미적용 파일 0건 |
-| 적용 버전 | **58개**(20260726071451 ~ 20260730220534) |
-| 파일 없이 적용된 버전 | **7건** — 효율 래퍼 definer 승격 · 승격 이력 기록 경로 교체 · 메일 상한 값 교체 · AI 상한 값 교체 · GoTrue 토큰 컬럼 보정 · 검증 계정 시드 · 승격 계보 반환 컬럼명 변경 |
-| 번호 접두가 벗겨진 채 등록된 파일 | **4건** — 0630 · 0631 · 0650 · 0660(파일 생성 후 CLI로 별도 등록한 흔적) |
-| 산출물이 이후 제거된 파일 | 타임시트 생성·확장 파일(0610이 되돌렸다) |
-| 순서 규약 | 적용 순서는 파일명 사전순과 **일치하지 않는다.** 정본은 supabase_migrations.schema_migrations의 적용 이력이다 |
+스키마는 db_migration/setup.sql 파일 하나로 관리한다. 빈 Supabase 프로젝트에 한 번 실행하면 스키마 · 권한 · 버킷 · Realtime 등재 · 초기 데이터가 모두 만들어지며, 전체가 한 트랜잭션이라 실패하면 아무것도 남지 않는다.
 
-계수: 51(파일 대응) + 7(파일 없음) = **58**.
-
-**형상 관리상의 사실을 그대로 적어 둔다** — 저장소를 처음부터 재생시키면 파일 없는 7건의 효과가 재현되지 않는다. 그 본문은 Supabase의 마이그레이션 이력 테이블에만 남아 있다. 사전순 재생이 위험한 사례도 실재한다 — 0640이 지우는 컬럼을 0900 시드가 INSERT 목록에 갖고 있어 사전순으로 돌리면 시드가 깨진다. 또한 적용된 본문은 주석 제거본이라 **DB에 저장된 함수 소스에는 설계 주석이 남지 않는다** — 산식의 근거 서술은 db_migration의 파일과 docs에만 존재한다.
-
-라이브와 파일이 갈리는 지점은 값 조정 계열이며 대표 사례가 **AI 1일 상한 폴백값**이다(라이브 20 · 파일 10) — 파일 없는 적용 버전 0530_ai_daily_limit_20이 그 차이를 만들었다.
+2026-12-26 이전의 번호별 파일과 적용 이력은 [../05_database/10_migrations_seed.md](../05_database/10_migrations_seed.md)에 기록으로 남긴다.
 
 ---
 
@@ -143,8 +133,8 @@ vercel.json이 크론 4종을 등록한다(스케줄과 환산은 [05_time_and_s
 
 1. Vercel 환경변수 13종을 환경별로 설정한다 — NEXT_PUBLIC_ 넷 외에는 서버 전용으로 둔다(NODE_ENV는 프레임워크가 제공한다).
 2. Supabase Auth의 Redirect URLs에 NEXT_PUBLIC_SITE_URL 기반 /invite · /reset-password를 등록한다.
-3. db_migration을 적용 이력 순서대로 적용한다. 파일 없는 7건에 해당하는 보정(효율 래퍼 definer · 승격 이력·계보 · 상한 값 · GoTrue 토큰 컬럼 · 시드)을 별도로 확인한다.
-4. Storage 버킷 2종과 정책 6개, Realtime 등재 3건을 확인한다.
+3. 빈 Supabase 프로젝트에 db_migration/setup.sql을 실행하고 시스템 관리자 비밀번호를 정한다(루트 README의 시작하기).
+4. Storage 버킷 3종과 정책 9개, Realtime 등재 3건을 확인한다.
 5. CRON_SECRET을 설정한다 — 없으면 크론 4본이 전부 503으로 닫힌다.
 6. 크론 4종이 등록됐는지 Vercel 대시보드에서 확인하고 각 라우트를 dry 모드로 1회 호출해 판정 결과를 확인한다.
 7. 관리자 계정 1개 이상이 존재하는지 확인한다 — 마지막 관리자 보호 가드가 걸려 있어 0명이 되면 관리 기능이 잠긴다.

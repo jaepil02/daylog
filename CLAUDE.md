@@ -6,7 +6,7 @@
 
 - **절대 가정하지 않는다.** "보통 이렇게 되어 있다"는 근거가 될 수 없다.
 - **코드·설정·파일 구조**: 기억이나 추측이 아니라 실제 파일을 읽어서 확인한다.
-- **DB 스키마·RLS 정책·데이터 상태**: Supabase MCP(`list_tables`, `execute_sql`, `list_migrations`, `get_advisors`)로 실제 프로젝트를 조회해 확인한다.
+- **DB 스키마·RLS 정책·데이터 상태**: Supabase MCP(`list_tables`, `execute_sql`, `list_migrations`, `get_advisors`)로 실제 프로젝트를 조회해 확인한다. 단, 예전 운영 프로젝트는 닫혔다 — 연결된 프로젝트가 없으면 로컬 Supabase에 `db_migration/setup.sql`을 적용해 확인한다.
 - **외부 SDK·프레임워크·API**: 공식 문서(context7 등)를 조회해 확인한다. 기억에 의존한 API 시그니처 작성 금지.
 - **동작 여부**: 실제 실행으로 확인한다 — 빌드·테스트·쿼리 실행, 필요 시 Playwright로 실제 화면 검증.
 
