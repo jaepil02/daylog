@@ -195,7 +195,6 @@ npm run dev   # http://localhost:3000
 │   └── vercel.json         정기 작업 등록
 ├── db_migration/           DB 스키마와 시드 SQL
 ├── docs/                   설계 문서
-├── gantt_trial/            DHTMLX Gantt 평가판 원본과 예제 (참고용)
 └── components.md           컴포넌트 목록과 사용처
 ```
 
@@ -215,4 +214,4 @@ npm run dev   # http://localhost:3000
 
 ## 라이선스 유의
 
-간트 차트는 **DHTMLX Gantt 평가판**(`@dhx/trial-gantt`)을 씁니다. 평가 목적으로만 쓸 수 있으므로 계속 사용하려면 상용 라이선스를 구매하고 `@dhx/gantt`로 바꿔야 합니다. 조건은 [license.txt](./gantt_trial/license.txt)에 있습니다.
+간트 차트는 **DHTMLX Gantt 평가판**(`@dhx/trial-gantt`)을 씁니다. 평가 목적으로만 쓸 수 있으므로 계속 사용하려면 상용 라이선스를 구매하고 `@dhx/gantt`로 바꿔야 합니다. 조건은 설치된 패키지의 `daylog/node_modules/@dhx/trial-gantt/license.txt`에 있습니다.

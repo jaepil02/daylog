@@ -1,5 +1,5 @@
 /* 간트 차트 (BOARD-GANTT) — DHTMLX Gantt v10 위에 DayLog M3 토큰을 입힌다.
-   (2026-07-31 전환. 종전 CSS grid 자체 구현은 backup/gantt_before_dhtmlx_20260731/ 참고)
+   (2026-07-31 전환. 종전 CSS grid 자체 구현은 git 커밋 6827a0b 참고)
 
    방침: dhtmlx 클래스를 직접 덮어쓰는 대신 **라이브러리가 노출한 --dhx-gantt-* 변수에
    DayLog 토큰을 대입한다.** 클래스 오버라이드는 라이브러리 갱신 때 조용히 깨지지만,
